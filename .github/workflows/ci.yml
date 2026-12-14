@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check formatting
+        run: git ls-files '*.cpp' '*.hpp' | xargs clang-format-21 --dry-run -Werror
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025, macos-26]
+    runs-on: ${{ matrix.os }}
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/build/vcpkg-cache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      # Keep in sync with the list in README.md.
+      - name: Install system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git curl zip unzip tar pkg-config ninja-build \
+            autoconf autoconf-archive automake libtool libltdl-dev bison flex python3-venv python3-jinja2 \
+            libx11-dev libxcursor-dev libxft-dev libxext-dev libxrandr-dev libxi-dev libxfixes-dev libxrender-dev \
+            libxtst-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl1-mesa-dev \
+            libgl1-mesa-dev libudev-dev libasound2-dev
+
+      # Ninja needs the environment of a Visual Studio developer prompt.
+      - name: Set up MSVC
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          >>"%GITHUB_ENV%" echo INCLUDE=%INCLUDE%
+          >>"%GITHUB_ENV%" echo LIB=%LIB%
+          >>"%GITHUB_ENV%" echo LIBPATH=%LIBPATH%
+          >>"%GITHUB_ENV%" echo PATH=%PATH%
+          >>"%GITHUB_ENV%" echo CC=cl
+          >>"%GITHUB_ENV%" echo CXX=cl
+
+      # Runner image updates can change the compiler, which invalidates the
+      # cached packages, so the image version is part of the key.
+      - name: Prepare vcpkg cache
+        id: vcpkg
+        shell: bash
+        run: |
+          mkdir -p build/vcpkg-cache
+          echo "key=vcpkg-${{ matrix.os }}-$(git rev-parse HEAD:external/vcpkg)-${{ hashFiles('vcpkg.json') }}-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Restore vcpkg cache
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: build/vcpkg-cache
+          key: ${{ steps.vcpkg.outputs.key }}
+          restore-keys: vcpkg-${{ matrix.os }}-
+
+      - name: Configure
+        run: cmake --preset debug
+
+      # Saved here so a later compile or lint failure does not lose the cache.
+      - name: Save vcpkg cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/vcpkg-cache
+          key: ${{ steps.vcpkg.outputs.key }}
+
+      - name: Build
+        run: cmake --build --preset debug
+
+      - name: Run clang-tidy
+        if: runner.os == 'Linux'
+        run: >
+          jq -r '.[].file' build/debug/compile_commands.json |
+          xargs clang-tidy-21 -p build/debug --quiet --warnings-as-errors='*'

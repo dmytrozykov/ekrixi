@@ -1,0 +1,63 @@
+---
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++20
+
+# Layout
+ColumnLimit: 80
+IndentWidth: 4
+ContinuationIndentWidth: 4
+TabWidth: 4
+UseTab: Never
+LineEnding: LF
+InsertNewlineAtEOF: true
+
+# Braces: Allman everywhere, always present
+BreakBeforeBraces: Allman
+InsertBraces: true
+
+# Indentation
+AccessModifierOffset: -4
+IndentCaseLabels: false
+NamespaceIndentation: None
+IndentPPDirectives: None
+FixNamespaceComments: true
+SpacesBeforeTrailingComments: 1
+
+# Pointers / references bind to the type: `T* p`, `T& r`
+DerivePointerAlignment: false
+PointerAlignment: Left
+ReferenceAlignment: Pointer
+
+# Short constructs
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Inline
+
+# Wrapping
+AlignAfterOpenBracket: Align
+BinPackArguments: true
+BinPackParameters: true
+AlwaysBreakTemplateDeclarations: Yes
+BreakConstructorInitializers: BeforeColon
+PackConstructorInitializers: NextLine
+SeparateDefinitionBlocks: Always
+
+# Includes: std -> third-party -> project
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  # Standard library: <vector>, <cstdint> (no extension, no directory)
+  - Regex: '^<[a-z_0-9]+>$'
+    Priority: 1
+  # Third-party / system: <SDL3/SDL.h>, <bgfx/bgfx.h>, <unistd.h>
+  - Regex: '^<.*>$'
+    Priority: 2
+  # Project headers: "foo.hpp"
+  - Regex: '^".*"$'
+    Priority: 3
+...

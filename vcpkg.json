@@ -1,0 +1,10 @@
+{
+  "name": "ekrixi",
+  "version-string": "0.1.0",
+  "license": "MIT",
+  "builtin-baseline": "c39b22bc74a36dae0ef11bca5469568f638a789b",
+  "dependencies": [
+    "bgfx",
+    "sdl3"
+  ]
+}

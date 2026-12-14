@@ -1,0 +1,17 @@
+#ifndef EKRIXI_PLATFORM_NATIVE_WINDOW_HPP
+#define EKRIXI_PLATFORM_NATIVE_WINDOW_HPP
+
+#include <SDL3/SDL.h>
+#include <bgfx/bgfx.h>
+
+namespace platform
+{
+
+// Fills in the native window handles bgfx needs to render into `window`.
+// Returns false if the handle is unavailable.
+// Implemented once per platform; CMake picks the matching source file.
+bool fillPlatformData(SDL_Window* window, bgfx::PlatformData& data);
+
+} // namespace platform
+
+#endif // EKRIXI_PLATFORM_NATIVE_WINDOW_HPP

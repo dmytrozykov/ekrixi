@@ -1,0 +1,88 @@
+---
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -misc-include-cleaner,
+  -cppcoreguidelines-pro-type-vararg,
+  -cppcoreguidelines-pro-type-union-access,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-avoid-do-while
+
+# Rationale for disabled checks:
+#   easily-swappable-parameters  fires on almost every (int, int) signature
+#   magic-numbers                too noisy for rendering code (colors, sizes)
+#   use-trailing-return-type     style preference, not used in this codebase
+#   identifier-length            x, y, i, dt are fine
+#   include-cleaner              SDL3/SDL.h and bgfx are umbrella headers
+#   pro-type-vararg              SDL_Log, bgfx::dbgTextPrintf are printf-style
+#   pro-type-union-access        SDL_Event is a union by design
+#   pro-type-reinterpret-cast    native window handles (X11 window id -> void*)
+#   array-to-pointer-decay       C API macros (SDL_Log/assert) decay arrays
+#   avoid-do-while               do/while(0) in macros
+
+WarningsAsErrors: >
+  bugprone-*,
+  readability-identifier-naming
+
+HeaderFilterRegex: '.*/(src|include)/.*'
+FormatStyle: file
+
+CheckOptions:
+  # --- Naming -------------------------------------------------------------
+  readability-identifier-naming.NamespaceCase: lower_case
+
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.UnionCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.ConceptCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+
+  readability-identifier-naming.FunctionCase: camelBack
+  readability-identifier-naming.MethodCase: camelBack
+
+  readability-identifier-naming.VariableCase: camelBack
+  readability-identifier-naming.ParameterCase: camelBack
+  readability-identifier-naming.LocalVariableCase: camelBack
+  readability-identifier-naming.LocalConstantCase: camelBack
+
+  # Constants: kWidth, kMainView
+  readability-identifier-naming.ConstexprVariableCase: CamelCase
+  readability-identifier-naming.ConstexprVariablePrefix: k
+  readability-identifier-naming.GlobalConstantCase: CamelCase
+  readability-identifier-naming.GlobalConstantPrefix: k
+  readability-identifier-naming.StaticConstantCase: CamelCase
+  readability-identifier-naming.StaticConstantPrefix: k
+  readability-identifier-naming.EnumConstantCase: CamelCase
+
+  # Members: m_camelCase for non-public, plain camelBack for public fields
+  readability-identifier-naming.PrivateMemberCase: camelBack
+  readability-identifier-naming.PrivateMemberPrefix: m_
+  readability-identifier-naming.ProtectedMemberCase: camelBack
+  readability-identifier-naming.ProtectedMemberPrefix: m_
+  readability-identifier-naming.PublicMemberCase: camelBack
+
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+
+  # --- Other check tuning -------------------------------------------------
+  misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
+  cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
+  readability-function-cognitive-complexity.IgnoreMacros: true
+  readability-braces-around-statements.ShortStatementLines: 0
+...

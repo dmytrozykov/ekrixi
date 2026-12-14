@@ -1,0 +1,37 @@
+# ekrixi
+
+## Requirements
+
+- CMake 3.25+, Ninja, a C++20 compiler, Git
+- Windows: run from a Visual Studio developer prompt
+- macOS: Xcode command line tools
+- Linux (Debian/Ubuntu), system packages for the vcpkg builds:
+
+```sh
+sudo apt install build-essential git curl zip unzip tar pkg-config ninja-build \
+    autoconf autoconf-archive automake libtool libltdl-dev bison flex python3-venv python3-jinja2 \
+    libx11-dev libxcursor-dev libxft-dev libxext-dev libxrandr-dev libxi-dev libxfixes-dev libxrender-dev \
+    libxtst-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl1-mesa-dev \
+    libgl1-mesa-dev libudev-dev libasound2-dev
+```
+
+## Build
+
+```sh
+git submodule update --init
+./external/vcpkg/bootstrap-vcpkg.sh      # Windows: .\external\vcpkg\bootstrap-vcpkg.bat
+cmake --preset debug                     # first run builds all dependencies
+cmake --build --preset debug
+./build/debug/ekrixi
+```
+
+### Sanitizers (Linux, macOS)
+
+Builds with AddressSanitizer and UBSan. Leak detection is off because graphics
+drivers and D-Bus report leaks of their own.
+
+```sh
+cmake --preset sanitize
+cmake --build --preset sanitize
+ASAN_OPTIONS=detect_leaks=0 ./build/sanitize/ekrixi
+```
