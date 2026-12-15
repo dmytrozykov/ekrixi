@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -72,6 +73,40 @@ bgfx::VertexLayout toBgfx(const VertexLayout& layout)
     return built;
 }
 
+// Narrows to 16 bits when the vertex count allows it.
+bgfx::IndexBufferHandle createIndexBuffer(std::span<const U32> indices,
+                                          std::size_t vertexCount)
+{
+    if (vertexCount <= kMaxVerticesFor16BitIndices)
+    {
+        std::vector<U16> narrow(indices.size());
+        std::ranges::transform(indices, narrow.begin(), [](U32 index)
+                               { return static_cast<U16>(index); });
+        return bgfx::createIndexBuffer(bgfx::copy(
+            narrow.data(), static_cast<U32>(narrow.size() * sizeof(U16))));
+    }
+    return bgfx::createIndexBuffer(
+        bgfx::copy(indices.data(),
+                   static_cast<U32>(indices.size() * sizeof(U32))),
+        BGFX_BUFFER_INDEX32);
+}
+
+// The three edges of every triangle, as line pairs, for wireframe drawing.
+std::vector<U32> toLineIndices(std::span<const U32> triangles)
+{
+    std::vector<U32> lines;
+    lines.reserve(triangles.size() * 2);
+    for (std::size_t i = 0; i + 2 < triangles.size(); i += 3)
+    {
+        for (std::size_t edge = 0; edge < 3; ++edge)
+        {
+            lines.push_back(triangles[i + edge]);
+            lines.push_back(triangles[i + ((edge + 1) % 3)]);
+        }
+    }
+    return lines;
+}
+
 } // namespace
 
 Mesh::~Mesh()
@@ -82,6 +117,7 @@ Mesh::~Mesh()
 Mesh::Mesh(Mesh&& other) noexcept
     : m_vertexBuffer(std::exchange(other.m_vertexBuffer, kInvalidHandle)),
       m_indexBuffer(std::exchange(other.m_indexBuffer, kInvalidHandle)),
+      m_lineIndexBuffer(std::exchange(other.m_lineIndexBuffer, kInvalidHandle)),
       m_indexCount(std::exchange(other.m_indexCount, 0U))
 {
 }
@@ -93,6 +129,8 @@ Mesh& Mesh::operator=(Mesh&& other) noexcept
         destroy();
         m_vertexBuffer = std::exchange(other.m_vertexBuffer, kInvalidHandle);
         m_indexBuffer = std::exchange(other.m_indexBuffer, kInvalidHandle);
+        m_lineIndexBuffer =
+            std::exchange(other.m_lineIndexBuffer, kInvalidHandle);
         m_indexCount = std::exchange(other.m_indexCount, 0U);
     }
     return *this;
@@ -123,24 +161,14 @@ bool Mesh::uploadBytes(std::span<const std::byte> vertices,
         bgfx::copy(vertices.data(), static_cast<U32>(vertices.size())),
         bgfxLayout);
 
-    bgfx::IndexBufferHandle indexBuffer = BGFX_INVALID_HANDLE;
-    if (vertices.size() / stride <= kMaxVerticesFor16BitIndices)
-    {
-        std::vector<U16> narrow(indices.size());
-        std::ranges::transform(indices, narrow.begin(), [](U32 index)
-                               { return static_cast<U16>(index); });
-        indexBuffer = bgfx::createIndexBuffer(bgfx::copy(
-            narrow.data(), static_cast<U32>(narrow.size() * sizeof(U16))));
-    }
-    else
-    {
-        indexBuffer = bgfx::createIndexBuffer(
-            bgfx::copy(indices.data(),
-                       static_cast<U32>(indices.size() * sizeof(U32))),
-            BGFX_BUFFER_INDEX32);
-    }
+    const std::size_t vertexCount = vertices.size() / stride;
+    const bgfx::IndexBufferHandle indexBuffer =
+        createIndexBuffer(indices, vertexCount);
+    const bgfx::IndexBufferHandle lineIndexBuffer =
+        createIndexBuffer(toLineIndices(indices), vertexCount);
 
-    if (!bgfx::isValid(vertexBuffer) || !bgfx::isValid(indexBuffer))
+    if (!bgfx::isValid(vertexBuffer) || !bgfx::isValid(indexBuffer) ||
+        !bgfx::isValid(lineIndexBuffer))
     {
         if (bgfx::isValid(vertexBuffer))
         {
@@ -150,11 +178,16 @@ bool Mesh::uploadBytes(std::span<const std::byte> vertices,
         {
             bgfx::destroy(indexBuffer);
         }
+        if (bgfx::isValid(lineIndexBuffer))
+        {
+            bgfx::destroy(lineIndexBuffer);
+        }
         return false;
     }
 
     m_vertexBuffer = vertexBuffer.idx;
     m_indexBuffer = indexBuffer.idx;
+    m_lineIndexBuffer = lineIndexBuffer.idx;
     m_indexCount = static_cast<U32>(indices.size());
     return true;
 }
@@ -170,6 +203,11 @@ void Mesh::destroy()
     {
         bgfx::destroy(bgfx::IndexBufferHandle{m_indexBuffer});
         m_indexBuffer = kInvalidHandle;
+    }
+    if (m_lineIndexBuffer != kInvalidHandle)
+    {
+        bgfx::destroy(bgfx::IndexBufferHandle{m_lineIndexBuffer});
+        m_lineIndexBuffer = kInvalidHandle;
     }
     m_indexCount = 0;
 }

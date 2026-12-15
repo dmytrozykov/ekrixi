@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <string_view>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -9,6 +8,7 @@
 #include "controls/free_fly_controller.hpp"
 #include "controls/input_state.hpp"
 #include "core/core.hpp"
+#include "debug/debug_overlay.hpp"
 #include "render/render.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk.hpp"
@@ -26,18 +26,6 @@ using ekrixi::core::F64;
 
 constexpr int kWidth = 1280;
 constexpr int kHeight = 720;
-
-// Prints the version right-aligned on the top text row.
-void drawVersion(ekrixi::render::Renderer& renderer)
-{
-    constexpr const char* kVersion = "v" EKRIXI_VERSION;
-    constexpr int kMargin = 1;
-
-    const int columns = renderer.stats().textColumns;
-    const int x =
-        columns - static_cast<int>(std::string_view(kVersion).size()) - kMargin;
-    renderer.debugText(std::max(x, 0), 1, "{}", kVersion);
-}
 
 // Rolling hills of grass over dirt over stone, with a tunnel and a cave cut
 // through so there are faces buried deep inside the chunk and faces lining
@@ -103,21 +91,14 @@ void fillDemoTerrain(ekrixi::world::Chunk& chunk,
     }
 }
 
-// What the overlay shows about the last mesh built.
-struct MeshStats
-{
-    U32 faces = 0;
-    U32 quads = 0;
-    std::size_t verts = 0;
-    F64 ms = 0.0;
-};
+using ekrixi::debug::ChunkMeshStats;
 
 // Meshes the chunk (it has no neighbours yet) and uploads the result, if it
 // changed since the last time. Otherwise returns `previous` untouched.
-MeshStats remeshIfDirty(ekrixi::world::Chunk& chunk,
-                        const ekrixi::world::BlockRegistry& blocks,
-                        ekrixi::world::ChunkRenderer& chunkRenderer,
-                        const MeshStats& previous)
+ChunkMeshStats remeshIfDirty(ekrixi::world::Chunk& chunk,
+                             const ekrixi::world::BlockRegistry& blocks,
+                             ekrixi::world::ChunkRenderer& chunkRenderer,
+                             const ChunkMeshStats& previous)
 {
     if (!chunk.isDirty())
     {
@@ -169,11 +150,12 @@ int run(SDL_Window* window)
     const auto freq = static_cast<F64>(SDL_GetPerformanceFrequency());
     U64 lastTicks = SDL_GetPerformanceCounter();
 
-    F64 cpuMs = 0.0; // smoothed so the readout stays legible
-
     ekrixi::world::Chunk chunk;
     fillDemoTerrain(chunk, blocks);
-    MeshStats meshStats;
+    ChunkMeshStats meshStats;
+#if EKRIXI_DEBUG_OVERLAY
+    ekrixi::debug::DebugOverlay debugOverlay;
+#endif
 
     // Start outside the chunk, looking down at it.
     ekrixi::render::Camera camera;
@@ -189,6 +171,7 @@ int run(SDL_Window* window)
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
+            renderer.processEvent(event);
             input.handleEvent(event);
 
             switch (event.type)
@@ -204,7 +187,6 @@ int run(SDL_Window* window)
                 else if (event.key.key == SDLK_V && !event.key.repeat)
                 {
                     renderer.setVsync(!renderer.vsync());
-                    cpuMs = 0.0; // restart smoothing at the new frame rate
                 }
                 else if (event.key.key == SDLK_F && !event.key.repeat)
                 {
@@ -232,27 +214,9 @@ int run(SDL_Window* window)
         meshStats = remeshIfDirty(chunk, blocks, chunkRenderer, meshStats);
         chunkRenderer.draw(renderer);
 
-        const F64 frameMs = renderer.stats().cpuFrameMs;
-        cpuMs = cpuMs == 0.0 ? frameMs : cpuMs + ((frameMs - cpuMs) * 0.05);
-
-        const ekrixi::render::RendererInfo info = renderer.info();
-        renderer.debugText(1, 1, "API: {}", info.apiName);
-        renderer.debugText(1, 2, "GPU: {} (device 0x{:04x})", info.gpuVendor,
-                           info.deviceId);
-        renderer.debugText(1, 5, "FPS: {:.1f} ({:.2f} ms) vsync {} [V]",
-                           cpuMs > 0.0 ? 1000.0 / cpuMs : 0.0, cpuMs,
-                           renderer.vsync() ? "on" : "off");
-        const bx::Vec3& camPos = camera.position();
-        renderer.debugText(
-            1, 6, "Cam: ({:.1f}, {:.1f}, {:.1f}) yaw {:.0f} pitch {:.0f}",
-            camPos.x, camPos.y, camPos.z, bx::toDeg(camera.yaw()),
-            bx::toDeg(camera.pitch()));
-        renderer.debugText(
-            1, 7, "[RMB] look  WASD/QE move  Shift fast  [F] wireframe");
-        renderer.debugText(
-            1, 8, "Chunk: {} faces -> {} quads, {} verts, mesh {:.2f} ms",
-            meshStats.faces, meshStats.quads, meshStats.verts, meshStats.ms);
-        drawVersion(renderer);
+#if EKRIXI_DEBUG_OVERLAY
+        debugOverlay.draw(renderer, camera, meshStats);
+#endif
 
         renderer.endFrame();
     }

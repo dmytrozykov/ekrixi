@@ -55,6 +55,8 @@ private:
 
     core::U16 m_vertexBuffer = kInvalidHandle;
     core::U16 m_indexBuffer = kInvalidHandle;
+    // The same triangles as edges, for wireframe.
+    core::U16 m_lineIndexBuffer = kInvalidHandle;
     core::U32 m_indexCount = 0;
 };
 

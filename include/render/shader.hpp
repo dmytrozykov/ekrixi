@@ -33,6 +33,7 @@ public:
 
 private:
     friend class Renderer;
+    friend class ImGuiBackend;
 
     core::U16 m_program = kInvalidHandle;
 };

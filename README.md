@@ -25,6 +25,12 @@ cmake --build --preset debug
 ./build/debug/ekrixi
 ```
 
+### Presets
+
+`debug` and `release` include the ImGui debug overlay (collapsible window with
+renderer, frame, camera and mesh info). `ship` is `release` without it
+(`EKRIXI_DEBUG_OVERLAY=OFF`).
+
 ### Sanitizers (Linux, macOS)
 
 Builds with AddressSanitizer and UBSan. Leak detection is off because graphics

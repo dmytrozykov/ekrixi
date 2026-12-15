@@ -1,9 +1,7 @@
 #ifndef EKRIXI_RENDER_RENDERER_HPP
 #define EKRIXI_RENDER_RENDERER_HPP
 
-#include <format>
-#include <string>
-#include <utility>
+#include <memory>
 
 #include "core/core.hpp"
 #include "render/camera.hpp"
@@ -13,9 +11,12 @@
 #include "render/types.hpp"
 
 struct SDL_Window;
+union SDL_Event;
 
 namespace ekrixi::render
 {
+
+class ImGuiBackend;
 
 struct RendererDesc
 {
@@ -34,11 +35,12 @@ struct RendererInfo
 
 struct FrameStats
 {
-    // CPU time of the last finished frame.
+    // Time between the last two frames.
     core::F64 cpuFrameMs = 0.0;
-    // Size of the debug text grid.
-    core::U16 textColumns = 0;
-    core::U16 textRows = 0;
+    // CPU time bgfx spent submitting the last finished frame.
+    core::F64 cpuSubmitMs = 0.0;
+    // GPU time of a recent frame; 0 when the device can't measure it.
+    core::F64 gpuMs = 0.0;
 };
 
 // Owns the graphics device and draws what it is told to, immediate-mode:
@@ -46,7 +48,7 @@ struct FrameStats
 //
 //   renderer.beginFrame(camera);
 //   renderer.drawMesh(mesh, material, transform);   // as many as needed
-//   renderer.debugText(1, 1, "hello");
+//   ImGui::Text("hello");                           // UI, drawn on top
 //   renderer.endFrame();
 //
 // Only one Renderer can exist at a time, and every render resource (Mesh,
@@ -55,7 +57,7 @@ struct FrameStats
 class Renderer
 {
 public:
-    Renderer() = default;
+    Renderer();
     ~Renderer();
 
     Renderer(const Renderer&) = delete;
@@ -73,11 +75,12 @@ public:
     void setVsync(bool enabled);
     [[nodiscard]] bool vsync() const;
 
-    // Debug view that draws only triangle edges.
+    // Debug view that draws only triangle edges. Applies to meshes, not the UI.
     void setWireframe(bool enabled);
     [[nodiscard]] bool wireframe() const;
 
-    // Clears the screen and sets up the camera for this frame's draws.
+    // Clears the screen, sets up the camera for this frame's draws and starts
+    // the UI frame: ImGui widgets can be submitted until endFrame().
     void beginFrame(const Camera& camera);
 
     // Draws `mesh` shaded by `material`, placed by `transform`. `overrides`
@@ -88,28 +91,20 @@ public:
                   const Mat4& transform,
                   const MaterialPropertyBlock* overrides = nullptr);
 
-    // Text on the debug grid, formatted like std::format; (column, row) from
-    // the top left. Cleared by beginFrame().
-    template <typename... Args>
-    void debugText(int column, int row, std::format_string<Args...> format,
-                   Args&&... args)
-    {
-        debugTextRaw(column, row,
-                     std::format(format, std::forward<Args>(args)...));
-    }
+    // Forwards a window event to the UI. Call for every event.
+    void processEvent(const SDL_Event& event);
 
-    // Presents the frame.
+    // Draws the UI and presents the frame.
     void endFrame();
 
     [[nodiscard]] RendererInfo info() const;
     [[nodiscard]] FrameStats stats() const;
 
 private:
-    void debugTextRaw(int column, int row, const std::string& text);
-
+    std::unique_ptr<ImGuiBackend> m_imgui;
     bool m_initialized = false;
     core::U32 m_resetFlags = 0;
-    core::U32 m_debugFlags = 0;
+    bool m_wireframe = false;
     int m_width = 0;
     int m_height = 0;
 };

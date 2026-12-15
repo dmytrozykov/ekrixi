@@ -1,12 +1,14 @@
 #include "render/renderer.hpp"
 
 #include <array>
+#include <memory>
 
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 #include <bgfx/platform.h>
 
 #include "platform/native_window.hpp"
+#include "render/imgui_backend.hpp"
 
 namespace ekrixi::render
 {
@@ -94,10 +96,13 @@ U64 toBgfxState(const RenderState& state)
 
 } // namespace
 
+Renderer::Renderer() = default;
+
 Renderer::~Renderer()
 {
     if (m_initialized)
     {
+        m_imgui.reset(); // frees GPU resources, so it must go before bgfx
         bgfx::shutdown();
         rendererExists() = false;
     }
@@ -142,8 +147,13 @@ bool Renderer::init(const RendererDesc& desc)
     m_initialized = true;
     rendererExists() = true;
 
-    m_debugFlags = BGFX_DEBUG_TEXT;
-    bgfx::setDebug(m_debugFlags);
+    m_imgui = std::make_unique<ImGuiBackend>();
+    if (!m_imgui->init(desc.window))
+    {
+        SDL_Log("Failed to set up ImGui");
+        return false; // the destructor tears bgfx down
+    }
+
     bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
                        desc.clearColor.toRgba(), 1.0F, 0);
     bgfx::setViewRect(kMainView, 0, 0, static_cast<U16>(m_width),
@@ -182,20 +192,12 @@ bool Renderer::vsync() const
 
 void Renderer::setWireframe(bool enabled)
 {
-    if (enabled)
-    {
-        m_debugFlags |= BGFX_DEBUG_WIREFRAME;
-    }
-    else
-    {
-        m_debugFlags &= ~static_cast<U32>(BGFX_DEBUG_WIREFRAME);
-    }
-    bgfx::setDebug(m_debugFlags);
+    m_wireframe = enabled;
 }
 
 bool Renderer::wireframe() const
 {
-    return (m_debugFlags & BGFX_DEBUG_WIREFRAME) != 0U;
+    return m_wireframe;
 }
 
 void Renderer::beginFrame(const Camera& camera)
@@ -211,7 +213,12 @@ void Renderer::beginFrame(const Camera& camera)
 
     // Makes sure the view is cleared even if nothing is drawn into it.
     bgfx::touch(kMainView);
-    bgfx::dbgTextClear();
+    m_imgui->newFrame();
+}
+
+void Renderer::processEvent(const SDL_Event& event)
+{
+    m_imgui->processEvent(event);
 }
 
 void Renderer::drawMesh(const Mesh& mesh, const Material& material,
@@ -226,7 +233,9 @@ void Renderer::drawMesh(const Mesh& mesh, const Material& material,
 
     bgfx::setTransform(transform.m.data());
     bgfx::setVertexBuffer(0, bgfx::VertexBufferHandle{mesh.m_vertexBuffer});
-    bgfx::setIndexBuffer(bgfx::IndexBufferHandle{mesh.m_indexBuffer});
+    // bgfx's own wireframe flag would outline the UI too, so draw the edges.
+    bgfx::setIndexBuffer(bgfx::IndexBufferHandle{
+        m_wireframe ? mesh.m_lineIndexBuffer : mesh.m_indexBuffer});
 
     U32 stage = 0;
     for (const auto& slot : material.m_textures)
@@ -269,18 +278,18 @@ void Renderer::drawMesh(const Mesh& mesh, const Material& material,
         bgfx::setUniform(bgfx::UniformHandle{param.uniform}, value);
     }
 
-    bgfx::setState(toBgfxState(material.state()));
+    U64 state = toBgfxState(material.state());
+    if (m_wireframe)
+    {
+        state |= BGFX_STATE_PT_LINES;
+    }
+    bgfx::setState(state);
     bgfx::submit(kMainView, bgfx::ProgramHandle{material.m_shader->m_program});
-}
-
-void Renderer::debugTextRaw(int column, int row, const std::string& text)
-{
-    bgfx::dbgTextPrintf(static_cast<U16>(column), static_cast<U16>(row), 0x0f,
-                        "%s", text.c_str());
 }
 
 void Renderer::endFrame()
 {
+    m_imgui->render();
     bgfx::frame();
 }
 
@@ -298,11 +307,19 @@ FrameStats Renderer::stats() const
     FrameStats result;
     if (stats->cpuTimerFreq != 0)
     {
-        result.cpuFrameMs = 1000.0 * static_cast<F64>(stats->cpuTimeFrame) /
-                            static_cast<F64>(stats->cpuTimerFreq);
+        const auto freq = static_cast<F64>(stats->cpuTimerFreq);
+        result.cpuFrameMs =
+            1000.0 * static_cast<F64>(stats->cpuTimeFrame) / freq;
+        result.cpuSubmitMs =
+            1000.0 * static_cast<F64>(stats->cpuTimeEnd - stats->cpuTimeBegin) /
+            freq;
     }
-    result.textColumns = stats->textWidth;
-    result.textRows = stats->textHeight;
+    if (stats->gpuTimerFreq != 0)
+    {
+        result.gpuMs =
+            1000.0 * static_cast<F64>(stats->gpuTimeEnd - stats->gpuTimeBegin) /
+            static_cast<F64>(stats->gpuTimerFreq);
+    }
     return result;
 }
 

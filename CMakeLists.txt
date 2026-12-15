@@ -7,8 +7,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# The in-game debug window. On for every preset except ship.
+option(EKRIXI_DEBUG_OVERLAY "Build the ImGui debug overlay" ON)
+
 find_package(SDL3 CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
+find_package(imgui CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
@@ -20,6 +24,7 @@ include(Data)
 # game: the world and the app use it, never the other way round.
 add_library(ekrixi_render STATIC
     src/render/camera.cpp
+    src/render/imgui_backend.cpp
     src/render/material.cpp
     src/render/material_property_block.cpp
     src/render/mesh.cpp
@@ -44,8 +49,10 @@ target_include_directories(ekrixi_render PUBLIC include)
 target_include_directories(ekrixi_render PRIVATE src)
 
 # bx is public because Camera exposes bx::Vec3; bgfx and bimg stay private.
+# imgui is public because the app builds its UI with it directly; Renderer owns
+# the context and the frame.
 target_link_libraries(ekrixi_render
-    PUBLIC bgfx::bx
+    PUBLIC bgfx::bx imgui::imgui
     PRIVATE SDL3::SDL3 bgfx::bgfx bgfx::bimg
 )
 
@@ -59,10 +66,17 @@ add_executable(ekrixi
     src/world/chunk_renderer.cpp
 )
 
+if(EKRIXI_DEBUG_OVERLAY)
+    target_sources(ekrixi PRIVATE src/debug/debug_overlay.cpp)
+endif()
+
 ekrixi_compile_textures(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
 ekrixi_copy_data(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
 
-target_compile_definitions(ekrixi PRIVATE EKRIXI_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(ekrixi PRIVATE
+    EKRIXI_VERSION="${PROJECT_VERSION}"
+    EKRIXI_DEBUG_OVERLAY=$<BOOL:${EKRIXI_DEBUG_OVERLAY}>
+)
 
 target_link_libraries(ekrixi PRIVATE
     ekrixi_render
