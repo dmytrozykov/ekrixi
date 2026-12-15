@@ -30,3 +30,9 @@ cmake --build --preset ci && ctest --preset ci
 CI also runs clang-tidy 21 with warnings as errors on `src/`. Style comes from
 `.clang-format` and `.clang-tidy`. The build is warning-free with `-Wshadow -Wconversion
 -Wsign-conversion`; keep it that way. Tests must not need a window or GPU.
+
+## Agent rules
+
+- Never commit (or push) unless the user explicitly tells you to.
+- Never run the application (screenshot testing, smoke runs, anything that launches it) unless the user explicitly tells you to. Build and `ctest` are fine.
+- Commit messages are a single short line. No body and no `Co-Authored-By` trailer.
