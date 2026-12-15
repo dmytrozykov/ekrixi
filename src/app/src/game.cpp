@@ -137,10 +137,15 @@ void Game::onRender()
     m_renderer->beginFrame(m_camera);
 
     const core::U64 worldStart = SDL_GetPerformanceCounter();
-    m_world->update(m_camera.position(), *m_chunkRenderer);
+    // A default Frustum contains everything.
+    const render::Frustum frustum =
+        m_settings.frustumCulling
+            ? render::Frustum::fromCamera(m_camera, m_renderer->aspect())
+            : render::Frustum();
+    m_world->update(m_camera.position(), frustum, *m_chunkRenderer);
     m_timings.worldMs = msSince(worldStart);
 
-    m_chunkRenderer->draw(*m_renderer);
+    m_world->setDrawnMeshes(m_chunkRenderer->draw(*m_renderer, frustum));
 
 #if EKRIXI_DEBUG_OVERLAY
     m_debugOverlay.draw(*m_renderer, m_camera, *m_world, m_settings, m_timings);

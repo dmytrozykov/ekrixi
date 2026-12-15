@@ -38,8 +38,10 @@ public:
 
     void remove(const ChunkPos& position);
 
-    // Submits every chunk mesh to the renderer's current frame.
-    void draw(render::Renderer& renderer) const;
+    // Submits the chunk meshes inside `frustum` to the renderer's current
+    // frame. Returns how many were submitted.
+    std::size_t draw(render::Renderer& renderer,
+                     const render::Frustum& frustum) const;
 
     [[nodiscard]] std::size_t meshCount() const { return m_meshes.size(); }
 

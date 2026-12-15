@@ -86,16 +86,29 @@ void ChunkRenderer::remove(const ChunkPos& position)
     m_meshes.erase(position);
 }
 
-void ChunkRenderer::draw(render::Renderer& renderer) const
+std::size_t ChunkRenderer::draw(render::Renderer& renderer,
+                                const render::Frustum& frustum) const
 {
+    std::size_t drawn = 0;
     for (const auto& [position, mesh] : m_meshes)
     {
+        const bx::Vec3 min{static_cast<F32>(position.x * kChunkSize),
+                           static_cast<F32>(position.y * kChunkSize),
+                           static_cast<F32>(position.z * kChunkSize)};
+        const bx::Vec3 max{min.x + kChunkSize, min.y + kChunkSize,
+                           min.z + kChunkSize};
+        if (!frustum.intersectsBox(min, max))
+        {
+            continue;
+        }
+        ++drawn;
         const render::Mat4 model = render::Mat4::translation(
             static_cast<F32>(position.x * kChunkSize),
             static_cast<F32>(position.y * kChunkSize),
             static_cast<F32>(position.z * kChunkSize));
         renderer.drawMesh(mesh, m_material, model);
     }
+    return drawn;
 }
 
 } // namespace ekrixi::world

@@ -97,6 +97,9 @@ public:
     // Draws the UI and presents the frame.
     void endFrame();
 
+    // Width over height of the window, 1 while it has no size.
+    [[nodiscard]] core::F32 aspect() const;
+
     [[nodiscard]] RendererInfo info() const;
     [[nodiscard]] FrameStats stats() const;
 

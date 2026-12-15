@@ -9,6 +9,7 @@
 #include <bx/math.h>
 
 #include "core/core.hpp"
+#include "render/frustum.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk.hpp"
 #include "world/world_generator.hpp"
@@ -33,6 +34,12 @@ struct WorldConfig
     // per call so loading always makes progress, which means a single slow
     // chunk can overrun the budget.
     core::F64 streamBudgetMs = 4.0;
+    // Chunks within this many chunks of the viewer are loaded whichever way it
+    // looks, so a quick turn doesn't show empty space.
+    int nearRadius = 3;
+    // Chunks up to this many chunks outside the view frustum are loaded too
+    // (after the visible ones), so they are ready when the camera turns.
+    int prefetchMargin = 2;
 };
 
 // What the last update() did, for the debug overlay.
@@ -45,6 +52,7 @@ struct WorldStats
     int pendingMeshes = 0;    // dirty and ready to mesh, not meshed yet
     int generatedColumns = 0; // this update
     int meshedChunks = 0;     // this update
+    std::size_t drawnMeshes = 0; // inside the frustum, last frame
     core::F64 generateMs = 0.0;
     core::F64 meshMs = 0.0;
     ChunkPos center; // chunk the viewer is in
@@ -66,9 +74,14 @@ public:
           std::unique_ptr<WorldGenerator> generator, WorldConfig config = {});
 
     // Streams columns in and out around `viewer` (world block coordinates) and
-    // meshes chunks that need it, within WorldConfig::streamBudgetMs. Meshes
-    // go to `renderer`.
-    void update(const bx::Vec3& viewer, ChunkRenderer& renderer);
+    // meshes chunks that need it, within WorldConfig::streamBudgetMs. Chunks
+    // in `frustum` come first, nearest first, then the ones just outside it
+    // and the ones next to the viewer; the rest are not loaded. Meshes go to
+    // `renderer`.
+    void update(const bx::Vec3& viewer, const render::Frustum& frustum,
+                ChunkRenderer& renderer);
+
+    void setDrawnMeshes(std::size_t count) { m_stats.drawnMeshes = count; }
 
     // nullptr when that chunk is not loaded.
     [[nodiscard]] const Chunk* chunk(const ChunkPos& position) const;
@@ -106,9 +119,15 @@ private:
     void unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer);
     // Both stop starting new work once SDL_GetPerformanceCounter() passes
     // `deadline`.
-    void generateColumns(const ChunkPos& center, core::U64 deadline);
-    void meshChunks(const ChunkPos& center, ChunkRenderer& renderer,
-                    core::U64 deadline);
+    void generateColumns(const ChunkPos& center,
+                         const render::Frustum& frustum, core::U64 deadline);
+    void meshChunks(const ChunkPos& center, const render::Frustum& frustum,
+                    ChunkRenderer& renderer, core::U64 deadline);
+    // Lower loads sooner; kNotWanted when the chunk column needs no loading.
+    // `reach` widens the wanted area by that many chunks (for neighbours).
+    [[nodiscard]] int priority(const ChunkPos& center,
+                               const render::Frustum& frustum, int dx, int dz,
+                               int reach) const;
     void generateColumn(core::I32 x, core::I32 z);
 
     const BlockRegistry* m_registry;

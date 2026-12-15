@@ -2,6 +2,7 @@
 # and the app use it, never the other way round.
 add_library(ekrixi_render STATIC
     src/render/camera.cpp
+    src/render/frustum.cpp
     src/render/imgui_backend.cpp
     src/render/material.cpp
     src/render/material_property_block.cpp

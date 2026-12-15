@@ -25,6 +25,8 @@ int distSq(int dx, int dz)
     return (dx * dx) + (dz * dz);
 }
 
+constexpr int kNotWanted = -1;
+
 ChunkPos columnKey(I32 x, I32 z)
 {
     return {.x = x, .y = 0, .z = z};
@@ -129,7 +131,44 @@ void World::setBlock(I32 x, I32 y, I32 z, BlockId id)
     }
 }
 
-void World::update(const bx::Vec3& viewer, ChunkRenderer& renderer)
+int World::priority(const ChunkPos& center, const render::Frustum& frustum,
+                    int dx, int dz, int reach) const
+{
+    const int d = distSq(dx, dz);
+    const int radius = m_config.viewRadius + reach;
+    if (d > radius * radius)
+    {
+        return kNotWanted;
+    }
+
+    // Whole column, from the lowest chunk to the highest.
+    const auto size = static_cast<core::F32>(kChunkSize);
+    const bx::Vec3 min{static_cast<core::F32>((center.x + dx)) * size,
+                       static_cast<core::F32>(m_config.minChunkY) * size,
+                       static_cast<core::F32>((center.z + dz)) * size};
+    const bx::Vec3 max{min.x + size,
+                       static_cast<core::F32>(m_config.maxChunkY) * size,
+                       min.z + size};
+
+    // Visible chunks sort before every other kind, whatever their distance.
+    constexpr int kTier = 1 << 20;
+    const int near = m_config.nearRadius + reach;
+    if (frustum.intersectsBox(min, max,
+                              static_cast<core::F32>(reach) * size))
+    {
+        return d;
+    }
+    const auto margin = static_cast<core::F32>(m_config.prefetchMargin + reach);
+    if (d <= near * near ||
+        frustum.intersectsBox(min, max, margin * size))
+    {
+        return kTier + d;
+    }
+    return kNotWanted;
+}
+
+void World::update(const bx::Vec3& viewer, const render::Frustum& frustum,
+                   ChunkRenderer& renderer)
 {
     const ChunkPos center{
         .x = chunkCoord(static_cast<I32>(std::floor(viewer.x))),
@@ -143,8 +182,8 @@ void World::update(const bx::Vec3& viewer, ChunkRenderer& renderer)
     unloadFarColumns(center, renderer);
     // Generation alone can't use the whole budget: meshing is what makes the
     // terrain visible.
-    generateColumns(center, start + (budget / 2));
-    meshChunks(center, renderer, start + budget);
+    generateColumns(center, frustum, start + (budget / 2));
+    meshChunks(center, frustum, renderer, start + budget);
 
     m_stats.center = center;
     m_stats.chunks = m_chunks.size();
@@ -188,22 +227,24 @@ void World::generateColumn(I32 x, I32 z)
     m_columns.insert(columnKey(x, z));
 }
 
-void World::generateColumns(const ChunkPos& center, core::U64 deadline)
+void World::generateColumns(const ChunkPos& center,
+                            const render::Frustum& frustum, core::U64 deadline)
 {
     const int reach = m_config.viewRadius + 1;
-    const int reachSq = reach * reach;
 
     std::vector<Candidate> missing;
     for (int dz = -reach; dz <= reach; ++dz)
     {
         for (int dx = -reach; dx <= reach; ++dx)
         {
-            const int d = distSq(dx, dz);
-            if (d <= reachSq && !columnLoaded(center.x + dx, center.z + dz))
+            // One chunk wider than meshing, for the neighbours meshes cull
+            // against.
+            const int p = priority(center, frustum, dx, dz, 1);
+            if (p != kNotWanted && !columnLoaded(center.x + dx, center.z + dz))
             {
                 missing.push_back(
                     {.pos = columnKey(center.x + dx, center.z + dz),
-                     .distSq = d});
+                     .distSq = p});
             }
         }
     }
@@ -220,11 +261,10 @@ void World::generateColumns(const ChunkPos& center, core::U64 deadline)
     m_stats.pendingColumns = static_cast<int>(missing.size() - done);
 }
 
-void World::meshChunks(const ChunkPos& center, ChunkRenderer& renderer,
-                       core::U64 deadline)
+void World::meshChunks(const ChunkPos& center, const render::Frustum& frustum,
+                       ChunkRenderer& renderer, core::U64 deadline)
 {
     const int radius = m_config.viewRadius;
-    const int radiusSq = radius * radius;
 
     // A chunk is meshed once its four side neighbours exist, so its borders
     // are culled against real terrain and never need redoing when more of the
@@ -234,10 +274,10 @@ void World::meshChunks(const ChunkPos& center, ChunkRenderer& renderer,
     {
         for (int dx = -radius; dx <= radius; ++dx)
         {
-            const int d = distSq(dx, dz);
+            const int d = priority(center, frustum, dx, dz, 0);
             const I32 x = center.x + dx;
             const I32 z = center.z + dz;
-            if (d > radiusSq || !columnLoaded(x, z) ||
+            if (d == kNotWanted || !columnLoaded(x, z) ||
                 !columnLoaded(x + 1, z) || !columnLoaded(x - 1, z) ||
                 !columnLoaded(x, z + 1) || !columnLoaded(x, z - 1))
             {

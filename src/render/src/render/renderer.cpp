@@ -201,11 +201,16 @@ bool Renderer::wireframe() const
     return m_wireframe;
 }
 
+F32 Renderer::aspect() const
+{
+    return m_height > 0
+               ? static_cast<F32>(m_width) / static_cast<F32>(m_height)
+               : 1.0F;
+}
+
 void Renderer::beginFrame(const Camera& camera)
 {
-    const F32 aspect =
-        m_height > 0 ? static_cast<F32>(m_width) / static_cast<F32>(m_height)
-                     : 1.0F;
+    const F32 aspect = this->aspect();
     std::array<F32, 16> view{};
     std::array<F32, 16> proj{};
     camera.viewMatrix(view.data());

@@ -11,6 +11,10 @@ struct Settings
     // Columns around the viewer that are loaded and drawn, in chunks.
     int renderDistance = 8;
 
+    // Debug: false draws and streams every chunk in range, ignoring the view
+    // direction. Not saved.
+    bool frustumCulling = true;
+
     // Reads settings.json from the platform's per-user data directory (SDL's
     // pref path); missing or unreadable values keep their defaults.
     static Settings load();

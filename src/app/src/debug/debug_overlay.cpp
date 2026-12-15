@@ -204,11 +204,6 @@ void DebugOverlay::draw(render::Renderer& renderer,
                     static_cast<double>(std::ranges::max(m_usedHistory)));
         ImGui::Separator();
 
-        bool vsync = renderer.vsync();
-        if (ImGui::Checkbox("VSync [V]", &vsync))
-        {
-            renderer.setVsync(vsync);
-        }
         bool wireframe = renderer.wireframe();
         if (ImGui::Checkbox("Wireframe [F]", &wireframe))
         {
@@ -223,8 +218,8 @@ void DebugOverlay::draw(render::Renderer& renderer,
 
         ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y,
                     ws.center.z);
-        ImGui::Text("%zu chunks in %zu columns, %zu meshes", ws.chunks,
-                    ws.columns, ws.meshes);
+        ImGui::Text("%zu chunks in %zu columns, %zu meshes (%zu drawn)",
+                    ws.chunks, ws.columns, ws.meshes, ws.drawnMeshes);
         ImGui::Text("Pending: %d columns, %d meshes", ws.pendingColumns,
                     ws.pendingMeshes);
         ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
@@ -242,6 +237,13 @@ void DebugOverlay::draw(render::Renderer& renderer,
     {
         ImGui::SliderInt("Render distance", &settings.renderDistance,
                          kMinRenderDistance, kMaxRenderDistance, "%d chunks");
+        bool vsync = renderer.vsync();
+        if (ImGui::Checkbox("VSync [V]", &vsync))
+        {
+            renderer.setVsync(vsync);
+        }
+        ImGui::SeparatorText("Special debug");
+        ImGui::Checkbox("Frustum culling", &settings.frustumCulling);
         ImGui::EndTabItem();
     }
     ImGui::EndTabBar();

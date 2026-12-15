@@ -31,6 +31,9 @@ public:
     [[nodiscard]] const bx::Vec3& position() const;
     [[nodiscard]] core::F32 yaw() const;
     [[nodiscard]] core::F32 pitch() const;
+    [[nodiscard]] core::F32 fovY() const { return m_fovY; } // degrees
+    [[nodiscard]] core::F32 nearPlane() const { return m_near; }
+    [[nodiscard]] core::F32 farPlane() const { return m_far; }
 
     // Unit vectors in world space. right() is always horizontal.
     [[nodiscard]] bx::Vec3 forward() const;
