@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <random>
 
 #include "controls/free_fly_controller.hpp"
 #include "controls/walk_controller.hpp"
@@ -81,6 +82,8 @@ private:
     void updateEdit(core::F32 dt);
     // Moves the items that dropped from broken blocks, and picks them up.
     void updateDrops(core::F32 dt);
+    // Throws the pieces of the block that just broke in `cell` out of it.
+    void spawnDebris(world::BlockId block, const gameplay::Cell& cell);
     // Flying: moves the camera directly.
     void updateFly(core::F32 dt);
     // The camera must see as far as the world is loaded.
@@ -114,6 +117,8 @@ private:
     gameplay::Inventory m_inventory;
     gameplay::BreakProgress m_breaking;
     gameplay::DropWorld m_drops;
+    render::ParticleSystem m_particles;
+    std::mt19937 m_debrisRandom{1};
     ui::Hud m_hud;
     // The block the crosshair is on, if it is within reach.
     std::optional<world::RayHit> m_target;

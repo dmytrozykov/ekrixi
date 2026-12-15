@@ -444,10 +444,9 @@ bool ChunkRenderer::buildDebris(const BlockRegistry& registry)
     // Always the same pieces, so every run looks alike.
     std::mt19937 random(12345U);
     m_debris.clear();
-    m_debris.resize(registry.blockCount());
+    m_debris.resize(registry.blockCount() * kDebrisShapes);
     for (std::size_t block = 1; block < registry.blockCount(); ++block)
     {
-        m_debris.at(block).resize(kDebrisShapes);
         for (std::size_t shape = 0; shape < kDebrisShapes; ++shape)
         {
             // A patch of any face of the block, so a grass block also breaks
@@ -466,8 +465,9 @@ bool ChunkRenderer::buildDebris(const BlockRegistry& registry)
             {
                 indices.at(i) = static_cast<core::U32>(i);
             }
-            if (!m_debris.at(block).at(shape).upload(
-                    std::span<const DebrisVertex>(vertices), layout, indices))
+            if (!m_debris.at((block * kDebrisShapes) + shape)
+                     .upload(std::span<const DebrisVertex>(vertices), layout,
+                             indices))
             {
                 SDL_Log("Failed to upload debris of block %zu", block);
                 return false;
@@ -477,31 +477,10 @@ bool ChunkRenderer::buildDebris(const BlockRegistry& registry)
     return true;
 }
 
-void ChunkRenderer::drawDebris(render::Renderer& renderer, BlockId block,
-                               core::U8 shape,
-                               const std::array<F32, 3>& position,
-                               const std::array<F32, 4>& rotation,
-                               F32 scale) const
+core::U32 ChunkRenderer::debrisMesh(BlockId block, core::U8 shape)
 {
-    if (block == kAir || block >= m_debris.size())
-    {
-        return;
-    }
-    std::array<F32, 16> rot{};
-    bx::mtxFromQuaternion(rot.data(),
-                          bx::Quaternion{rotation.at(0), rotation.at(1),
-                                         rotation.at(2), rotation.at(3)});
-    render::Mat4 model = render::Mat4::identity();
-    for (std::size_t row = 0; row < 3; ++row)
-    {
-        for (std::size_t col = 0; col < 3; ++col)
-        {
-            model.m.at((row * 4) + col) = rot.at((row * 4) + col) * scale;
-        }
-        model.m.at(12 + row) = position.at(row);
-    }
-    renderer.drawMesh(m_debris.at(block).at(shape % kDebrisShapes),
-                      m_debrisMaterial, model);
+    constexpr auto kShapes = static_cast<core::U32>(kDebrisShapes);
+    return (static_cast<core::U32>(block) * kShapes) + (shape % kShapes);
 }
 
 void ChunkRenderer::drawCube(render::Renderer& renderer, BlockId block,

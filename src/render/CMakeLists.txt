@@ -9,6 +9,7 @@ add_library(ekrixi_render STATIC
     src/render/material.cpp
     src/render/material_property_block.cpp
     src/render/mesh.cpp
+    src/render/particle_system.cpp
     src/render/range_allocator.cpp
     src/render/renderer.cpp
     src/render/rml_renderer.cpp

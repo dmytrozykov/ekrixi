@@ -1,0 +1,130 @@
+#include "render/particle_system.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+
+#include <bx/math.h>
+
+namespace ekrixi::render
+{
+
+namespace
+{
+
+using core::F32;
+
+// A long frame is simulated as if it were this long, so a hitch cannot make a
+// particle tunnel through the ground.
+constexpr F32 kMaxFrame = 0.05F;
+constexpr F32 kGravity = -20.0F;
+// Share of the speed kept (and turned round) by a hit, and of the sideways
+// motion and spin kept by landing.
+constexpr F32 kRestitution = 0.35F;
+constexpr F32 kFriction = 0.7F;
+// Slower than this, a landing particle just rests.
+constexpr F32 kRestSpeed = 1.0F;
+
+} // namespace
+
+void ParticleSystem::spawn(const Spawn& spawn)
+{
+    if (m_particles.size() >= kMaxParticles)
+    {
+        m_particles.erase(m_particles.begin());
+    }
+    const bx::Vec3 axis{spawn.spinAxis.at(0), spawn.spinAxis.at(1),
+                        spawn.spinAxis.at(2)};
+    const bx::Vec3 unit =
+        bx::length(axis) > 0.0F ? bx::normalize(axis) : bx::Vec3{0, 1, 0};
+    m_particles.push_back({.position = spawn.position,
+                           .velocity = spawn.velocity,
+                           .spinAxis = {unit.x, unit.y, unit.z},
+                           .spinSpeed = spawn.spinSpeed,
+                           .angle = 0.0F,
+                           .size = spawn.size,
+                           .age = 0.0F,
+                           .life = spawn.life,
+                           .mesh = spawn.mesh});
+}
+
+void ParticleSystem::step(F32 dt, const SolidQuery& solid)
+{
+    dt = std::min(dt, kMaxFrame);
+
+    for (std::size_t i = m_particles.size(); i-- > 0;)
+    {
+        Particle& p = m_particles.at(i);
+        p.age += dt;
+        if (p.age >= p.life)
+        {
+            m_particles.erase(m_particles.begin() +
+                              static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+
+        p.velocity.at(1) += kGravity * dt;
+        p.angle += p.spinSpeed * dt;
+        const F32 reach = p.size * 0.5F;
+
+        // One axis at a time, so a hit on one still lets it slide on the
+        // others.
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            const F32 v = p.velocity.at(axis);
+            if (v == 0.0F)
+            {
+                continue;
+            }
+            std::array<F32, 3> probe = p.position;
+            probe.at(axis) += (v * dt) + (v > 0.0F ? reach : -reach);
+            if (!solid(probe.at(0), probe.at(1), probe.at(2)))
+            {
+                p.position.at(axis) += v * dt;
+                continue;
+            }
+            p.velocity.at(axis) = -v * kRestitution;
+            if (axis == 1)
+            {
+                p.velocity.at(0) *= kFriction;
+                p.velocity.at(2) *= kFriction;
+                p.spinSpeed *= kFriction;
+                if (std::abs(p.velocity.at(1)) < kRestSpeed)
+                {
+                    p.velocity.at(1) = 0.0F;
+                }
+            }
+        }
+    }
+}
+
+void ParticleSystem::draw(Renderer& renderer, std::span<const Mesh> meshes,
+                          const Material& material) const
+{
+    for (const Particle& p : m_particles)
+    {
+        if (p.mesh >= meshes.size())
+        {
+            continue;
+        }
+        std::array<F32, 16> rot{};
+        bx::mtxFromQuaternion(
+            rot.data(),
+            bx::fromAxisAngle(
+                bx::Vec3{p.spinAxis.at(0), p.spinAxis.at(1), p.spinAxis.at(2)},
+                p.angle));
+        Mat4 model = Mat4::identity();
+        for (std::size_t row = 0; row < 3; ++row)
+        {
+            for (std::size_t col = 0; col < 3; ++col)
+            {
+                model.m.at((row * 4) + col) = rot.at((row * 4) + col) * p.size;
+            }
+            model.m.at(12 + row) = p.position.at(row);
+        }
+        renderer.drawMesh(meshes.subspan(p.mesh, 1).front(), material, model);
+    }
+}
+
+} // namespace ekrixi::render

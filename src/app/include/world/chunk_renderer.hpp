@@ -2,6 +2,7 @@
 #define EKRIXI_WORLD_CHUNK_RENDERER_HPP
 
 #include <array>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -88,15 +89,22 @@ public:
     // Number of crack pictures: assets/textures/blocks/crack_<stage>.png.
     static constexpr int kCrackStages = 10;
 
-    // Draws a piece of a broken block: a small irregular shape (one of
-    // kDebrisShapes, `shape` counts around) that shows a patch of the block's
-    // texture rather than all of it, `scale` blocks across, centred on
-    // `position` and turned by the unit quaternion `rotation` (x y z w).
-    // Does nothing for air or an unknown block. Call after draw().
-    void drawDebris(render::Renderer& renderer, BlockId block, core::U8 shape,
-                    const std::array<core::F32, 3>& position,
-                    const std::array<core::F32, 4>& rotation,
-                    core::F32 scale) const;
+    // The pieces of broken blocks, for render::ParticleSystem::draw: a small
+    // irregular shape that shows a patch of the block's texture rather than all
+    // of it, unit-sized. `debrisMesh` picks the one for a block type and a
+    // shape (any value; it counts around kDebrisShapes). Meshes of air are
+    // empty and draw nothing.
+    [[nodiscard]] std::span<const render::Mesh> debrisMeshes() const
+    {
+        return m_debris;
+    }
+
+    [[nodiscard]] const render::Material& debrisMaterial() const
+    {
+        return m_debrisMaterial;
+    }
+
+    [[nodiscard]] static core::U32 debrisMesh(BlockId block, core::U8 shape);
 
     // Different shapes of debris made per block.
     static constexpr std::size_t kDebrisShapes = 8;
@@ -131,8 +139,8 @@ private:
     std::vector<render::PooledBuffer> m_cubes;
     // One cube per crack picture.
     std::vector<render::PooledBuffer> m_crackCubes;
-    // kDebrisShapes meshes per block type, indexed [BlockId][shape].
-    std::vector<std::vector<render::Mesh>> m_debris;
+    // kDebrisShapes meshes per block type, at debrisMesh(block, shape).
+    std::vector<render::Mesh> m_debris;
 };
 
 } // namespace ekrixi::world

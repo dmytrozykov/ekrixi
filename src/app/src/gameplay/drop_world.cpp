@@ -39,8 +39,12 @@ constexpr F32 kMaxFrame = 0.05F;
 // Fastest a drop moves, blocks per second: less than a block in three steps.
 constexpr F32 kMaxSpeed = 20.0F;
 constexpr F32 kItemSize = 0.25F;
-constexpr F32 kDebrisSize = 0.2F;
 constexpr F32 kSpinSpeed = 2.5F; // radians per second
+
+// Items stay upright, so they can spin for show on the ground.
+constexpr JPH::EAllowedDOFs kUpright = JPH::EAllowedDOFs::TranslationX |
+                                       JPH::EAllowedDOFs::TranslationY |
+                                       JPH::EAllowedDOFs::TranslationZ;
 
 constexpr JPH::ObjectLayer kLayerTerrain = 0;
 constexpr JPH::ObjectLayer kLayerDrop = 1;
@@ -164,11 +168,7 @@ struct DropWorld::Impl // NOLINT(clang-analyzer-optin.performance.Padding)
     {
         JPH::BodyID body;
         world::BlockId block = world::kAir;
-        bool item = false;
-        core::U8 shape = 0;
-        F32 size = 1.0F;
         F32 age = 0.0F;
-        F32 life = 0.0F;
     };
 
     explicit Impl(core::U32 seed)
@@ -196,49 +196,26 @@ struct DropWorld::Impl // NOLINT(clang-analyzer-optin.performance.Padding)
         return std::uniform_real_distribution<F32>(low, high)(random);
     }
 
-    void spawn(world::BlockId block, bool item, F32 size,
-               const std::array<F32, 3>& position,
-               const std::array<F32, 3>& velocity, F32 life)
+    void spawn(world::BlockId block, const std::array<F32, 3>& position,
+               const std::array<F32, 3>& velocity)
     {
         if (drops.size() >= kMaxDrops)
         {
             evictOldest();
         }
         const JPH::RefConst<JPH::Shape> shape =
-            new JPH::BoxShape(JPH::Vec3::sReplicate(size * 0.5F));
+            new JPH::BoxShape(JPH::Vec3::sReplicate(kItemSize * 0.5F));
         JPH::BodyCreationSettings settings(
             shape, toJolt(position), JPH::Quat::sIdentity(),
             JPH::EMotionType::Dynamic, kLayerDrop);
         settings.mRestitution = 0.35F;
         settings.mFriction = 0.7F;
         settings.mMaxLinearVelocity = kMaxSpeed;
-        if (item)
-        {
-            // Items stay upright, so they can spin for show on the ground.
-            settings.mAllowedDOFs = JPH::EAllowedDOFs::TranslationX |
-                                    JPH::EAllowedDOFs::TranslationY |
-                                    JPH::EAllowedDOFs::TranslationZ;
-        }
-        else
-        {
-            settings.mAngularDamping = 0.4F;
-        }
+        settings.mAllowedDOFs = kUpright;
         const JPH::BodyID id =
             bodies.CreateAndAddBody(settings, JPH::EActivation::Activate);
         bodies.SetLinearVelocity(id, toJolt(velocity));
-        if (!item)
-        {
-            bodies.SetAngularVelocity(id, {uniform(-12.0F, 12.0F),
-                                           uniform(-12.0F, 12.0F),
-                                           uniform(-12.0F, 12.0F)});
-        }
-        drops.push_back({.body = id,
-                         .block = block,
-                         .item = item,
-                         .shape = static_cast<core::U8>(random() & 0xFFU),
-                         .size = size,
-                         .age = 0.0F,
-                         .life = life});
+        drops.push_back({.body = id, .block = block, .age = 0.0F});
     }
 
     void remove(std::size_t index)
@@ -248,14 +225,7 @@ struct DropWorld::Impl // NOLINT(clang-analyzer-optin.performance.Padding)
         drops.erase(drops.begin() + static_cast<std::ptrdiff_t>(index));
     }
 
-    // Drops are kept oldest first.
-    void evictOldest()
-    {
-        const auto debris = std::ranges::find_if(drops, [](const Drop& drop)
-                                                 { return !drop.item; });
-        remove(static_cast<std::size_t>(
-            debris != drops.end() ? debris - drops.begin() : 0));
-    }
+    void evictOldest() { remove(0); }
 
     [[nodiscard]] std::array<F32, 3> position(const Drop& drop) const
     {
@@ -387,36 +357,17 @@ DropWorld::~DropWorld() = default;
 void DropWorld::spawnBreak(world::BlockId block, const Cell& cell)
 {
     Impl& impl = *m_impl;
-    const std::array<F32, 3> centre = {static_cast<F32>(cell.x) + 0.5F,
-                                       static_cast<F32>(cell.y) + 0.5F,
-                                       static_cast<F32>(cell.z) + 0.5F};
-    spawnItem(block, centre,
+    spawnItem(block,
+              {static_cast<F32>(cell.x) + 0.5F, static_cast<F32>(cell.y) + 0.5F,
+               static_cast<F32>(cell.z) + 0.5F},
               {impl.uniform(-0.8F, 0.8F), 3.0F, impl.uniform(-0.8F, 0.8F)});
-    for (int i = 0; i < kDebrisPerBlock; ++i)
-    {
-        const std::array<F32, 3> at = {centre.at(0) + impl.uniform(-0.3F, 0.3F),
-                                       centre.at(1) + impl.uniform(-0.3F, 0.3F),
-                                       centre.at(2) +
-                                           impl.uniform(-0.3F, 0.3F)};
-        spawnDebris(block, at,
-                    {impl.uniform(-2.5F, 2.5F), impl.uniform(2.0F, 4.5F),
-                     impl.uniform(-2.5F, 2.5F)});
-    }
 }
 
 void DropWorld::spawnItem(world::BlockId block,
                           const std::array<F32, 3>& position,
                           const std::array<F32, 3>& velocity)
 {
-    m_impl->spawn(block, true, kItemSize, position, velocity, kItemLife);
-}
-
-void DropWorld::spawnDebris(world::BlockId block,
-                            const std::array<F32, 3>& position,
-                            const std::array<F32, 3>& velocity)
-{
-    m_impl->spawn(block, false, kDebrisSize, position, velocity,
-                  m_impl->uniform(0.8F, 1.4F));
+    m_impl->spawn(block, position, velocity);
 }
 
 void DropWorld::step(F32 dt, const TerrainQuery& terrain)
@@ -438,7 +389,7 @@ void DropWorld::step(F32 dt, const TerrainQuery& terrain)
     {
         Impl::Drop& drop = impl.drops.at(i);
         drop.age += dt;
-        if (drop.age >= drop.life)
+        if (drop.age >= kItemLife)
         {
             impl.remove(i);
         }
@@ -451,8 +402,7 @@ void DropWorld::collect(const std::array<F64, 3>& body, Inventory& inventory)
     for (std::size_t i = impl.drops.size(); i-- > 0;)
     {
         const Impl::Drop& drop = impl.drops.at(i);
-        if (!drop.item || drop.age < kPickupDelay ||
-            !inventory.canAccept(drop.block))
+        if (drop.age < kPickupDelay || !inventory.canAccept(drop.block))
         {
             continue;
         }
@@ -476,8 +426,7 @@ void DropWorld::clear()
 
 std::size_t DropWorld::itemCount() const
 {
-    return static_cast<std::size_t>(std::ranges::count_if(
-        m_impl->drops, [](const Impl::Drop& drop) { return drop.item; }));
+    return m_impl->drops.size();
 }
 
 std::vector<DropView> DropWorld::views() const
@@ -489,13 +438,9 @@ std::vector<DropView> DropWorld::views() const
     {
         DropView view{.block = drop.block,
                       .position = impl.position(drop),
-                      .scale = drop.size,
-                      .item = drop.item,
-                      .shape = drop.shape};
-        const JPH::Quat q = drop.item
-                                ? JPH::Quat::sRotation(JPH::Vec3::sAxisY(),
-                                                       drop.age * kSpinSpeed)
-                                : impl.bodies.GetRotation(drop.body);
+                      .scale = kItemSize};
+        const JPH::Quat q =
+            JPH::Quat::sRotation(JPH::Vec3::sAxisY(), drop.age * kSpinSpeed);
         view.rotation = {q.GetX(), q.GetY(), q.GetZ(), q.GetW()};
         result.push_back(view);
     }

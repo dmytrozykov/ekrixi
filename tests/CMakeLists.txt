@@ -12,6 +12,7 @@ add_executable(ekrixi_tests
     frustum_test.cpp
     inventory_test.cpp
     noise_test.cpp
+    particle_system_test.cpp
     range_allocator_test.cpp
 )
 

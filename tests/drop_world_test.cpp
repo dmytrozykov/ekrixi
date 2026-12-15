@@ -71,23 +71,10 @@ TEST_CASE("an item keeps its rotation about Y and has the item size", "[drops]")
     CHECK(std::abs(view.rotation[1]) > 0.0F);
 }
 
-TEST_CASE("breaking a block leaves one item and its debris", "[drops]")
+TEST_CASE("breaking a block leaves one item", "[drops]")
 {
     DropWorld drops;
     drops.spawnBreak(kDirt, {0, 3, 0});
-    CHECK(drops.itemCount() == 1);
-    const auto views = drops.views();
-    CHECK(views.size() ==
-          static_cast<std::size_t>(1 + DropWorld::kDebrisPerBlock));
-    CHECK(std::ranges::count_if(views,
-                                [](const DropView& v) { return v.item; }) == 1);
-}
-
-TEST_CASE("debris disappears, the item stays", "[drops]")
-{
-    DropWorld drops;
-    drops.spawnBreak(kDirt, {0, 3, 0});
-    run(drops, flatGround, 2.0F);
     CHECK(drops.itemCount() == 1);
     CHECK(drops.views().size() == 1);
 }
@@ -180,14 +167,12 @@ TEST_CASE("clear removes everything and the world can be used again", "[drops]")
     CHECK(drops.itemCount() == 1);
 }
 
-TEST_CASE("drops are capped, debris going first", "[drops]")
+TEST_CASE("items are capped, the oldest going first", "[drops]")
 {
     DropWorld drops;
-    drops.spawnItem(kDirt, {0.5F, 3.0F, 0.5F}, {0.0F, 0.0F, 0.0F});
     for (std::size_t i = 0; i < DropWorld::kMaxDrops + 10; ++i)
     {
-        drops.spawnDebris(kDirt, {0.5F, 3.0F, 0.5F}, {0.0F, 0.0F, 0.0F});
+        drops.spawnItem(kDirt, {0.5F, 3.0F, 0.5F}, {0.0F, 0.0F, 0.0F});
     }
-    CHECK(drops.views().size() == DropWorld::kMaxDrops);
-    CHECK(drops.itemCount() == 1);
+    CHECK(drops.itemCount() == DropWorld::kMaxDrops);
 }

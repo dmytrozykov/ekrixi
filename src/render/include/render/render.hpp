@@ -9,6 +9,7 @@
 #include "render/material.hpp"
 #include "render/material_property_block.hpp"
 #include "render/mesh.hpp"
+#include "render/particle_system.hpp"
 #include "render/render_state.hpp"
 #include "render/renderer.hpp"
 #include "render/shader.hpp"

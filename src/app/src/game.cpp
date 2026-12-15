@@ -238,6 +238,7 @@ void Game::enterMainMenu()
     m_world.reset();
     m_chunkRenderer->clear();
     m_drops.clear();
+    m_particles.clear();
     m_target.reset();
     m_state = GameState::MainMenu;
     m_walk->setCaptured(false);
@@ -318,6 +319,14 @@ void Game::updateDrops(F32 dt)
                      return world.isSolid(x, y, z) ? gameplay::Terrain::Solid
                                                    : gameplay::Terrain::Open;
                  });
+    m_particles.step(dt,
+                     [&world](F32 x, F32 y, F32 z)
+                     {
+                         return world.isSolid(
+                             static_cast<core::I32>(std::floor(x)),
+                             static_cast<core::I32>(std::floor(y)),
+                             static_cast<core::I32>(std::floor(z)));
+                     });
     if (!m_flying)
     {
         // Picked up by the middle of the body.
@@ -325,6 +334,33 @@ void Game::updateDrops(F32 dt)
         m_drops.collect(
             {feet[0], feet[1] + (m_player.eyeHeight() * 0.5), feet[2]},
             m_inventory);
+    }
+}
+
+void Game::spawnDebris(world::BlockId block, const gameplay::Cell& cell)
+{
+    constexpr int kPieces = 6;
+    constexpr F32 kSize = 0.2F;
+    const auto uniform = [this](F32 low, F32 high)
+    {
+        return std::uniform_real_distribution<F32>(low, high)(m_debrisRandom);
+    };
+    for (int i = 0; i < kPieces; ++i)
+    {
+        m_particles.spawn(
+            {.position =
+                 {static_cast<F32>(cell.x) + 0.5F + uniform(-0.3F, 0.3F),
+                  static_cast<F32>(cell.y) + 0.5F + uniform(-0.3F, 0.3F),
+                  static_cast<F32>(cell.z) + 0.5F + uniform(-0.3F, 0.3F)},
+             .velocity = {uniform(-2.5F, 2.5F), uniform(2.0F, 4.5F),
+                          uniform(-2.5F, 2.5F)},
+             .spinAxis = {uniform(-1.0F, 1.0F), uniform(-1.0F, 1.0F),
+                          uniform(-1.0F, 1.0F)},
+             .spinSpeed = uniform(4.0F, 12.0F),
+             .size = kSize,
+             .life = uniform(0.8F, 1.4F),
+             .mesh = world::ChunkRenderer::debrisMesh(
+                 block, static_cast<core::U8>(m_debrisRandom() & 0xFFU))});
     }
 }
 
@@ -422,6 +458,7 @@ void Game::updateEdit(F32 dt)
         const world::BlockId broken = m_world->block(cell->x, cell->y, cell->z);
         m_world->setBlock(cell->x, cell->y, cell->z, world::kAir);
         m_drops.spawnBreak(broken, *cell);
+        spawnDebris(broken, *cell);
         return;
     }
 
@@ -477,6 +514,7 @@ void Game::generateWorld()
     m_inventory = {};
     m_breaking.reset();
     m_drops.clear();
+    m_particles.clear();
 
     std::unique_ptr<world::WorldGenerator> generator;
     if (m_setup.kind == world::GeneratorKind::Flat)
@@ -681,19 +719,11 @@ void Game::onRender()
         }
         for (const gameplay::DropView& drop : m_drops.views())
         {
-            if (drop.item)
-            {
-                m_chunkRenderer->drawCube(*m_renderer, drop.block,
-                                          drop.position, drop.rotation,
-                                          drop.scale);
-            }
-            else
-            {
-                m_chunkRenderer->drawDebris(*m_renderer, drop.block, drop.shape,
-                                            drop.position, drop.rotation,
-                                            drop.scale);
-            }
+            m_chunkRenderer->drawCube(*m_renderer, drop.block, drop.position,
+                                      drop.rotation, drop.scale);
         }
+        m_particles.draw(*m_renderer, m_chunkRenderer->debrisMeshes(),
+                         m_chunkRenderer->debrisMaterial());
     }
 
     bool generate = false;
