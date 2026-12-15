@@ -30,6 +30,8 @@ protected:
 private:
     // The camera must see as far as the world is loaded.
     void updateClipPlanes();
+    // One refresh of the display the window is on.
+    void updateFrameBudget();
 
     // GPU-holding members are pointers so onShutdown() can release them
     // before the window goes away, renderer last.
@@ -38,6 +40,7 @@ private:
 
     world::BlockRegistry m_blocks;
     std::unique_ptr<world::World> m_world;
+    debug::FrameTimings m_timings;
     render::Camera m_camera;
     std::unique_ptr<controls::FreeFlyController> m_controller;
 #if EKRIXI_DEBUG_OVERLAY

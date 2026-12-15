@@ -1,5 +1,8 @@
 #include "debug/debug_overlay.hpp"
 
+#include <algorithm>
+#include <span>
+
 #include <bx/math.h>
 #include <imgui.h>
 
@@ -16,11 +19,80 @@ constexpr float kMargin = 8.0F;
 constexpr core::F64 kSmoothing = 0.05;
 constexpr int kMinViewRadius = 2;
 constexpr int kMaxViewRadius = 16;
+constexpr float kMinStreamBudgetMs = 0.5F;
+constexpr float kMaxStreamBudgetMs = 10.0F;
+
+constexpr float kBarWidth = 240.0F;
+constexpr float kBarHeight = 14.0F;
+constexpr float kKeySize = 10.0F;
+
+constexpr ImU32 rgb(core::U32 r, core::U32 g, core::U32 b)
+{
+    return (0xffU << 24U) | (b << 16U) | (g << 8U) | r;
+}
+
+constexpr ImU32 kBarBackground = rgb(60, 60, 60);
+constexpr ImU32 kBudgetLine = rgb(230, 230, 230);
+constexpr ImU32 kOverBudget = rgb(230, 60, 60);
+
+// One stretch of the frame in the budget bar.
+struct Segment
+{
+    const char* label;
+    core::F64 ms;
+    ImU32 color;
+};
+
+// A bar of the segments laid end to end, with a line at the budget. The bar
+// spans the budget, or the whole frame when that is longer.
+void budgetBar(std::span<const Segment> segments, core::F64 budgetMs)
+{
+    core::F64 usedMs = 0.0;
+    for (const Segment& segment : segments)
+    {
+        usedMs += std::max(segment.ms, 0.0);
+    }
+    const auto pxPerMs =
+        static_cast<float>(kBarWidth / std::max({budgetMs, usedMs, 1e-3}));
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    draw->AddRectFilled(origin, {origin.x + kBarWidth, origin.y + kBarHeight},
+                        kBarBackground);
+
+    float x = origin.x;
+    for (const Segment& segment : segments)
+    {
+        const float width =
+            static_cast<float>(std::max(segment.ms, 0.0)) * pxPerMs;
+        draw->AddRectFilled({x, origin.y}, {x + width, origin.y + kBarHeight},
+                            segment.color);
+        x += width;
+    }
+
+    const float limit = origin.x + (static_cast<float>(budgetMs) * pxPerMs);
+    draw->AddLine({limit, origin.y - 2.0F},
+                  {limit, origin.y + kBarHeight + 2.0F},
+                  usedMs > budgetMs ? kOverBudget : kBudgetLine, 2.0F);
+    ImGui::Dummy({kBarWidth, kBarHeight});
+}
+
+void legendEntry(const Segment& segment, core::F64 budgetMs)
+{
+    ImGui::ColorButton(
+        segment.label, ImGui::ColorConvertU32ToFloat4(segment.color),
+        ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoBorder,
+        {kKeySize, kKeySize});
+    ImGui::SameLine();
+    ImGui::Text("%-14s %6.2f ms %5.1f%%", segment.label, segment.ms,
+                budgetMs > 0.0 ? 100.0 * segment.ms / budgetMs : 0.0);
+}
 
 } // namespace
 
 void DebugOverlay::draw(render::Renderer& renderer,
-                        const render::Camera& camera, world::World& world)
+                        const render::Camera& camera, world::World& world,
+                        const FrameTimings& timings)
 {
     // Restart smoothing when vsync changes, as the frame rate jumps.
     if (renderer.vsync() != m_lastVsync)
@@ -33,7 +105,36 @@ void DebugOverlay::draw(render::Renderer& renderer,
     m_cpuMs =
         m_cpuMs == 0.0 ? frameMs : m_cpuMs + ((frameMs - m_cpuMs) * kSmoothing);
 
+    // The world's share is split into its phases; what's left of it is the
+    // scans and unloading. bgfx renders on this thread, and with vsync on its
+    // frame time includes waiting for the display, which isn't work: it only
+    // counts when vsync is off.
+    const world::WorldStats& ws = world.stats();
+    const std::array<Segment, 6> segments = {{
+        {.label = "Update", .ms = timings.updateMs, .color = rgb(90, 140, 230)},
+        {.label = "World: gen", .ms = ws.generateMs, .color = rgb(80, 190, 90)},
+        {.label = "World: mesh", .ms = ws.meshMs, .color = rgb(230, 200, 60)},
+        {.label = "World: other",
+         .ms = std::max(timings.worldMs - ws.generateMs - ws.meshMs, 0.0),
+         .color = rgb(140, 140, 140)},
+        {.label = "Render",
+         .ms = timings.renderMs,
+         .color = rgb(170, 110, 220)},
+        {.label = "bgfx submit",
+         .ms = stats.cpuSubmitMs,
+         .color = rgb(230, 140, 60)},
+    }};
+    const std::span<const Segment> used =
+        renderer.vsync() ? std::span(segments).first(segments.size() - 1)
+                         : std::span(segments);
+    core::F64 usedMs = 0.0;
+    for (const Segment& segment : used)
+    {
+        usedMs += segment.ms;
+    }
+
     m_history.at(m_historyNext) = static_cast<float>(frameMs);
+    m_usedHistory.at(m_historyNext) = static_cast<float>(usedMs);
     m_historyNext = (m_historyNext + 1) % kHistorySize;
 
     ImGui::SetNextWindowPos({kMargin, kMargin}, ImGuiCond_Always);
@@ -71,6 +172,30 @@ void DebugOverlay::draw(render::Renderer& renderer,
     {
         ImGui::TextDisabled("GPU: n/a");
     }
+    ImGui::Separator();
+
+    ImGui::Text("Frame budget: %.2f ms (%.0f Hz)", timings.budgetMs,
+                timings.refreshHz);
+    ImGui::Text("Used: %.2f ms (%.0f%%)", usedMs,
+                timings.budgetMs > 0.0 ? 100.0 * usedMs / timings.budgetMs
+                                       : 0.0);
+    budgetBar(used, timings.budgetMs);
+    for (const Segment& segment : used)
+    {
+        legendEntry(segment, timings.budgetMs);
+    }
+    if (renderer.vsync())
+    {
+        ImGui::TextDisabled("bgfx + vsync wait %.2f ms", stats.cpuSubmitMs);
+    }
+    const auto budget = static_cast<float>(timings.budgetMs);
+    const auto over = std::ranges::count_if(m_usedHistory, [budget](float ms)
+                                            { return ms > budget; });
+    ImGui::Text("Over budget: %d of last %d frames, worst %.2f ms",
+                static_cast<int>(over), static_cast<int>(kHistorySize),
+                static_cast<double>(std::ranges::max(m_usedHistory)));
+    ImGui::Separator();
+
     bool vsync = renderer.vsync();
     if (ImGui::Checkbox("VSync [V]", &vsync))
     {
@@ -88,13 +213,19 @@ void DebugOverlay::draw(render::Renderer& renderer,
     ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),
                 bx::toDeg(camera.pitch()));
 
-    const world::WorldStats& ws = world.stats();
     ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y, ws.center.z);
     ImGui::Text("%zu chunks in %zu columns, %zu meshes", ws.chunks, ws.columns,
                 ws.meshes);
     ImGui::Text("Pending: %d columns, %d meshes", ws.pendingColumns,
                 ws.pendingMeshes);
-    ImGui::Text("Generate %.2f ms, mesh %.2f ms", ws.generateMs, ws.meshMs);
+    ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
+                ws.meshedChunks);
+    auto streamBudget = static_cast<float>(world.streamBudgetMs());
+    if (ImGui::SliderFloat("Stream budget", &streamBudget, kMinStreamBudgetMs,
+                           kMaxStreamBudgetMs, "%.1f ms"))
+    {
+        world.setStreamBudgetMs(streamBudget);
+    }
     int radius = world.viewRadius();
     if (ImGui::SliderInt("View radius", &radius, kMinViewRadius,
                          kMaxViewRadius))

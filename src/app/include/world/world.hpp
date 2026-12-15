@@ -28,9 +28,11 @@ struct WorldConfig
     // and Z only.
     int minChunkY = 0;
     int maxChunkY = 8;
-    // Work done per update() call, so streaming never stalls a frame.
-    int columnsPerFrame = 4;
-    int meshesPerFrame = 8;
+    // Milliseconds of streaming work per update() call. Generation stops at
+    // half of it and meshing uses the rest. Each still does at least one item
+    // per call so loading always makes progress, which means a single slow
+    // chunk can overrun the budget.
+    core::F64 streamBudgetMs = 4.0;
 };
 
 // What the last update() did, for the debug overlay.
@@ -38,9 +40,11 @@ struct WorldStats
 {
     std::size_t chunks = 0;
     std::size_t columns = 0;
-    std::size_t meshes = 0; // GPU meshes held by the ChunkRenderer
-    int pendingColumns = 0; // wanted but not generated yet
-    int pendingMeshes = 0;  // dirty and ready to mesh, not meshed yet
+    std::size_t meshes = 0;   // GPU meshes held by the ChunkRenderer
+    int pendingColumns = 0;   // wanted but not generated yet
+    int pendingMeshes = 0;    // dirty and ready to mesh, not meshed yet
+    int generatedColumns = 0; // this update
+    int meshedChunks = 0;     // this update
     core::F64 generateMs = 0.0;
     core::F64 meshMs = 0.0;
     ChunkPos center; // chunk the viewer is in
@@ -62,8 +66,8 @@ public:
           std::unique_ptr<WorldGenerator> generator, WorldConfig config = {});
 
     // Streams columns in and out around `viewer` (world block coordinates) and
-    // meshes chunks that need it, within the per-frame budgets. Meshes go to
-    // `renderer`.
+    // meshes chunks that need it, within WorldConfig::streamBudgetMs. Meshes
+    // go to `renderer`.
     void update(const bx::Vec3& viewer, ChunkRenderer& renderer);
 
     // nullptr when that chunk is not loaded.
@@ -80,6 +84,13 @@ public:
 
     void setViewRadius(int radius);
 
+    [[nodiscard]] core::F64 streamBudgetMs() const
+    {
+        return m_config.streamBudgetMs;
+    }
+
+    void setStreamBudgetMs(core::F64 ms);
+
     [[nodiscard]] const WorldStats& stats() const { return m_stats; }
 
 private:
@@ -93,8 +104,11 @@ private:
     [[nodiscard]] bool columnLoaded(core::I32 x, core::I32 z) const;
 
     void unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer);
-    void generateColumns(const ChunkPos& center);
-    void meshChunks(const ChunkPos& center, ChunkRenderer& renderer);
+    // Both stop starting new work once SDL_GetPerformanceCounter() passes
+    // `deadline`.
+    void generateColumns(const ChunkPos& center, core::U64 deadline);
+    void meshChunks(const ChunkPos& center, ChunkRenderer& renderer,
+                    core::U64 deadline);
     void generateColumn(core::I32 x, core::I32 z);
 
     const BlockRegistry* m_registry;

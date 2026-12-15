@@ -20,8 +20,20 @@ class World;
 namespace ekrixi::debug
 {
 
-// A collapsible ImGui window with renderer info, frame time, camera and mesh
-// stats, world streaming stats and the view radius, plus the renderer toggles.
+// Where the main thread's time went, measured by the game loop. The budget is
+// one display refresh: with vsync on, a frame that needs more than that waits
+// for the next refresh and shows as a dip.
+struct FrameTimings
+{
+    core::F64 refreshHz = 60.0;
+    core::F64 budgetMs = 1000.0 / 60.0;
+    core::F64 updateMs = 0.0; // Application::onUpdate (input, camera)
+    core::F64 worldMs = 0.0;  // World::update (streaming, meshing)
+    core::F64 renderMs = 0.0; // building the frame (draw calls, UI)
+};
+
+// A collapsible ImGui window with renderer info, frame time and frame budget,
+// camera, world streaming stats and settings, plus the renderer toggles.
 // Only built when EKRIXI_DEBUG_OVERLAY is ON (the ship preset turns it off), so
 // callers guard their use of it with
 // `#if EKRIXI_DEBUG_OVERLAY`.
@@ -29,8 +41,9 @@ class DebugOverlay
 {
 public:
     // Submits the window; call between Renderer::beginFrame() and endFrame().
+    // `timings.renderMs` is the previous frame's, as this one isn't built yet.
     void draw(render::Renderer& renderer, const render::Camera& camera,
-              world::World& world);
+              world::World& world, const FrameTimings& timings);
 
 private:
     static constexpr std::size_t kHistorySize = 240;
@@ -38,6 +51,8 @@ private:
     core::F64 m_cpuMs = 0.0; // smoothed so the readout stays legible
     // Raw frame times in ms, oldest overwritten first (ring buffer).
     std::array<float, kHistorySize> m_history{};
+    // CPU time the frame actually used (work, not waiting for vsync), in ms.
+    std::array<float, kHistorySize> m_usedHistory{};
     std::size_t m_historyNext = 0;
     bool m_lastVsync = true;
 };

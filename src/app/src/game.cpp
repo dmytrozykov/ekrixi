@@ -11,6 +11,13 @@ namespace
 {
 
 using core::F32;
+using core::F64;
+
+F64 msSince(core::U64 start)
+{
+    return 1000.0 * static_cast<F64>(SDL_GetPerformanceCounter() - start) /
+           static_cast<F64>(SDL_GetPerformanceFrequency());
+}
 
 } // namespace
 
@@ -44,6 +51,7 @@ bool Game::onInit()
     m_camera.setPosition({0.0F, 80.0F, 0.0F});
     m_camera.rotate(0.0F, -0.3F);
     m_controller = std::make_unique<controls::FreeFlyController>(window());
+    updateFrameBudget();
     return true;
 }
 
@@ -70,13 +78,28 @@ void Game::onEvent(const SDL_Event& event)
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         m_renderer->resize(event.window.data1, event.window.data2);
         break;
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        updateFrameBudget();
+        break;
     default:
         break;
     }
 }
 
+void Game::updateFrameBudget()
+{
+    const SDL_DisplayMode* mode =
+        SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window()));
+    const F64 hz = mode != nullptr && mode->refresh_rate > 0.0F
+                       ? static_cast<F64>(mode->refresh_rate)
+                       : 60.0;
+    m_timings.refreshHz = hz;
+    m_timings.budgetMs = 1000.0 / hz;
+}
+
 void Game::onUpdate(F32 dt)
 {
+    const core::U64 start = SDL_GetPerformanceCounter();
     const controls::FlyMotion motion = m_controller->update(input(), dt);
     m_camera.rotate(motion.yaw, motion.pitch);
 
@@ -90,6 +113,7 @@ void Game::onUpdate(F32 dt)
     {
         m_camera.translate(bx::mul(bx::normalize(wish), motion.distance));
     }
+    m_timings.updateMs = msSince(start);
 }
 
 void Game::updateClipPlanes()
@@ -102,16 +126,23 @@ void Game::updateClipPlanes()
 
 void Game::onRender()
 {
+    const core::U64 start = SDL_GetPerformanceCounter();
     updateClipPlanes();
     m_renderer->beginFrame(m_camera);
 
+    const core::U64 worldStart = SDL_GetPerformanceCounter();
     m_world->update(m_camera.position(), *m_chunkRenderer);
+    m_timings.worldMs = msSince(worldStart);
+
     m_chunkRenderer->draw(*m_renderer);
 
 #if EKRIXI_DEBUG_OVERLAY
-    m_debugOverlay.draw(*m_renderer, m_camera, *m_world);
+    m_debugOverlay.draw(*m_renderer, m_camera, *m_world, m_timings);
 #endif
 
+    // Everything but the world, up to handing the frame to bgfx; bgfx's own
+    // submit is in its stats, and the wait for vsync is not work.
+    m_timings.renderMs = msSince(start) - m_timings.worldMs;
     m_renderer->endFrame();
 }
 

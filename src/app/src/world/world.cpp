@@ -30,6 +30,19 @@ ChunkPos columnKey(I32 x, I32 z)
     return {.x = x, .y = 0, .z = z};
 }
 
+core::U64 msToTicks(F64 ms)
+{
+    return static_cast<core::U64>(
+        ms * static_cast<F64>(SDL_GetPerformanceFrequency()) / 1000.0);
+}
+
+// True once `deadline` has passed, except for the first item (`done` == 0), so
+// every call makes progress.
+bool outOfTime(std::size_t done, core::U64 deadline)
+{
+    return done > 0 && SDL_GetPerformanceCounter() >= deadline;
+}
+
 F64 msSince(core::U64 start)
 {
     return 1000.0 * static_cast<F64>(SDL_GetPerformanceCounter() - start) /
@@ -43,6 +56,12 @@ World::World(const BlockRegistry& registry,
     : m_registry(&registry), m_generator(std::move(generator)), m_config(config)
 {
     setViewRadius(m_config.viewRadius);
+    setStreamBudgetMs(m_config.streamBudgetMs);
+}
+
+void World::setStreamBudgetMs(F64 ms)
+{
+    m_config.streamBudgetMs = std::max(ms, 0.0);
 }
 
 void World::setViewRadius(int radius)
@@ -117,12 +136,15 @@ void World::update(const bx::Vec3& viewer, ChunkRenderer& renderer)
         .y = chunkCoord(static_cast<I32>(std::floor(viewer.y))),
         .z = chunkCoord(static_cast<I32>(std::floor(viewer.z)))};
 
-    m_stats.generateMs = 0.0;
-    m_stats.meshMs = 0.0;
+    // The scans and unloading count against the budget too.
+    const core::U64 start = SDL_GetPerformanceCounter();
+    const core::U64 budget = msToTicks(m_config.streamBudgetMs);
 
     unloadFarColumns(center, renderer);
-    generateColumns(center);
-    meshChunks(center, renderer);
+    // Generation alone can't use the whole budget: meshing is what makes the
+    // terrain visible.
+    generateColumns(center, start + (budget / 2));
+    meshChunks(center, renderer, start + budget);
 
     m_stats.center = center;
     m_stats.chunks = m_chunks.size();
@@ -166,7 +188,7 @@ void World::generateColumn(I32 x, I32 z)
     m_columns.insert(columnKey(x, z));
 }
 
-void World::generateColumns(const ChunkPos& center)
+void World::generateColumns(const ChunkPos& center, core::U64 deadline)
 {
     const int reach = m_config.viewRadius + 1;
     const int reachSq = reach * reach;
@@ -187,20 +209,19 @@ void World::generateColumns(const ChunkPos& center)
     }
     std::ranges::sort(missing, {}, &Candidate::distSq);
 
-    const auto budget =
-        static_cast<std::size_t>(std::max(m_config.columnsPerFrame, 0));
-    const std::size_t count = std::min(budget, missing.size());
-
     const core::U64 start = SDL_GetPerformanceCounter();
-    for (std::size_t i = 0; i < count; ++i)
+    std::size_t done = 0;
+    for (; done < missing.size() && !outOfTime(done, deadline); ++done)
     {
-        generateColumn(missing.at(i).pos.x, missing.at(i).pos.z);
+        generateColumn(missing.at(done).pos.x, missing.at(done).pos.z);
     }
     m_stats.generateMs = msSince(start);
-    m_stats.pendingColumns = static_cast<int>(missing.size() - count);
+    m_stats.generatedColumns = static_cast<int>(done);
+    m_stats.pendingColumns = static_cast<int>(missing.size() - done);
 }
 
-void World::meshChunks(const ChunkPos& center, ChunkRenderer& renderer)
+void World::meshChunks(const ChunkPos& center, ChunkRenderer& renderer,
+                       core::U64 deadline)
 {
     const int radius = m_config.viewRadius;
     const int radiusSq = radius * radius;
@@ -236,14 +257,11 @@ void World::meshChunks(const ChunkPos& center, ChunkRenderer& renderer)
     }
     std::ranges::sort(ready, {}, &Candidate::distSq);
 
-    const auto budget =
-        static_cast<std::size_t>(std::max(m_config.meshesPerFrame, 0));
-    const std::size_t count = std::min(budget, ready.size());
-
     const core::U64 start = SDL_GetPerformanceCounter();
-    for (std::size_t i = 0; i < count; ++i)
+    std::size_t done = 0;
+    for (; done < ready.size() && !outOfTime(done, deadline); ++done)
     {
-        const ChunkPos pos = ready.at(i).pos;
+        const ChunkPos pos = ready.at(done).pos;
         Chunk* target = chunkAt(pos);
 
         ChunkNeighbours neighbours;
@@ -260,7 +278,8 @@ void World::meshChunks(const ChunkPos& center, ChunkRenderer& renderer)
         target->clearDirty();
     }
     m_stats.meshMs = msSince(start);
-    m_stats.pendingMeshes = static_cast<int>(ready.size() - count);
+    m_stats.meshedChunks = static_cast<int>(done);
+    m_stats.pendingMeshes = static_cast<int>(ready.size() - done);
 }
 
 } // namespace ekrixi::world
