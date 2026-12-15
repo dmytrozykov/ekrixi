@@ -30,6 +30,23 @@ namespace ekrixi::world
 // The rest of the bits are free for per-quad data such as light.
 constexpr core::U32 kQuadWords = 2;
 
+// Blocks that are not cubes (hexagonal tree trunks, see BlockShape) skip the
+// greedy mesher: each vertical run of one such block inside the chunk is a
+// single record of kHexWords words, which the hex vertex shader
+// (shaders/vs_hex.sc) expands into a prism standing in the cells of the run.
+// Keep the two in step.
+//
+//   word 0   bits  0..4   x of the lowest block of the run
+//            bits  5..9   y
+//            bits 10..14  z
+//            bits 15..19  blocks in the run - 1
+//            bit  20      draw the top cap
+//            bit  21      draw the bottom cap
+//   word 1   bits  0..15  layer of the six sides (the block's east texture)
+//            bits 16..31  layer of the top cap
+//   word 2   bits  0..15  layer of the bottom cap
+constexpr core::U32 kHexWords = 3;
+
 // The chunks that touch this one, indexed by Face (byFace[PosX] is the chunk
 // at +X). nullptr means "nothing loaded there", which is treated as air so the
 // faces along that border are drawn.
@@ -48,6 +65,11 @@ struct ChunkMeshData
     std::vector<core::U32> quadData;
     // The same for translucent blocks (water), drawn in a later pass.
     std::vector<core::U32> translucentQuadData;
+    // kHexWords words per vertical run of a hexagonal block, drawn in the
+    // opaque pass.
+    std::vector<core::U32> hexData;
+    // Runs in hexData.
+    core::U32 hexRuns = 0;
     // Block faces that are seen, before greedy merging.
     core::U32 visibleFaces = 0;
     // Quads emitted after greedy merging, of both lists.
@@ -63,6 +85,9 @@ struct ChunkMeshData
 //      culled as well. Buried faces never reach the mesh.
 //   2. Greedy meshing: merges coplanar visible faces with the same texture into
 //      the largest rectangles it can find.
+//
+// Blocks that aren't cubes never produce quads and don't hide the faces of
+// their neighbours; they produce hexData instead.
 //
 // The quads wind so that the front face is clockwise seen from outside, so
 // render with BGFX_STATE_CULL_CCW.

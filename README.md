@@ -71,6 +71,10 @@ that add or remove blocks.
 
 Blocks are opaque and solid unless the file says `"opaque": false` (see-through,
 like water) or `"solid": false` (the player walks through it).
+`"shape": "hex"` draws a hexagonal prism instead of a cube (the tree trunk):
+its sides use the `east`/`side` texture and its ends `top` and `bottom`, and
+it never hides the faces of its neighbours. `"hand_breakable": false` makes a
+block that holding the left button does nothing to.
 
 ## Controls
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -10,8 +11,13 @@ using namespace ekrixi::world;
 namespace
 {
 
-constexpr BasicBlocks kBlocks{
-    .stone = 1, .dirt = 2, .grass = 3, .sand = 4, .gravel = 5, .water = 6};
+constexpr BasicBlocks kBlocks{.stone = 1,
+                              .dirt = 2,
+                              .grass = 3,
+                              .sand = 4,
+                              .gravel = 5,
+                              .water = 6,
+                              .log = 7};
 constexpr int kRows = BasicGenerator::kTerrainHeight / kChunkSize;
 
 std::vector<std::unique_ptr<Chunk>> column(const BasicGenerator& generator)
@@ -86,4 +92,99 @@ TEST_CASE("below the terrain is stone and above it is air", "[generator]")
     Chunk above(ChunkPos{.y = kRows});
     generator.generate(above);
     CHECK(above.isEmpty());
+}
+
+TEST_CASE("trees are trunks on grass of varying height", "[generator][trees]")
+{
+    const BasicGenerator generator({.seed = 99, .treeChance = 1.0}, kBlocks);
+    const auto chunks = column(generator);
+
+    const auto at = [&chunks](int x, int y, int z)
+    {
+        return chunks.at(static_cast<std::size_t>(y / kChunkSize))
+            ->get(x, y % kChunkSize, z);
+    };
+
+    int trunks = 0;
+    int lowest = 1000;
+    int highest = 0;
+    for (int z = 0; z < kChunkSize; ++z)
+    {
+        for (int x = 0; x < kChunkSize; ++x)
+        {
+            int base = -1;
+            for (int y = 0; y < BasicGenerator::kTerrainHeight; ++y)
+            {
+                if (at(x, y, z) == kBlocks.log && base < 0)
+                {
+                    base = y;
+                }
+            }
+            if (base < 0)
+            {
+                continue;
+            }
+            ++trunks;
+            // Dirt under it, logs up to a clear top.
+            CHECK(at(x, base - 1, z) == kBlocks.dirt);
+            int top = base;
+            while (at(x, top + 1, z) == kBlocks.log)
+            {
+                ++top;
+            }
+            CHECK(at(x, top + 1, z) == kAir);
+            const int height = top - base + 1;
+            CHECK(height >= 4);
+            CHECK(height <= 8);
+            lowest = std::min(lowest, height);
+            highest = std::max(highest, height);
+        }
+    }
+    CHECK(trunks > 0);
+    CHECK(lowest < highest);
+}
+
+TEST_CASE("trees are the same however a column is made", "[generator][trees]")
+{
+    const BasicGenerator generator({.seed = 99, .treeChance = 1.0}, kBlocks);
+    for (const auto& chunk : column(generator))
+    {
+        Chunk single(chunk->position());
+        generator.generate(single);
+        CHECK(sameBlocks(*chunk, single));
+    }
+}
+
+TEST_CASE("no trees without chance or without a log block",
+          "[generator][trees]")
+{
+    const auto hasLog = [](const BasicGenerator& generator)
+    {
+        for (const auto& chunk : column(generator))
+        {
+            if (!chunk->isUniform())
+            {
+                for (int y = 0; y < kChunkSize; ++y)
+                {
+                    for (int z = 0; z < kChunkSize; ++z)
+                    {
+                        for (int x = 0; x < kChunkSize; ++x)
+                        {
+                            if (chunk->get(x, y, z) == kBlocks.log)
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    };
+
+    CHECK_FALSE(
+        hasLog(BasicGenerator({.seed = 99, .treeChance = 0.0}, kBlocks)));
+    BasicBlocks noLog = kBlocks;
+    noLog.log = kAir;
+    CHECK_FALSE(hasLog(BasicGenerator({.seed = 99, .treeChance = 1.0}, noLog)));
 }

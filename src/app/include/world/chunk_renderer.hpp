@@ -119,11 +119,13 @@ private:
     // the shader and texture it refers to, and the quads before their pool.
     render::Shader m_shader;
     render::Shader m_waterShader;
+    render::Shader m_hexShader;
     render::Shader m_crackShader;
     render::Shader m_debrisShader;
     render::Texture m_textures;
     render::Material m_material;
     render::Material m_waterMaterial;
+    render::Material m_hexMaterial;
     render::Material m_crackMaterial;
     render::Material m_debrisMaterial;
     render::BufferPool m_pool;
@@ -132,6 +134,8 @@ private:
     {
         render::PooledBuffer opaque;
         render::PooledBuffer translucent;
+        // Hexagonal blocks (kHexWords words per run).
+        render::PooledBuffer hex;
     };
 
     std::unordered_map<ChunkPos, ChunkMesh, ChunkPosHash> m_meshes;

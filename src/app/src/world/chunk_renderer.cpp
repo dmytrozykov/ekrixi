@@ -24,6 +24,11 @@ using core::I32;
 constexpr render::PullLayout kQuadLayout = {
     .wordsPerItem = kQuadWords, .triangleVertices = 6, .lineVertices = 12};
 
+// Must match shaders/vs_hex.sc: 20 triangles per run (6 sides of 2, and 4 for
+// each cap), or their 60 edges in the wireframe view.
+constexpr render::PullLayout kHexLayout = {
+    .wordsPerItem = kHexWords, .triangleVertices = 60, .lineVertices = 120};
+
 // The six faces of the unit cube at the origin, one block wide each, in the
 // packed record format of chunk_mesher.hpp.
 std::vector<core::U32> cubeQuads(const BlockRegistry& registry, BlockId block)
@@ -239,6 +244,12 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
         return false;
     }
 
+    m_hexShader = render::Shader::load("hex");
+    if (!m_hexShader.valid())
+    {
+        return false;
+    }
+
     m_debrisShader = render::Shader::load("debris");
     if (!m_debrisShader.valid())
     {
@@ -266,6 +277,11 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
     m_material = render::Material(m_shader);
     m_material.setTexture("s_texColor", m_textures);
     m_material.setState({.cull = render::CullMode::Back});
+
+    // The prisms are closed, so like the cubes they are seen from outside.
+    m_hexMaterial = render::Material(m_hexShader);
+    m_hexMaterial.setTexture("s_texColor", m_textures);
+    m_hexMaterial.setState({.cull = render::CullMode::Back});
 
     // Water is seen from both sides, and doesn't hide what is behind it from
     // the depth test.
@@ -334,12 +350,14 @@ void ChunkRenderer::setWater(const WaterView& water)
                              .w = water.camera.z};
     m_material.setVector("u_water", value);
     m_waterMaterial.setVector("u_water", value);
+    m_hexMaterial.setVector("u_water", value);
     m_debrisMaterial.setVector("u_water", value);
 }
 
 void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
 {
-    if (data.quadData.empty() && data.translucentQuadData.empty())
+    if (data.quadData.empty() && data.translucentQuadData.empty() &&
+        data.hexData.empty())
     {
         remove(position);
         return;
@@ -347,7 +365,8 @@ void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
 
     ChunkMesh& mesh = m_meshes[position];
     if (!m_pool.upload(mesh.opaque, data.quadData) ||
-        !m_pool.upload(mesh.translucent, data.translucentQuadData))
+        !m_pool.upload(mesh.translucent, data.translucentQuadData) ||
+        !m_pool.upload(mesh.hex, data.hexData))
     {
         SDL_Log("Failed to upload the mesh of chunk (%d, %d, %d)",
                 static_cast<int>(position.x), static_cast<int>(position.y),
@@ -403,6 +422,8 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
     for (const Visible& chunk : visible)
     {
         renderer.drawPulled(chunk.mesh->opaque, kQuadLayout, m_material,
+                            chunk.model);
+        renderer.drawPulled(chunk.mesh->hex, kHexLayout, m_hexMaterial,
                             chunk.model);
     }
 

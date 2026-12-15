@@ -25,6 +25,7 @@ struct BasicBlocks
     BlockId sand = kAir;
     BlockId gravel = kAir;
     BlockId water = kAir;
+    BlockId log = kAir;
 
     [[nodiscard]] static BasicBlocks
     fromRegistry(const BlockRegistry& registry);
@@ -84,6 +85,11 @@ struct BasicGeneratorParams
     core::F64 dirtDepth = 3.0;     // blocks under the top block
     core::F64 dirtVariation = 1.5; // and how much noise varies it
 
+    // Trees: the world is cut into treeCell x treeCell squares, and each has
+    // a trunk with this chance, in a random column of it (never at the far
+    // edge, so trunks never touch). Trunks grow from grass.
+    core::F64 treeChance = 0.35;
+
     // Octaves (grouped together at end for optimal padding)
     int seaLevel = 64;
     int continentOctaves = 4;
@@ -95,6 +101,9 @@ struct BasicGeneratorParams
     int selectorOctaves = 4;
     int beachOctaves = 4;
     int dirtOctaves = 4;
+    int treeCell = 5;
+    int treeMinHeight = 4; // blocks of trunk
+    int treeMaxHeight = 8;
 };
 
 // A world made of eroded hills, mountains and oceans. No biomes: it is stone
@@ -113,6 +122,8 @@ struct BasicGeneratorParams
 //      into overhangs and cliffs.
 //   4. Stone below the surface, water in the air below the sea level, then a
 //      top-down pass for the grass, dirt, sand and gravel.
+//   5. Trunks of log blocks (no leaves yet) of varying height on some of the
+//      grass, decided per column from the seed alone.
 //
 // Everything is a function of the seed and the block coordinates, and nothing
 // is mutated after construction, so columns can be made in any order and on
@@ -164,6 +175,10 @@ private:
                                                    core::I32 cz) const;
     void layerSurface(std::vector<BlockId>& blocks, core::I32 x0, core::I32 z0,
                       int bx, int bz) const;
+    // Grows a tree trunk in this column if it is the one picked for its
+    // square, and its top block is grass with open air above.
+    void placeTree(std::vector<BlockId>& blocks, core::I32 x0, core::I32 z0,
+                   int bx, int bz) const;
 
     BasicGeneratorParams m_params;
     BasicBlocks m_blocks;
@@ -180,6 +195,7 @@ private:
     OctaveNoise m_dirt;
     core::U64 m_erosionSeed;
     core::U64 m_jitterSeed;
+    core::U64 m_treeSeed;
 };
 
 } // namespace ekrixi::world

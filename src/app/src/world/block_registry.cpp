@@ -142,9 +142,18 @@ std::size_t BlockRegistry::load(const std::string& relDir)
             block.layers.at(static_cast<std::size_t>(face)) = layer;
         }
 
+        const auto shapeName = json.find("shape");
+        const bool hex = shapeName != json.end() && shapeName->is_string() &&
+                         shapeName->get<std::string>() == "hex";
+        m_hex.push_back(hex);
         const auto opaque = json.find("opaque");
-        m_opaque.push_back(opaque == json.end() || !opaque->is_boolean() ||
-                           opaque->get<bool>());
+        m_opaque.push_back(!hex &&
+                           (opaque == json.end() || !opaque->is_boolean() ||
+                            opaque->get<bool>()));
+        const auto breakable = json.find("hand_breakable");
+        m_handBreakable.push_back(breakable == json.end() ||
+                                  !breakable->is_boolean() ||
+                                  breakable->get<bool>());
         const auto solid = json.find("solid");
         m_solid.push_back(solid == json.end() || !solid->is_boolean() ||
                           solid->get<bool>());

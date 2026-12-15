@@ -67,7 +67,8 @@ void markVisible(VisibleMasks& visible, Face face,
 // the same block (two water blocks hide the faces between them).
 bool faceSeen(BlockId block, BlockId across, const BlockRegistry& registry)
 {
-    return block != kAir && across != block && !registry.isOpaque(across);
+    return block != kAir && registry.shape(block) == BlockShape::Cube &&
+           across != block && !registry.isOpaque(across);
 }
 
 // Interior faces: look at the see-through cells only. A block with only opaque
@@ -138,7 +139,7 @@ void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
                 pos.at(static_cast<std::size_t>(ax.v)) = row;
                 const BlockId block =
                     chunk.get(pos.at(0), pos.at(1), pos.at(2));
-                if (block == kAir)
+                if (block == kAir || registry.shape(block) != BlockShape::Cube)
                 {
                     continue;
                 }
@@ -323,6 +324,87 @@ private:
     ChunkMeshData* m_mesh;
 };
 
+// ---- Hexagonal blocks -----------------------------------------------------
+
+// A cap is seen unless the cell beyond it is an opaque cube or the same block
+// (the prism goes on there).
+bool capSeen(BlockId block, BlockId beyond, const BlockRegistry& registry)
+{
+    return beyond != block && !registry.isOpaque(beyond);
+}
+
+// Whether the cap of a run of `block` at column (x, z), whose lowest or highest
+// block (for NegY or PosY) is at `y`, is seen.
+bool capSeen(const Chunk& chunk, const ChunkNeighbours& neighbours,
+             const BlockRegistry& registry, BlockId block,
+             const std::array<int, 3>& end, Face face)
+{
+    const int beyond = end.at(1) + (face == Face::PosY ? 1 : -1);
+    if (Chunk::inBounds(end.at(0), beyond, end.at(2)))
+    {
+        return capSeen(block, chunk.get(end.at(0), beyond, end.at(2)),
+                       registry);
+    }
+    const Chunk* other = neighbours.byFace.at(static_cast<std::size_t>(face));
+    if (other == nullptr)
+    {
+        return !neighbours.sealed.at(static_cast<std::size_t>(face));
+    }
+    const int across = face == Face::PosY ? 0 : kN - 1;
+    return capSeen(block, other->get(end.at(0), across, end.at(2)), registry);
+}
+
+void emitHexRun(ChunkMeshData& mesh, const BlockRegistry& registry,
+                BlockId block, const std::array<int, 3>& first, int height,
+                bool topCap, bool bottomCap)
+{
+    const auto field = [](int value, unsigned shift)
+    {
+        return static_cast<U32>(value) << shift;
+    };
+    mesh.hexData.push_back(field(first.at(0), 0) | field(first.at(1), 5) |
+                           field(first.at(2), 10) | field(height - 1, 15) |
+                           (topCap ? 1U << 20U : 0U) |
+                           (bottomCap ? 1U << 21U : 0U));
+    mesh.hexData.push_back(
+        static_cast<U32>(registry.faceLayer(block, Face::PosX)) |
+        (static_cast<U32>(registry.faceLayer(block, Face::PosY)) << 16U));
+    mesh.hexData.push_back(registry.faceLayer(block, Face::NegY));
+    ++mesh.hexRuns;
+}
+
+// One record per vertical run of the same hexagonal block.
+void findHexRuns(const Chunk& chunk, const ChunkNeighbours& neighbours,
+                 const BlockRegistry& registry, ChunkMeshData& mesh)
+{
+    for (int z = 0; z < kN; ++z)
+    {
+        for (int x = 0; x < kN; ++x)
+        {
+            int y = 0;
+            while (y < kN)
+            {
+                const BlockId block = chunk.get(x, y, z);
+                if (registry.shape(block) != BlockShape::HexPrism)
+                {
+                    ++y;
+                    continue;
+                }
+                const int first = y;
+                while (y < kN && chunk.get(x, y, z) == block)
+                {
+                    ++y;
+                }
+                emitHexRun(mesh, registry, block, {x, first, z}, y - first,
+                           capSeen(chunk, neighbours, registry, block,
+                                   {x, y - 1, z}, Face::PosY),
+                           capSeen(chunk, neighbours, registry, block,
+                                   {x, first, z}, Face::NegY));
+            }
+        }
+    }
+}
+
 } // namespace
 
 ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
@@ -351,6 +433,12 @@ ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
     for (const Face face : kAllFaces)
     {
         FaceMesher(chunk, registry, face, visible, mesh).run();
+    }
+
+    if (!chunk.isUniform() ||
+        registry.shape(chunk.get(0, 0, 0)) == BlockShape::HexPrism)
+    {
+        findHexRuns(chunk, neighbours, registry, mesh);
     }
     return mesh;
 }

@@ -208,6 +208,12 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
             slider("Sand", p.sandThreshold, -1.0, 1.0, "%.2f");
             slider("Gravel", p.gravelThreshold, -1.0, 1.0, "%.2f");
         }
+        if (ImGui::CollapsingHeader("Trees"))
+        {
+            slider("Tree chance", p.treeChance, 0.0, 1.0, "%.2f");
+            ImGui::SliderInt("Min tree height", &p.treeMinHeight, 1, 20);
+            ImGui::SliderInt("Max tree height", &p.treeMaxHeight, 1, 20);
+        }
         if (ImGui::Button("Reset values"))
         {
             setup.basic = world::BasicGeneratorParams{};

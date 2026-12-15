@@ -24,7 +24,7 @@ std::string textureOf(const BlockRegistry& registry, ekrixi::world::BlockId id,
 TEST_CASE("block ids follow file name order", "[registry]")
 {
     const TestBlocks blocks;
-    CHECK(blocks.registry.blockCount() == 5);
+    CHECK(blocks.registry.blockCount() == 6);
     CHECK(blocks.registry.find("dirt") == TestBlocks::kDirt);
     CHECK(blocks.registry.find("water") == TestBlocks::kWater);
     CHECK(blocks.registry.name(TestBlocks::kStone) == "stone");
@@ -52,4 +52,25 @@ TEST_CASE("blocks are opaque and solid unless they say otherwise", "[registry]")
     CHECK_FALSE(registry.isOpaque(kAir));
     CHECK_FALSE(registry.isSolid(kAir));
     CHECK_FALSE(registry.isTranslucent(kAir));
+}
+
+TEST_CASE("hexagonal blocks hide nothing and can be marked unbreakable",
+          "[registry]")
+{
+    const TestBlocks blocks;
+    const auto& registry = blocks.registry;
+    CHECK(registry.shape(TestBlocks::kLog) ==
+          ekrixi::world::BlockShape::HexPrism);
+    CHECK(registry.shape(TestBlocks::kStone) ==
+          ekrixi::world::BlockShape::Cube);
+    CHECK_FALSE(registry.isOpaque(TestBlocks::kLog));
+    // Not water-like: it is drawn with the opaque blocks and the player
+    // can't walk through it.
+    CHECK_FALSE(registry.isTranslucent(TestBlocks::kLog));
+    CHECK(registry.isSolid(TestBlocks::kLog));
+    CHECK_FALSE(registry.isHandBreakable(TestBlocks::kLog));
+    CHECK(registry.isHandBreakable(TestBlocks::kStone));
+    CHECK_FALSE(registry.isHandBreakable(kAir));
+    CHECK(textureOf(registry, TestBlocks::kLog, Face::PosZ) == "log_side");
+    CHECK(textureOf(registry, TestBlocks::kLog, Face::PosY) == "log_top");
 }

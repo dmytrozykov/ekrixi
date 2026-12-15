@@ -22,6 +22,9 @@ namespace ekrixi::world
 // blocks hide the faces of their neighbours; other blocks show their faces
 // toward everything but themselves and opaque blocks. Blocks are solid (the
 // player can't walk through them) unless the file says "solid": false (water).
+// "shape": "hex" makes a hexagonal prism instead of a cube (it never counts
+// as opaque, as it doesn't fill its cell). "hand_breakable": false makes a
+// block that holding the button never breaks (trunks).
 //
 // Face keys, most specific first: east (+X), west (-X), top (+Y), bottom (-Y),
 // north (+Z), south (-Z), then "side" (the four horizontal faces), then "all".
@@ -53,7 +56,8 @@ public:
     // Layer in the block texture array shown on `face` of block `id`.
     [[nodiscard]] core::U16 faceLayer(BlockId id, Face face) const;
 
-    // Opaque blocks hide the faces of their neighbours. Air never is.
+    // Opaque blocks hide the faces of their neighbours. Air never is, and
+    // neither is a block that isn't a cube.
     [[nodiscard]] bool isOpaque(BlockId id) const
     {
         return id < m_opaque.size() && m_opaque[id];
@@ -68,7 +72,20 @@ public:
     // See-through blocks that are drawn (water), as opposed to air.
     [[nodiscard]] bool isTranslucent(BlockId id) const
     {
-        return id != kAir && !isOpaque(id);
+        return id != kAir && !isOpaque(id) && shape(id) == BlockShape::Cube;
+    }
+
+    // Air is a cube, as far as anyone asking is concerned.
+    [[nodiscard]] BlockShape shape(BlockId id) const
+    {
+        return id < m_hex.size() && m_hex[id] ? BlockShape::HexPrism
+                                              : BlockShape::Cube;
+    }
+
+    // False for blocks that holding the button doesn't break. Air never is.
+    [[nodiscard]] bool isHandBreakable(BlockId id) const
+    {
+        return id != kAir && id < m_handBreakable.size() && m_handBreakable[id];
     }
 
     // Texture names in layer order: textureNames()[i] is layer i + 1.
@@ -93,6 +110,10 @@ private:
     std::vector<bool> m_opaque{false};
     // Indexed by BlockId; air is not solid.
     std::vector<bool> m_solid{false};
+    // Indexed by BlockId; true for hexagonal prisms.
+    std::vector<bool> m_hex{false};
+    // Indexed by BlockId.
+    std::vector<bool> m_handBreakable{false};
 };
 
 } // namespace ekrixi::world

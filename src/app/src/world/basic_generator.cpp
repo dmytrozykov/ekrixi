@@ -63,7 +63,8 @@ BasicBlocks BasicBlocks::fromRegistry(const BlockRegistry& registry)
             .grass = registry.find("grass"),
             .sand = registry.find("sand"),
             .gravel = registry.find("gravel"),
-            .water = registry.find("water")};
+            .water = registry.find("water"),
+            .log = registry.find("log")};
 }
 
 BasicGenerator::BasicGenerator(const BasicGeneratorParams& params,
@@ -91,7 +92,8 @@ BasicGenerator::BasicGenerator(const BasicGeneratorParams& params,
       m_dirt(subSeed(params.seed, 10), params.dirtOctaves,
              params.dirtWavelength),
       m_erosionSeed(subSeed(params.seed, 11)),
-      m_jitterSeed(subSeed(params.seed, 12))
+      m_jitterSeed(subSeed(params.seed, 12)),
+      m_treeSeed(subSeed(params.seed, 13))
 {
 }
 
@@ -374,6 +376,7 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
             }
 
             layerSurface(blocks, x0, z0, bx, bz);
+            placeTree(blocks, x0, z0, bx, bz);
         }
     }
     return blocks;
@@ -449,6 +452,75 @@ void BasicGenerator::layerSurface(std::vector<BlockId>& blocks, I32 x0, I32 z0,
             --remaining;
             block = filler;
         }
+    }
+}
+
+namespace
+{
+
+// Rounds toward negative infinity, so squares below zero are as big as the
+// others.
+I32 floorDiv(I32 value, I32 divisor)
+{
+    const I32 quotient = value / divisor;
+    return (value % divisor != 0 && value < 0) ? quotient - 1 : quotient;
+}
+
+} // namespace
+
+void BasicGenerator::placeTree(std::vector<BlockId>& blocks, I32 x0, I32 z0,
+                               int bx, int bz) const
+{
+    const BasicGeneratorParams& p = m_params;
+    if (m_blocks.log == kAir || p.treeCell < 2 || p.treeMaxHeight < 1)
+    {
+        return;
+    }
+
+    const I32 wx = x0 + bx;
+    const I32 wz = z0 + bz;
+    const I32 cellX = floorDiv(wx, p.treeCell);
+    const I32 cellZ = floorDiv(wz, p.treeCell);
+    const U64 hash = hashColumn(m_treeSeed, cellX, cellZ);
+    if (hashUnit(hash) >= p.treeChance)
+    {
+        return;
+    }
+
+    // Column of the trunk and its height, from the hash of the square.
+    const auto spread = static_cast<U64>(p.treeCell - 1);
+    const U64 hashX = mix64(hash);
+    const U64 hashZ = mix64(hashX);
+    const U64 hashHeight = mix64(hashZ);
+    if (wx != (cellX * p.treeCell) + static_cast<I32>(hashX % spread) ||
+        wz != (cellZ * p.treeCell) + static_cast<I32>(hashZ % spread))
+    {
+        return;
+    }
+    const int lowest = std::clamp(p.treeMinHeight, 1, p.treeMaxHeight);
+    const int height =
+        lowest +
+        static_cast<int>(
+            hashHeight %
+            static_cast<U64>((std::max(p.treeMaxHeight, lowest) - lowest) + 1));
+
+    // The top block of the column must be grass: not water, not sand, and
+    // nothing overhanging it.
+    int top = kTerrainHeight - 1;
+    while (top >= 0 && blocks.at(blockIndex(bx, top, bz)) == kAir)
+    {
+        --top;
+    }
+    if (top < 0 || top + height >= kTerrainHeight ||
+        blocks.at(blockIndex(bx, top, bz)) != m_blocks.grass)
+    {
+        return;
+    }
+
+    blocks.at(blockIndex(bx, top, bz)) = m_blocks.dirt;
+    for (int y = top + 1; y <= top + height; ++y)
+    {
+        blocks.at(blockIndex(bx, y, bz)) = m_blocks.log;
     }
 }
 

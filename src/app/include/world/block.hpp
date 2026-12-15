@@ -27,6 +27,15 @@ enum class Face : core::U8
 
 constexpr int kFaceCount = 6;
 
+// What a block looks like. Cubes fill their cell and go through the greedy
+// mesher; a hexagonal prism (tree trunks) is drawn from its own records, see
+// ChunkMeshData::hexData.
+enum class BlockShape : core::U8
+{
+    Cube,
+    HexPrism,
+};
+
 constexpr std::array<Face, kFaceCount> kAllFaces = {
     Face::PosX, Face::NegX, Face::PosY, Face::NegY, Face::PosZ, Face::NegZ};
 
