@@ -8,13 +8,13 @@
 #include "debug/debug_overlay.hpp"
 #include "render/render.hpp"
 #include "world/block_registry.hpp"
-#include "world/chunk.hpp"
 #include "world/chunk_renderer.hpp"
+#include "world/world.hpp"
 
 namespace ekrixi
 {
 
-// The game: a demo chunk you fly around in.
+// The game: an infinite world you fly around in.
 class Game final : public core::Application
 {
 public:
@@ -28,14 +28,16 @@ protected:
     void onShutdown() override;
 
 private:
+    // The camera must see as far as the world is loaded.
+    void updateClipPlanes();
+
     // GPU-holding members are pointers so onShutdown() can release them
     // before the window goes away, renderer last.
     std::unique_ptr<render::Renderer> m_renderer;
     std::unique_ptr<world::ChunkRenderer> m_chunkRenderer;
 
     world::BlockRegistry m_blocks;
-    world::Chunk m_chunk;
-    debug::ChunkMeshStats m_meshStats;
+    std::unique_ptr<world::World> m_world;
     render::Camera m_camera;
     std::unique_ptr<controls::FreeFlyController> m_controller;
 #if EKRIXI_DEBUG_OVERLAY

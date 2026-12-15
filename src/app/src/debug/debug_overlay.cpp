@@ -4,6 +4,7 @@
 #include <imgui.h>
 
 #include "render/render.hpp"
+#include "world/world.hpp"
 
 namespace ekrixi::debug
 {
@@ -13,12 +14,13 @@ namespace
 
 constexpr float kMargin = 8.0F;
 constexpr core::F64 kSmoothing = 0.05;
+constexpr int kMinViewRadius = 2;
+constexpr int kMaxViewRadius = 16;
 
 } // namespace
 
 void DebugOverlay::draw(render::Renderer& renderer,
-                        const render::Camera& camera,
-                        const ChunkMeshStats& meshStats)
+                        const render::Camera& camera, world::World& world)
 {
     // Restart smoothing when vsync changes, as the frame rate jumps.
     if (renderer.vsync() != m_lastVsync)
@@ -85,9 +87,20 @@ void DebugOverlay::draw(render::Renderer& renderer,
     ImGui::Text("Cam: (%.1f, %.1f, %.1f)", pos.x, pos.y, pos.z);
     ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),
                 bx::toDeg(camera.pitch()));
-    ImGui::Text("Chunk: %u faces -> %u quads", meshStats.faces,
-                meshStats.quads);
-    ImGui::Text("%zu verts, mesh %.2f ms", meshStats.verts, meshStats.ms);
+
+    const world::WorldStats& ws = world.stats();
+    ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y, ws.center.z);
+    ImGui::Text("%zu chunks in %zu columns, %zu meshes", ws.chunks, ws.columns,
+                ws.meshes);
+    ImGui::Text("Pending: %d columns, %d meshes", ws.pendingColumns,
+                ws.pendingMeshes);
+    ImGui::Text("Generate %.2f ms, mesh %.2f ms", ws.generateMs, ws.meshMs);
+    int radius = world.viewRadius();
+    if (ImGui::SliderInt("View radius", &radius, kMinViewRadius,
+                         kMaxViewRadius))
+    {
+        world.setViewRadius(radius);
+    }
     ImGui::Separator();
     ImGui::TextDisabled("[RMB] look  WASD/QE move  Shift fast");
     ImGui::End();

@@ -5,13 +5,20 @@ namespace ekrixi::world
 
 void Chunk::set(int x, int y, int z, BlockId id)
 {
-    BlockId& slot = m_blocks.at(index(x, y, z));
-    if (slot == id)
+    const std::size_t i = index(x, y, z);
+    const BlockId current = m_blocks ? m_blocks->at(i) : m_fill;
+    if (current == id)
     {
         return;
     }
 
-    if (slot == kAir)
+    if (!m_blocks)
+    {
+        m_blocks = std::make_unique<Blocks>();
+        m_blocks->fill(m_fill);
+    }
+
+    if (current == kAir)
     {
         ++m_solidCount;
     }
@@ -20,7 +27,15 @@ void Chunk::set(int x, int y, int z, BlockId id)
         --m_solidCount;
     }
 
-    slot = id;
+    m_blocks->at(i) = id;
+    m_dirty = true;
+}
+
+void Chunk::fill(BlockId id)
+{
+    m_blocks.reset();
+    m_fill = id;
+    m_solidCount = id == kAir ? 0 : kChunkVolume;
     m_dirty = true;
 }
 

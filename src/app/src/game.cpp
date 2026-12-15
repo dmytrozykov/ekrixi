@@ -1,8 +1,8 @@
 #include "game.hpp"
 
-#include <cmath>
-
 #include <bx/math.h>
+
+#include "world/flat_generator.hpp"
 
 namespace ekrixi
 {
@@ -11,100 +11,6 @@ namespace
 {
 
 using core::F32;
-using core::F64;
-using core::U64;
-
-// Rolling hills of grass over dirt over stone, with a tunnel and a cave cut
-// through so there are faces buried deep inside the chunk and faces lining
-// hollows.
-void fillDemoTerrain(ekrixi::world::Chunk& chunk,
-                     const ekrixi::world::BlockRegistry& registry)
-{
-    using namespace ekrixi::world;
-
-    const BlockId grass = registry.find("grass");
-    const BlockId dirt = registry.find("dirt");
-    const BlockId stone = registry.find("stone");
-
-    for (int z = 0; z < kChunkSize; ++z)
-    {
-        for (int x = 0; x < kChunkSize; ++x)
-        {
-            const auto fx = static_cast<F32>(x);
-            const auto fz = static_cast<F32>(z);
-            const F32 hillHeight = 15.0F + (4.0F * std::sin(fx * 0.25F)) +
-                                   (3.0F * std::cos(fz * 0.2F)) +
-                                   (2.0F * std::sin((fx + fz) * 0.3F));
-            const int height = static_cast<int>(hillHeight);
-
-            for (int y = 0; y <= height && y < kChunkSize; ++y)
-            {
-                BlockId block = stone;
-                if (y == height)
-                {
-                    block = grass;
-                }
-                else if (y >= height - 3)
-                {
-                    block = dirt;
-                }
-                chunk.set(x, y, z, block);
-            }
-        }
-    }
-
-    for (int y = 0; y < kChunkSize; ++y)
-    {
-        for (int z = 0; z < kChunkSize; ++z)
-        {
-            for (int x = 0; x < kChunkSize; ++x)
-            {
-                const auto dy = static_cast<F32>(y - 8);
-                const auto dz = static_cast<F32>(z - 16);
-                const bool tunnel = (dy * dy) + (dz * dz) < 3.5F * 3.5F;
-
-                const auto cx = static_cast<F32>(x - 22);
-                const auto cy = static_cast<F32>(y - 12);
-                const auto cz = static_cast<F32>(z - 10);
-                const bool cave =
-                    (cx * cx) + (cy * cy) + (cz * cz) < 6.0F * 6.0F;
-
-                if (tunnel || cave)
-                {
-                    chunk.set(x, y, z, kAir);
-                }
-            }
-        }
-    }
-}
-
-using debug::ChunkMeshStats;
-
-// Meshes the chunk (it has no neighbours yet) and uploads the result, if it
-// changed since the last time. Otherwise returns `previous` untouched.
-ChunkMeshStats remeshIfDirty(world::Chunk& chunk,
-                             const world::BlockRegistry& blocks,
-                             world::ChunkRenderer& chunkRenderer,
-                             const ChunkMeshStats& previous)
-{
-    if (!chunk.isDirty())
-    {
-        return previous;
-    }
-
-    const U64 start = SDL_GetPerformanceCounter();
-    const world::ChunkMeshData mesh = world::meshChunk(chunk, {}, blocks);
-    const F64 ms = 1000.0 *
-                   static_cast<F64>(SDL_GetPerformanceCounter() - start) /
-                   static_cast<F64>(SDL_GetPerformanceFrequency());
-
-    chunkRenderer.upload(chunk.position(), mesh);
-    chunk.clearDirty();
-    return {.faces = mesh.visibleFaces,
-            .quads = mesh.quads,
-            .verts = mesh.vertices.size(),
-            .ms = ms};
-}
 
 } // namespace
 
@@ -131,11 +37,12 @@ bool Game::onInit()
         return false;
     }
 
-    fillDemoTerrain(m_chunk, m_blocks);
+    m_world = std::make_unique<world::World>(
+        m_blocks, world::FlatGenerator::standard(m_blocks));
 
-    // Start outside the chunk, looking down at it.
-    m_camera.setPosition({16.0F, 45.0F, -30.0F});
-    m_camera.rotate(0.0F, -0.6F);
+    // Start above the surface (block y = 63), looking slightly down.
+    m_camera.setPosition({0.0F, 80.0F, 0.0F});
+    m_camera.rotate(0.0F, -0.3F);
     m_controller = std::make_unique<controls::FreeFlyController>(window());
     return true;
 }
@@ -185,16 +92,24 @@ void Game::onUpdate(F32 dt)
     }
 }
 
+void Game::updateClipPlanes()
+{
+    // Far enough for the loaded radius, with room for the diagonal and height.
+    const F32 loaded =
+        static_cast<F32>((m_world->viewRadius() + 1) * world::kChunkSize);
+    m_camera.setClipPlanes(0.1F, loaded * 1.5F);
+}
+
 void Game::onRender()
 {
+    updateClipPlanes();
     m_renderer->beginFrame(m_camera);
 
-    m_meshStats =
-        remeshIfDirty(m_chunk, m_blocks, *m_chunkRenderer, m_meshStats);
+    m_world->update(m_camera.position(), *m_chunkRenderer);
     m_chunkRenderer->draw(*m_renderer);
 
 #if EKRIXI_DEBUG_OVERLAY
-    m_debugOverlay.draw(*m_renderer, m_camera, m_meshStats);
+    m_debugOverlay.draw(*m_renderer, m_camera, *m_world);
 #endif
 
     m_renderer->endFrame();
@@ -203,6 +118,7 @@ void Game::onRender()
 void Game::onShutdown()
 {
     m_controller.reset(); // releases the mouse grab while the window exists
+    m_world.reset();
     m_chunkRenderer.reset();
     m_renderer.reset();
 }

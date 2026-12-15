@@ -1,0 +1,266 @@
+#include "world/world.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+#include <SDL3/SDL.h>
+
+#include "world/chunk_mesher.hpp"
+#include "world/chunk_renderer.hpp"
+
+namespace ekrixi::world
+{
+
+namespace
+{
+
+using core::F64;
+using core::I32;
+
+int distSq(int dx, int dz)
+{
+    return (dx * dx) + (dz * dz);
+}
+
+ChunkPos columnKey(I32 x, I32 z)
+{
+    return {.x = x, .y = 0, .z = z};
+}
+
+F64 msSince(core::U64 start)
+{
+    return 1000.0 * static_cast<F64>(SDL_GetPerformanceCounter() - start) /
+           static_cast<F64>(SDL_GetPerformanceFrequency());
+}
+
+} // namespace
+
+World::World(const BlockRegistry& registry,
+             std::unique_ptr<WorldGenerator> generator, WorldConfig config)
+    : m_registry(&registry), m_generator(std::move(generator)), m_config(config)
+{
+    setViewRadius(m_config.viewRadius);
+}
+
+void World::setViewRadius(int radius)
+{
+    m_config.viewRadius = std::max(radius, 1);
+}
+
+const Chunk* World::chunk(const ChunkPos& position) const
+{
+    const auto it = m_chunks.find(position);
+    return it != m_chunks.end() ? it->second.get() : nullptr;
+}
+
+Chunk* World::chunkAt(const ChunkPos& position)
+{
+    const auto it = m_chunks.find(position);
+    return it != m_chunks.end() ? it->second.get() : nullptr;
+}
+
+bool World::columnLoaded(I32 x, I32 z) const
+{
+    return m_columns.contains(columnKey(x, z));
+}
+
+BlockId World::block(I32 x, I32 y, I32 z) const
+{
+    const Chunk* found =
+        chunk({.x = chunkCoord(x), .y = chunkCoord(y), .z = chunkCoord(z)});
+    return found != nullptr
+               ? found->get(localCoord(x), localCoord(y), localCoord(z))
+               : kAir;
+}
+
+void World::setBlock(I32 x, I32 y, I32 z, BlockId id)
+{
+    const ChunkPos pos{
+        .x = chunkCoord(x), .y = chunkCoord(y), .z = chunkCoord(z)};
+    Chunk* target = chunkAt(pos);
+    if (target == nullptr)
+    {
+        return;
+    }
+
+    const std::array<int, 3> local = {localCoord(x), localCoord(y),
+                                      localCoord(z)};
+    target->set(local.at(0), local.at(1), local.at(2), id);
+
+    // A block on the border also changes which faces the neighbour shows.
+    for (const Face face : kAllFaces)
+    {
+        const int along = axis(face);
+        const int edge = isPositive(face) ? kChunkSize - 1 : 0;
+        if (local.at(static_cast<std::size_t>(along)) != edge)
+        {
+            continue;
+        }
+        const std::array<int, 3> step = offset(face);
+        Chunk* neighbour = chunkAt({.x = pos.x + step.at(0),
+                                    .y = pos.y + step.at(1),
+                                    .z = pos.z + step.at(2)});
+        if (neighbour != nullptr)
+        {
+            neighbour->markDirty();
+        }
+    }
+}
+
+void World::update(const bx::Vec3& viewer, ChunkRenderer& renderer)
+{
+    const ChunkPos center{
+        .x = chunkCoord(static_cast<I32>(std::floor(viewer.x))),
+        .y = chunkCoord(static_cast<I32>(std::floor(viewer.y))),
+        .z = chunkCoord(static_cast<I32>(std::floor(viewer.z)))};
+
+    m_stats.generateMs = 0.0;
+    m_stats.meshMs = 0.0;
+
+    unloadFarColumns(center, renderer);
+    generateColumns(center);
+    meshChunks(center, renderer);
+
+    m_stats.center = center;
+    m_stats.chunks = m_chunks.size();
+    m_stats.columns = m_columns.size();
+    m_stats.meshes = renderer.meshCount();
+}
+
+void World::unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer)
+{
+    const int keep = m_config.viewRadius + 2;
+    const int keepSq = keep * keep;
+
+    for (auto it = m_columns.begin(); it != m_columns.end();)
+    {
+        const ChunkPos column = *it;
+        if (distSq(column.x - center.x, column.z - center.z) <= keepSq)
+        {
+            ++it;
+            continue;
+        }
+
+        for (I32 y = m_config.minChunkY; y < m_config.maxChunkY; ++y)
+        {
+            const ChunkPos pos{.x = column.x, .y = y, .z = column.z};
+            m_chunks.erase(pos);
+            renderer.remove(pos);
+        }
+        it = m_columns.erase(it);
+    }
+}
+
+void World::generateColumn(I32 x, I32 z)
+{
+    for (I32 y = m_config.minChunkY; y < m_config.maxChunkY; ++y)
+    {
+        const ChunkPos pos{.x = x, .y = y, .z = z};
+        auto created = std::make_unique<Chunk>(pos);
+        m_generator->generate(*created);
+        m_chunks.emplace(pos, std::move(created));
+    }
+    m_columns.insert(columnKey(x, z));
+}
+
+void World::generateColumns(const ChunkPos& center)
+{
+    const int reach = m_config.viewRadius + 1;
+    const int reachSq = reach * reach;
+
+    std::vector<Candidate> missing;
+    for (int dz = -reach; dz <= reach; ++dz)
+    {
+        for (int dx = -reach; dx <= reach; ++dx)
+        {
+            const int d = distSq(dx, dz);
+            if (d <= reachSq && !columnLoaded(center.x + dx, center.z + dz))
+            {
+                missing.push_back(
+                    {.pos = columnKey(center.x + dx, center.z + dz),
+                     .distSq = d});
+            }
+        }
+    }
+    std::ranges::sort(missing, {}, &Candidate::distSq);
+
+    const auto budget =
+        static_cast<std::size_t>(std::max(m_config.columnsPerFrame, 0));
+    const std::size_t count = std::min(budget, missing.size());
+
+    const core::U64 start = SDL_GetPerformanceCounter();
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        generateColumn(missing.at(i).pos.x, missing.at(i).pos.z);
+    }
+    m_stats.generateMs = msSince(start);
+    m_stats.pendingColumns = static_cast<int>(missing.size() - count);
+}
+
+void World::meshChunks(const ChunkPos& center, ChunkRenderer& renderer)
+{
+    const int radius = m_config.viewRadius;
+    const int radiusSq = radius * radius;
+
+    // A chunk is meshed once its four side neighbours exist, so its borders
+    // are culled against real terrain and never need redoing when more of the
+    // world streams in.
+    std::vector<Candidate> ready;
+    for (int dz = -radius; dz <= radius; ++dz)
+    {
+        for (int dx = -radius; dx <= radius; ++dx)
+        {
+            const int d = distSq(dx, dz);
+            const I32 x = center.x + dx;
+            const I32 z = center.z + dz;
+            if (d > radiusSq || !columnLoaded(x, z) ||
+                !columnLoaded(x + 1, z) || !columnLoaded(x - 1, z) ||
+                !columnLoaded(x, z + 1) || !columnLoaded(x, z - 1))
+            {
+                continue;
+            }
+
+            for (I32 y = m_config.minChunkY; y < m_config.maxChunkY; ++y)
+            {
+                const ChunkPos pos{.x = x, .y = y, .z = z};
+                const Chunk* found = chunk(pos);
+                if (found != nullptr && found->isDirty())
+                {
+                    ready.push_back({.pos = pos, .distSq = d});
+                }
+            }
+        }
+    }
+    std::ranges::sort(ready, {}, &Candidate::distSq);
+
+    const auto budget =
+        static_cast<std::size_t>(std::max(m_config.meshesPerFrame, 0));
+    const std::size_t count = std::min(budget, ready.size());
+
+    const core::U64 start = SDL_GetPerformanceCounter();
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const ChunkPos pos = ready.at(i).pos;
+        Chunk* target = chunkAt(pos);
+
+        ChunkNeighbours neighbours;
+        for (const Face face : kAllFaces)
+        {
+            const std::array<int, 3> step = offset(face);
+            neighbours.byFace.at(static_cast<std::size_t>(face)) =
+                chunk({.x = pos.x + step.at(0),
+                       .y = pos.y + step.at(1),
+                       .z = pos.z + step.at(2)});
+        }
+
+        renderer.upload(pos, meshChunk(*target, neighbours, *m_registry));
+        target->clearDirty();
+    }
+    m_stats.meshMs = msSince(start);
+    m_stats.pendingMeshes = static_cast<int>(ready.size() - count);
+}
+
+} // namespace ekrixi::world

@@ -17,6 +17,8 @@ add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     src/world/chunk.cpp
     src/world/chunk_mesher.cpp
     src/world/chunk_renderer.cpp
+    src/world/flat_generator.cpp
+    src/world/world.cpp
 )
 
 if(EKRIXI_DEBUG_OVERLAY)

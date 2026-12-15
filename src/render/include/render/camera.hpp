@@ -26,6 +26,7 @@ public:
 
     void setPosition(const bx::Vec3& position);
     void setFovY(core::F32 degrees);
+    void setClipPlanes(core::F32 nearPlane, core::F32 farPlane);
 
     [[nodiscard]] const bx::Vec3& position() const;
     [[nodiscard]] core::F32 yaw() const;

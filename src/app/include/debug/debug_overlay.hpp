@@ -12,28 +12,25 @@ class Camera;
 class Renderer;
 } // namespace ekrixi::render
 
+namespace ekrixi::world
+{
+class World;
+} // namespace ekrixi::world
+
 namespace ekrixi::debug
 {
 
-// What the overlay shows about the last chunk mesh built.
-struct ChunkMeshStats
-{
-    core::U32 faces = 0;
-    core::U32 quads = 0;
-    std::size_t verts = 0;
-    core::F64 ms = 0.0;
-};
-
 // A collapsible ImGui window with renderer info, frame time, camera and mesh
-// stats, plus the renderer toggles. Only built when EKRIXI_DEBUG_OVERLAY is ON
-// (the ship preset turns it off), so callers guard their use of it with
+// stats, world streaming stats and the view radius, plus the renderer toggles.
+// Only built when EKRIXI_DEBUG_OVERLAY is ON (the ship preset turns it off), so
+// callers guard their use of it with
 // `#if EKRIXI_DEBUG_OVERLAY`.
 class DebugOverlay
 {
 public:
     // Submits the window; call between Renderer::beginFrame() and endFrame().
     void draw(render::Renderer& renderer, const render::Camera& camera,
-              const ChunkMeshStats& meshStats);
+              world::World& world);
 
 private:
     static constexpr std::size_t kHistorySize = 240;

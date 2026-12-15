@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
 
 #include "core/core.hpp"
 #include "world/block.hpp"
@@ -14,6 +15,24 @@ namespace ekrixi::world
 // mesher relies on.
 constexpr int kChunkSize = 32;
 constexpr int kChunkVolume = kChunkSize * kChunkSize * kChunkSize;
+
+// log2(kChunkSize), for converting world block coordinates to chunk ones.
+constexpr int kChunkShift = 5;
+static_assert((1 << kChunkShift) == kChunkSize,
+              "kChunkShift must be log2(kChunkSize)");
+
+// Chunk that contains world block coordinate `block` (along one axis). Floors,
+// so negative coordinates land in negative chunks.
+[[nodiscard]] constexpr core::I32 chunkCoord(core::I32 block)
+{
+    return block >> kChunkShift;
+}
+
+// Position of world block coordinate `block` inside its chunk, 0..kChunkSize-1.
+[[nodiscard]] constexpr int localCoord(core::I32 block)
+{
+    return static_cast<int>(block & (kChunkSize - 1));
+}
 
 // Position in chunk units; the chunk covers world blocks
 // [pos * kChunkSize, (pos + 1) * kChunkSize).
@@ -42,6 +61,9 @@ struct ChunkPosHash
 
 // A kChunkSize^3 cube of blocks. Coordinates are local, 0..kChunkSize-1, and
 // are not bounds-checked beyond what std::array::at does.
+//
+// A chunk made of one block type (all air, all stone...) stores just that id;
+// the 64 KB block array is allocated by the first set() that changes a block.
 class Chunk
 {
 public:
@@ -55,11 +77,19 @@ public:
 
     [[nodiscard]] BlockId get(int x, int y, int z) const
     {
-        return m_blocks.at(index(x, y, z));
+        const std::size_t i = index(x, y, z);
+        return m_blocks ? m_blocks->at(i) : m_fill;
     }
 
     // Marks the chunk dirty (needs remeshing) if the block changes.
     void set(int x, int y, int z, BlockId id);
+
+    // Makes every block `id` and releases the block array. Marks the chunk
+    // dirty.
+    void fill(BlockId id);
+
+    // True while the chunk is stored as a single block type.
+    [[nodiscard]] bool isUniform() const { return m_blocks == nullptr; }
 
     [[nodiscard]] bool isEmpty() const { return m_solidCount == 0; }
 
@@ -71,6 +101,8 @@ public:
 
     [[nodiscard]] bool isDirty() const { return m_dirty; }
 
+    void markDirty() { m_dirty = true; }
+
     void clearDirty() { m_dirty = false; }
 
 private:
@@ -81,7 +113,11 @@ private:
                (static_cast<std::size_t>(y) * kChunkSize * kChunkSize);
     }
 
-    std::array<BlockId, kChunkVolume> m_blocks{};
+    using Blocks = std::array<BlockId, kChunkVolume>;
+
+    // Null while every block is m_fill.
+    std::unique_ptr<Blocks> m_blocks;
+    BlockId m_fill = kAir;
     ChunkPos m_position;
     int m_solidCount = 0;
     bool m_dirty = true;
