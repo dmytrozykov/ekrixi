@@ -21,6 +21,7 @@ class Game final : public core::Application
 {
 public:
     Game();
+    explicit Game(const Settings& settings);
 
 protected:
     bool onInit() override;

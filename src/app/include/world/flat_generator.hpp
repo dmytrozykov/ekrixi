@@ -24,11 +24,6 @@ class FlatGenerator final : public WorldGenerator
 public:
     explicit FlatGenerator(const std::vector<FlatLayer>& layers);
 
-    // 60 blocks of stone, 3 of dirt and a grass top: the surface is block
-    // y = 63. Blocks missing from the registry become air.
-    [[nodiscard]] static std::unique_ptr<FlatGenerator>
-    standard(const BlockRegistry& registry);
-
     void generate(Chunk& chunk) const override;
 
 private:

@@ -9,7 +9,6 @@
 #include "render/material.hpp"
 #include "render/material_property_block.hpp"
 #include "render/mesh.hpp"
-#include "render/mesh_pool.hpp"
 #include "render/types.hpp"
 
 struct SDL_Window;
@@ -92,7 +91,7 @@ public:
     void resize(int width, int height);
 
     // The colour the screen is cleared to every frame.
-    void setClearColor(const Color& color);
+    static void setClearColor(const Color& color);
 
     void setVsync(bool enabled);
     [[nodiscard]] bool vsync() const;
@@ -117,12 +116,6 @@ public:
                   const Mat4& transform,
                   const MaterialPropertyBlock* overrides = nullptr);
 
-    // The same for a mesh kept in a MeshPool. Meshes of one pool page also
-    // share their buffers.
-    void drawMesh(const PooledMesh& mesh, const Material& material,
-                  const Mat4& transform,
-                  const MaterialPropertyBlock* overrides = nullptr);
-
     // Draws geometry that has no vertex or index buffer: the vertex shader
     // builds every vertex from `buffer`, read as the storage buffer b_pull
     // (shaders/pull.sh), and gl_VertexID. `layout` says how many vertices
@@ -133,7 +126,7 @@ public:
 
     // Whether the device can run pulled draws: shaders that read storage
     // buffers and take their vertices from gl_VertexID.
-    [[nodiscard]] bool supportsPulling() const;
+    [[nodiscard]] static bool supportsPulling();
 
     // Forwards a window event to the UI. Call for every event.
     void processEvent(const SDL_Event& event);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -25,11 +26,7 @@ static_assert(kInvalidHandle == bgfx::kInvalidHandle);
 
 constexpr U32 kDefaultSize = 16;
 
-struct FileData
-{
-    std::unique_ptr<void, decltype(&SDL_free)> data{nullptr, &SDL_free};
-    std::size_t size = 0;
-};
+using core::FileData;
 
 // `path` is relative to the executable directory.
 FileData readFile(const std::string& path)
@@ -38,8 +35,7 @@ FileData readFile(const std::string& path)
     const std::string fullPath =
         std::string(base != nullptr ? base : "") + path;
 
-    FileData file;
-    file.data.reset(SDL_LoadFile(fullPath.c_str(), &file.size));
+    FileData file = core::readFile(fullPath);
     if (file.data == nullptr)
     {
         SDL_Log("Failed to load texture %s: %s", fullPath.c_str(),
@@ -115,10 +111,11 @@ void fillChecker(std::vector<U8>& pixels, U32 size, U32 mip)
             const bool light = (((x / cell) + (y / cell)) % 2U) == 0U;
             const std::size_t i =
                 ((static_cast<std::size_t>(y) * level) + x) * 4;
-            pixels.at(i + 0) = light ? 240 : 40; // R
-            pixels.at(i + 1) = 0;                // G
-            pixels.at(i + 2) = light ? 240 : 40; // B
-            pixels.at(i + 3) = 255;              // A
+            const U8 shade = light ? U8{240} : U8{40};
+            pixels.at(i + 0) = shade; // R
+            pixels.at(i + 1) = 0;     // G
+            pixels.at(i + 2) = shade; // B
+            pixels.at(i + 3) = 255;   // A
         }
     }
 }

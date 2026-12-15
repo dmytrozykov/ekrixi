@@ -14,9 +14,6 @@ namespace ekrixi
 namespace
 {
 
-constexpr int kMinRenderDistance = 2;
-constexpr int kMaxRenderDistance = 16;
-
 // <user data dir>/settings.json: %APPDATA% on Windows, ~/.local/share on
 // Linux, ~/Library/Application Support on macOS. Empty if there is none.
 std::filesystem::path settingsPath()
@@ -31,6 +28,23 @@ std::filesystem::path settingsPath()
     return path;
 }
 
+void parseScreenMode(const nlohmann::json& json, Settings& settings)
+{
+    const auto it = json.find("screenMode");
+    if (it != json.end() && it->is_string())
+    {
+        const std::string mode = it->get<std::string>();
+        if (mode == "fullscreen")
+        {
+            settings.screenMode = ScreenMode::Fullscreen;
+        }
+        else if (mode == "fullscreenWindowed")
+        {
+            settings.screenMode = ScreenMode::FullscreenWindowed;
+        }
+    }
+}
+
 } // namespace
 
 Settings Settings::load()
@@ -43,59 +57,64 @@ Settings Settings::load()
         return settings;
     }
     const auto json = nlohmann::json::parse(file, nullptr, false);
-    if (json.is_object())
+    if (!json.is_object())
     {
-        const auto it = json.find("renderDistance");
-        if (it != json.end() && it->is_number_integer())
-        {
-            settings.renderDistance = std::clamp(
-                it->get<int>(), kMinRenderDistance, kMaxRenderDistance);
-        }
-
-        const auto screenModeIt = json.find("screenMode");
-        if (screenModeIt != json.end() && screenModeIt->is_string())
-        {
-            const std::string mode = screenModeIt->get<std::string>();
-            if (mode == "fullscreen")
-            {
-                settings.screenMode = ScreenMode::Fullscreen;
-            }
-            else if (mode == "fullscreenWindowed")
-            {
-                settings.screenMode = ScreenMode::FullscreenWindowed;
-            }
-        }
-
-        const auto widthIt = json.find("width");
-        if (widthIt != json.end() && widthIt->is_number_integer())
-        {
-            settings.width = widthIt->get<int>();
-        }
-
-        const auto heightIt = json.find("height");
-        if (heightIt != json.end() && heightIt->is_number_integer())
-        {
-            settings.height = heightIt->get<int>();
-        }
-
-        const auto vsyncIt = json.find("vsync");
-        if (vsyncIt != json.end() && vsyncIt->is_boolean())
-        {
-            settings.vsync = vsyncIt->get<bool>();
-        }
-
-        const auto nearClipIt = json.find("nearClip");
-        if (nearClipIt != json.end() && nearClipIt->is_number())
-        {
-            settings.nearClip = nearClipIt->get<float>();
-        }
-
-        const auto farClipIt = json.find("farClip");
-        if (farClipIt != json.end() && farClipIt->is_number())
-        {
-            settings.farClip = farClipIt->get<float>();
-        }
+        return settings;
     }
+
+    const auto renderDistanceIt = json.find("renderDistance");
+    if (renderDistanceIt != json.end() && renderDistanceIt->is_number_integer())
+    {
+        settings.renderDistance = std::clamp(renderDistanceIt->get<int>(),
+                                             Settings::kMinRenderDistance,
+                                             Settings::kMaxRenderDistance);
+    }
+
+    parseScreenMode(json, settings);
+
+    const auto widthIt = json.find("width");
+    if (widthIt != json.end() && widthIt->is_number_integer())
+    {
+        settings.width =
+            std::clamp(widthIt->get<int>(), Settings::kMinWindowSize,
+                       Settings::kMaxWindowSize);
+    }
+
+    const auto heightIt = json.find("height");
+    if (heightIt != json.end() && heightIt->is_number_integer())
+    {
+        settings.height =
+            std::clamp(heightIt->get<int>(), Settings::kMinWindowSize,
+                       Settings::kMaxWindowSize);
+    }
+
+    const auto vsyncIt = json.find("vsync");
+    if (vsyncIt != json.end() && vsyncIt->is_boolean())
+    {
+        settings.vsync = vsyncIt->get<bool>();
+    }
+
+    const auto nearClipIt = json.find("nearClip");
+    if (nearClipIt != json.end() && nearClipIt->is_number())
+    {
+        settings.nearClip = nearClipIt->get<float>();
+    }
+
+    const auto farClipIt = json.find("farClip");
+    if (farClipIt != json.end() && farClipIt->is_number())
+    {
+        settings.farClip = farClipIt->get<float>();
+    }
+
+    // Keep the clip planes usable: near > 0 and far beyond near.
+    settings.nearClip = std::max(settings.nearClip, Settings::kMinNearClip);
+    if (!(settings.farClip > settings.nearClip))
+    {
+        const Settings defaults;
+        settings.nearClip = defaults.nearClip;
+        settings.farClip = defaults.farClip;
+    }
+
     return settings;
 }
 
@@ -119,15 +138,15 @@ void Settings::save() const
         screenModeStr = "fullscreenWindowed";
     }
 
-    file << nlohmann::json{
-        {"renderDistance", renderDistance},
-        {"screenMode", screenModeStr},
-        {"width", width},
-        {"height", height},
-        {"vsync", vsync},
-        {"nearClip", nearClip},
-        {"farClip", farClip}
-    }.dump(2) << '\n';
+    file << nlohmann::json{{"renderDistance", renderDistance},
+                           {"screenMode", screenModeStr},
+                           {"width", width},
+                           {"height", height},
+                           {"vsync", vsync},
+                           {"nearClip", nearClip},
+                           {"farClip", farClip}}
+                .dump(2)
+         << '\n';
 }
 
 } // namespace ekrixi

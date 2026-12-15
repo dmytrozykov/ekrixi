@@ -37,28 +37,23 @@ struct BasicBlocks
 struct BasicGeneratorParams
 {
     core::U64 seed = 0;
-    int seaLevel = 64;
 
     // Continents: broad land and ocean shapes.
     core::F64 continentWavelength = 1600.0;
-    int continentOctaves = 4;
     core::F64 continentScale = 110.0; // elevation swing of the continents
     core::F64 landBias = 10.0;        // raises land over the sea on average
 
     // Roughness: where the land is hilly and where it is mountainous.
     core::F64 roughnessWavelength = 700.0;
-    int roughnessOctaves = 3;
 
     // Hills and mountains: fractal noise scaled by an amplitude that grows
     // with roughness, far from the coast.
     core::F64 terrainWavelength = 260.0;
-    int terrainOctaves = 5;
     core::F64 hillAmplitude = 45.0;
     core::F64 mountainAmplitude = 320.0;
 
     // Precipitation, 0..1: low frequency noise, plus more rain on high ground.
     core::F64 precipitationWavelength = 1400.0;
-    int precipitationOctaves = 3;
     core::F64 orographicRain = 0.25;
     core::F64 orographicHeight = 80.0; // elevation that gets all of it
 
@@ -68,16 +63,13 @@ struct BasicGeneratorParams
     core::F64 minErosion = 0.15;
     core::F64 maxErosion = 1.0;
     core::F64 erosionWavelength = 96.0; // first octave, halves for each next
-    int erosionOctaves = 3;
-    core::F64 erosionStripes = 2.0;   // gullies per erosion cell
-    core::F64 erosionSlopeMin = 0.05; // slope with no erosion below
-    core::F64 erosionSlopeFull = 0.7; // slope with full erosion above
+    core::F64 erosionStripes = 2.0;     // gullies per erosion cell
+    core::F64 erosionSlopeMin = 0.05;   // slope with no erosion below
+    core::F64 erosionSlopeFull = 0.7;   // slope with full erosion above
 
     // 3D density around the surface: overhangs and cliffs.
-    core::F64 limitWavelength = 48.0; // the low and high limit noises
-    int limitOctaves = 3;
+    core::F64 limitWavelength = 48.0;     // the low and high limit noises
     core::F64 selectorWavelength = 480.0; // blends between the two limits
-    int selectorOctaves = 4;
     // Blocks of surface displacement per unit of density; also the distance
     // from the surface beyond which the 3D noise cannot change a block.
     core::F64 surfaceFalloff = 8.0;
@@ -86,13 +78,23 @@ struct BasicGeneratorParams
 
     // Surface layers.
     core::F64 beachWavelength = 32.0;
-    int beachOctaves = 4;
     core::F64 sandThreshold = -0.05;
     core::F64 gravelThreshold = 0.45;
     core::F64 dirtWavelength = 16.0;
-    int dirtOctaves = 4;
     core::F64 dirtDepth = 3.0;     // blocks under the top block
     core::F64 dirtVariation = 1.5; // and how much noise varies it
+
+    // Octaves (grouped together at end for optimal padding)
+    int seaLevel = 64;
+    int continentOctaves = 4;
+    int roughnessOctaves = 3;
+    int terrainOctaves = 5;
+    int precipitationOctaves = 3;
+    int erosionOctaves = 3;
+    int limitOctaves = 3;
+    int selectorOctaves = 4;
+    int beachOctaves = 4;
+    int dirtOctaves = 4;
 };
 
 // A world made of eroded hills, mountains and oceans. No biomes: it is stone
@@ -126,11 +128,8 @@ public:
     BasicGenerator(const BasicGeneratorParams& params,
                    const BasicBlocks& blocks);
 
-    [[nodiscard]] static std::unique_ptr<BasicGenerator>
-    standard(const BlockRegistry& registry, core::U64 seed = kDefaultSeed);
-
     void generate(Chunk& chunk) const override;
-    void generateColumn(std::span<Chunk* const> column) const override;
+    void generateColumn(std::span<Chunk* const> chunks) const override;
     [[nodiscard]] std::optional<TerrainProbe> probe(core::I32 x,
                                                     core::I32 z) const override;
 

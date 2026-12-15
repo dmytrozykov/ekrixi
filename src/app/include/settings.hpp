@@ -17,6 +17,12 @@ enum class ScreenMode : std::uint8_t
 // the debug overlay's Settings tab is the only thing that edits them.
 struct Settings
 {
+    static constexpr int kMinRenderDistance = 2;
+    static constexpr int kMaxRenderDistance = 16;
+    static constexpr int kMinWindowSize = 320;
+    static constexpr int kMaxWindowSize = 16384;
+    static constexpr float kMinNearClip = 0.01F;
+
     // Columns around the viewer that are loaded and drawn, in chunks.
     int renderDistance = 8;
 

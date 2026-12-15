@@ -31,9 +31,9 @@ public:
 
     // Builds the chunk shader and the block texture array (layer 0 is the
     // "missing texture" checker, layer i + 1 is registry.textureNames()[i]).
-    // Returns false, and logs why, if either can't be created or `renderer`
+    // Returns false, and logs why, if either can't be created or the device
     // can't run pulled draws.
-    bool init(const render::Renderer& renderer, const BlockRegistry& registry);
+    bool init(const BlockRegistry& registry);
 
     // Where the water is, for the tint of everything seen through it.
     struct WaterView
@@ -43,6 +43,7 @@ public:
         core::F32 level = kNoWater;
         bx::Vec3 camera{0.0F, 0.0F, 0.0F};
     };
+
     static constexpr core::F32 kNoWater = -1.0e9F;
     // How far water is drawn below the top of its block. Keep in step with
     // CHUNK_Y_OFFSET in shaders/vs_water.sc.
@@ -84,6 +85,7 @@ private:
         render::PooledBuffer opaque;
         render::PooledBuffer translucent;
     };
+
     std::unordered_map<ChunkPos, ChunkMesh, ChunkPosHash> m_meshes;
 };
 

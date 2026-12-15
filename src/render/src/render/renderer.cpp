@@ -156,8 +156,7 @@ bool Renderer::init(const RendererDesc& desc)
     m_initialized = true;
     rendererExists() = true;
 
-    m_pullUniform =
-        bgfx::createUniform("u_pull", bgfx::UniformType::Vec4).idx;
+    m_pullUniform = bgfx::createUniform("u_pull", bgfx::UniformType::Vec4).idx;
 
     m_imgui = std::make_unique<ImGuiBackend>();
     if (!m_imgui->init(desc.window))
@@ -223,9 +222,8 @@ bool Renderer::wireframe() const
 
 F32 Renderer::aspect() const
 {
-    return m_height > 0
-               ? static_cast<F32>(m_width) / static_cast<F32>(m_height)
-               : 1.0F;
+    return m_height > 0 ? static_cast<F32>(m_width) / static_cast<F32>(m_height)
+                        : 1.0F;
 }
 
 void Renderer::beginFrame(const Camera& camera)
@@ -365,26 +363,6 @@ void Renderer::drawMesh(const Mesh& mesh, const Material& material,
         m_wireframe ? mesh.m_lineIndexBuffer : mesh.m_indexBuffer});
 }
 
-void Renderer::drawMesh(const PooledMesh& mesh, const Material& material,
-                        const Mat4& transform,
-                        const MaterialPropertyBlock* overrides)
-{
-    if (mesh.empty() || !canDraw(material))
-    {
-        return;
-    }
-
-    beginDraw(material, overrides, transform);
-    bgfx::setVertexBuffer(0,
-                          bgfx::DynamicVertexBufferHandle{mesh.m_vertexBuffer},
-                          mesh.m_firstVertex, mesh.m_vertexCount);
-    // The edges follow the triangles in the pool, twice as many indices.
-    bgfx::setIndexBuffer(
-        bgfx::DynamicIndexBufferHandle{mesh.m_indexBuffer},
-        m_wireframe ? mesh.m_firstIndex + mesh.m_indexCount : mesh.m_firstIndex,
-        m_wireframe ? mesh.m_indexCount * 2 : mesh.m_indexCount);
-}
-
 void Renderer::drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
                           const Material& material, const Mat4& transform)
 {
@@ -401,11 +379,11 @@ void Renderer::drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
     bgfx::setBuffer(kPullStage, bgfx::DynamicIndexBufferHandle{buffer.m_buffer},
                     bgfx::Access::Read);
     const U32 items = buffer.m_count / layout.wordsPerItem;
-    bgfx::setVertexCount(items * (m_wireframe ? layout.lineVertices
-                                              : layout.triangleVertices));
+    bgfx::setVertexCount(
+        items * (m_wireframe ? layout.lineVertices : layout.triangleVertices));
 }
 
-bool Renderer::supportsPulling() const
+bool Renderer::supportsPulling()
 {
     constexpr U64 kNeeded = BGFX_CAPS_VERTEX_ID | BGFX_CAPS_COMPUTE;
     return (bgfx::getCaps()->supported & kNeeded) == kNeeded;
@@ -449,7 +427,9 @@ FrameStats Renderer::stats() const
     }
     // bgfx reports a negative value for what the device can't tell.
     const auto bytes = [](std::int64_t value)
-    { return value > 0 ? static_cast<core::U64>(value) : core::U64{0}; };
+    {
+        return value > 0 ? static_cast<core::U64>(value) : core::U64{0};
+    };
     result.gpuMemoryUsed = bytes(stats->gpuMemoryUsed);
     result.gpuMemoryMax = bytes(stats->gpuMemoryMax);
     result.textureMemory = bytes(stats->textureMemoryUsed);

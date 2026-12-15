@@ -1,5 +1,8 @@
 #include "render/frustum.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 #include "render/camera.hpp"
 
 namespace ekrixi::render
@@ -25,32 +28,35 @@ Frustum Frustum::fromCamera(const Camera& camera, F32 aspect)
         result.m_planes.at(i) = {.normal = unit,
                                  .d = -bx::dot(unit, pos) - (offset / len)};
     };
-    set(0, bx::add(bx::mul(f, tanX), r), 0.0F);                // left
-    set(1, bx::sub(bx::mul(f, tanX), r), 0.0F);                // right
-    set(2, bx::add(bx::mul(f, tanY), u), 0.0F);                // bottom
-    set(3, bx::sub(bx::mul(f, tanY), u), 0.0F);                // top
-    set(4, f, camera.nearPlane());                             // near
-    set(5, bx::neg(f), -camera.farPlane());                    // far
+    set(0, bx::add(bx::mul(f, tanX), r), 0.0F); // left
+    set(1, bx::sub(bx::mul(f, tanX), r), 0.0F); // right
+    set(2, bx::add(bx::mul(f, tanY), u), 0.0F); // bottom
+    set(3, bx::sub(bx::mul(f, tanY), u), 0.0F); // top
+    set(4, f, camera.nearPlane());              // near
+    set(5, bx::neg(f), -camera.farPlane());     // far
     return result;
 }
 
 bool Frustum::intersectsBox(const bx::Vec3& min, const bx::Vec3& max,
                             F32 margin) const
 {
-    for (const Plane& plane : m_planes)
-    {
-        // The corner furthest along the normal is the last to leave.
-        const bx::Vec3 p{
-            plane.normal.x >= 0.0F ? max.x : min.x,
-            plane.normal.y >= 0.0F ? max.y : min.y,
-            plane.normal.z >= 0.0F ? max.z : min.z,
-        };
-        if (bx::dot(plane.normal, p) + plane.d + margin < 0.0F)
+    return std::ranges::all_of(
+        m_planes,
+        [&](const Plane& plane)
         {
-            return false;
-        }
-    }
-    return true;
+            // The corner furthest along the normal is the last to leave.
+            const bx::Vec3 p{
+                plane.normal.x >= 0.0F ? max.x : min.x,
+                plane.normal.y >= 0.0F ? max.y : min.y,
+                plane.normal.z >= 0.0F ? max.z : min.z,
+            };
+            // Growing the box by `margin` per axis moves the support point by
+            // margin * (|nx| + |ny| + |nz|) along the normal.
+            const F32 reach =
+                margin * (std::abs(plane.normal.x) + std::abs(plane.normal.y) +
+                          std::abs(plane.normal.z));
+            return bx::dot(plane.normal, p) + plane.d + reach >= 0.0F;
+        });
 }
 
 } // namespace ekrixi::render

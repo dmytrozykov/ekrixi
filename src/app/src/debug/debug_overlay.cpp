@@ -12,10 +12,13 @@
 #include <span>
 #include <string>
 
+#ifdef __linux__
+#include <unistd.h>
+#endif
+
 #include <SDL3/SDL.h>
 #include <bx/math.h>
 #include <imgui.h>
-#include <unistd.h>
 
 #include "render/render.hpp"
 #include "settings.hpp"
@@ -32,8 +35,6 @@ namespace
 
 constexpr float kMargin = 8.0F;
 constexpr core::F64 kSmoothing = 0.05;
-constexpr int kMinRenderDistance = 2;
-constexpr int kMaxRenderDistance = 16;
 constexpr float kMinStreamBudgetMs = 0.5F;
 constexpr float kMaxStreamBudgetMs = 10.0F;
 
@@ -124,6 +125,7 @@ void octaves(const char* label, int& value)
 // Resident memory of this process in bytes; 0 where it can't be read.
 core::U64 residentBytes()
 {
+#ifdef __linux__
     std::ifstream statm("/proc/self/statm");
     unsigned long long size = 0;
     unsigned long long resident = 0;
@@ -132,6 +134,9 @@ core::U64 residentBytes()
         return 0;
     }
     return resident * static_cast<core::U64>(sysconf(_SC_PAGESIZE));
+#else
+    return 0;
+#endif
 }
 
 // Seeds come from a per-process engine; rand() is not thread safe.
@@ -224,6 +229,7 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
     return generate;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool DebugOverlay::draw(render::Renderer& renderer,
                         const render::Camera& camera, world::World* world,
                         Settings& settings, world::WorldSetup& setup,
@@ -420,7 +426,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
     if (ImGui::BeginTabItem("Settings"))
     {
         ImGui::SliderInt("Render distance", &settings.renderDistance,
-                         kMinRenderDistance, kMaxRenderDistance, "%d chunks");
+                         Settings::kMinRenderDistance,
+                         Settings::kMaxRenderDistance, "%d chunks");
         ImGui::Checkbox("VSync [V]", &settings.vsync);
 
         ImGui::SeparatorText("Screen");

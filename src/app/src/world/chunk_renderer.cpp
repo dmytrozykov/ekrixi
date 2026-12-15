@@ -22,10 +22,9 @@ constexpr render::PullLayout kQuadLayout = {
 
 } // namespace
 
-bool ChunkRenderer::init(const render::Renderer& renderer,
-                         const BlockRegistry& registry)
+bool ChunkRenderer::init(const BlockRegistry& registry)
 {
-    if (!renderer.supportsPulling())
+    if (!render::Renderer::supportsPulling())
     {
         SDL_Log("Chunk rendering needs vertex pulling (storage buffers and "
                 "gl_VertexID in vertex shaders), which this device lacks");
@@ -74,8 +73,10 @@ bool ChunkRenderer::init(const render::Renderer& renderer,
 
 void ChunkRenderer::setWater(const WaterView& water)
 {
-    const render::Vec4 value{
-        water.level, water.camera.x, water.camera.y, water.camera.z};
+    const render::Vec4 value{.x = water.level,
+                             .y = water.camera.x,
+                             .z = water.camera.y,
+                             .w = water.camera.z};
     m_material.setVector("u_water", value);
     m_waterMaterial.setVector("u_water", value);
 }
@@ -119,6 +120,7 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
         render::Mat4 model;
         F32 distance; // squared, from the viewer to the chunk's centre
     };
+
     std::vector<Visible> visible;
     visible.reserve(m_meshes.size());
 

@@ -17,26 +17,20 @@ namespace
 
 using core::F32;
 using core::F64;
-using ekrixi::ScreenMode;
 
-F64 msSince(core::U64 start)
-{
-    return 1000.0 * static_cast<F64>(SDL_GetPerformanceCounter() - start) /
-           static_cast<F64>(SDL_GetPerformanceFrequency());
-}
+using core::msSince;
 
 } // namespace
 
-Game::Game()
-    : Application([]() {
-        Settings settings = Settings::load();
-        return core::Application::Config{
-            .title = "ekrixi",
-            .width = settings.width,
-            .height = settings.height,
-        };
-    }()),
-      m_settings(Settings::load()),
+Game::Game() : Game(Settings::load()) {}
+
+Game::Game(const Settings& settings)
+    : Application(core::Application::Config{
+          .title = "ekrixi",
+          .width = settings.width,
+          .height = settings.height,
+      }),
+      m_settings(settings),
       m_prevScreenSettings(m_settings)
 {
 }
@@ -58,7 +52,7 @@ bool Game::onInit()
     m_blocks.load("assets/blocks");
 
     m_chunkRenderer = std::make_unique<world::ChunkRenderer>();
-    if (!m_chunkRenderer->init(*m_renderer, m_blocks))
+    if (!m_chunkRenderer->init(m_blocks))
     {
         SDL_Log("Failed to set up chunk rendering");
         return false;
@@ -172,7 +166,8 @@ void Game::generateWorld()
 
 void Game::updateClipPlanes()
 {
-    // Use settings if far clip is set higher, otherwise calculate from render distance
+    // Use settings if far clip is set higher, otherwise calculate from render
+    // distance
     const F32 loaded =
         static_cast<F32>((m_settings.renderDistance + 1) * world::kChunkSize);
     const F32 autoFarClip = loaded * 1.5F;
@@ -191,12 +186,13 @@ void Game::updateWater()
     if (m_world)
     {
         const world::BlockId water = m_blocks.find("water");
-        const auto bx = static_cast<core::I32>(std::floor(eye.x));
+        const auto bxCell = static_cast<core::I32>(std::floor(eye.x));
         const auto by = static_cast<core::I32>(std::floor(eye.y));
         const auto bz = static_cast<core::I32>(std::floor(eye.z));
-        submerged = water != world::kAir && m_world->block(bx, by, bz) == water;
+        submerged =
+            water != world::kAir && m_world->block(bxCell, by, bz) == water;
         // The top water block's surface is drawn a little below its top.
-        if (submerged && m_world->block(bx, by + 1, bz) != water)
+        if (submerged && m_world->block(bxCell, by + 1, bz) != water)
         {
             submerged = eye.y < static_cast<F32>(by + 1) -
                                     world::ChunkRenderer::kWaterSurfaceDrop;
@@ -209,13 +205,13 @@ void Game::updateWater()
     F32 level = world::ChunkRenderer::kNoWater;
     if (m_setup.kind == world::GeneratorKind::Basic &&
         (submerged || eye.y >= static_cast<F32>(m_setup.basic.seaLevel) -
-                        world::ChunkRenderer::kWaterSurfaceDrop))
+                                   world::ChunkRenderer::kWaterSurfaceDrop))
     {
         level = static_cast<F32>(m_setup.basic.seaLevel) -
                 world::ChunkRenderer::kWaterSurfaceDrop;
     }
     m_chunkRenderer->setWater({.level = level, .camera = eye});
-    m_renderer->setClearColor(submerged ? kDeepWater : kSky);
+    render::Renderer::setClearColor(submerged ? kDeepWater : kSky);
 }
 
 void Game::applyScreenSettings()
@@ -238,9 +234,8 @@ void Game::applyScreenSettings()
     case ScreenMode::Fullscreen:
     {
         SDL_DisplayMode mode;
-        if (SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(win),
-                                                width, height, 0.0F, true,
-                                                &mode))
+        if (SDL_GetClosestFullscreenDisplayMode(
+                SDL_GetDisplayForWindow(win), width, height, 0.0F, true, &mode))
         {
             SDL_SetWindowFullscreenMode(win, &mode);
         }
@@ -272,8 +267,8 @@ void Game::onRender()
         m_world->setViewRadius(m_settings.renderDistance);
         m_world->update(m_camera.position(), frustum, *m_chunkRenderer);
         m_timings.worldMs = msSince(worldStart);
-        m_world->setDrawnMeshes(m_chunkRenderer->draw(*m_renderer, frustum,
-                                                     m_camera.position()));
+        m_world->setDrawnMeshes(
+            m_chunkRenderer->draw(*m_renderer, frustum, m_camera.position()));
     }
 
     bool generate = false;

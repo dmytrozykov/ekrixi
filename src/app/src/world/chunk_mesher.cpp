@@ -176,14 +176,16 @@ static_assert(kChunkSize == 32, "quad fields hold 5 bits of block coordinate");
 void emitQuad(ChunkMeshData& mesh, const QuadSpec& quad, bool translucent)
 {
     const auto field = [](int value, unsigned shift)
-    { return static_cast<U32>(value) << shift; };
+    {
+        return static_cast<U32>(value) << shift;
+    };
 
     std::vector<U32>& out =
         translucent ? mesh.translucentQuadData : mesh.quadData;
-    out.push_back(
-        field(quad.col, 0) | field(quad.row, 5) | field(quad.slice, 10) |
-        field(quad.width - 1, 15) | field(quad.height - 1, 20) |
-        field(static_cast<int>(quad.face), 25));
+    out.push_back(field(quad.col, 0) | field(quad.row, 5) |
+                  field(quad.slice, 10) | field(quad.width - 1, 15) |
+                  field(quad.height - 1, 20) |
+                  field(static_cast<int>(quad.face), 25));
     out.push_back(quad.layer);
     ++mesh.quads;
 }

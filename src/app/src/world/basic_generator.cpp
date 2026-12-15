@@ -95,14 +95,6 @@ BasicGenerator::BasicGenerator(const BasicGeneratorParams& params,
 {
 }
 
-std::unique_ptr<BasicGenerator>
-BasicGenerator::standard(const BlockRegistry& registry, U64 seed)
-{
-    return std::make_unique<BasicGenerator>(
-        BasicGeneratorParams{.seed = seed},
-        BasicBlocks::fromRegistry(registry));
-}
-
 BasicGenerator::Maps BasicGenerator::sampleMaps(F64 x, F64 z) const
 {
     const BasicGeneratorParams& p = m_params;
@@ -209,6 +201,7 @@ BasicGenerator::Surface BasicGenerator::surfaceAt(F64 x, F64 z,
             .overhang = lerp(p.minOverhang, p.maxOverhang, rugged)};
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
 {
     const BasicGeneratorParams& p = m_params;
@@ -471,9 +464,10 @@ void fillFromColumn(Chunk& chunk, const std::vector<BlockId>& column,
     }
     else
     {
-        chunk.assign(std::span<const BlockId, kChunkVolume>(
-            column.data() + (static_cast<std::size_t>(cy) * kChunkVolume),
-            kChunkVolume));
+        chunk.assign(std::span<const BlockId>(column)
+                         .subspan(static_cast<std::size_t>(cy) * kChunkVolume,
+                                  kChunkVolume)
+                         .first<kChunkVolume>());
     }
 }
 

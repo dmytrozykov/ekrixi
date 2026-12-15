@@ -16,15 +16,6 @@ FlatGenerator::FlatGenerator(const std::vector<FlatLayer>& layers)
     }
 }
 
-std::unique_ptr<FlatGenerator>
-FlatGenerator::standard(const BlockRegistry& registry)
-{
-    return std::make_unique<FlatGenerator>(std::vector<FlatLayer>{
-        {.block = registry.find("stone"), .thickness = 60},
-        {.block = registry.find("dirt"), .thickness = 3},
-        {.block = registry.find("grass"), .thickness = 1}});
-}
-
 BlockId FlatGenerator::blockAt(core::I32 y) const
 {
     if (y < 0)

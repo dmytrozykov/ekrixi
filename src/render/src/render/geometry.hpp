@@ -9,7 +9,7 @@
 #include "core/core.hpp"
 #include "render/vertex_layout.hpp"
 
-// Helpers shared by Mesh and MeshPool for turning geometry into bgfx buffers.
+// Helpers shared by Mesh for turning geometry into bgfx buffers.
 namespace ekrixi::render::detail
 {
 

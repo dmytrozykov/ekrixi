@@ -134,10 +134,9 @@ BufferPool::Page* BufferPool::place(PooledBuffer& buffer, U32 count)
     // that wouldn't fit in it.
     const U32 capacity = std::max(m_wordsPerPage, count);
     auto page = std::make_unique<Page>(capacity);
-    page->buffer =
-        bgfx::createDynamicIndexBuffer(
-            capacity, BGFX_BUFFER_INDEX32 | BGFX_BUFFER_COMPUTE_READ)
-            .idx;
+    page->buffer = bgfx::createDynamicIndexBuffer(
+                       capacity, BGFX_BUFFER_INDEX32 | BGFX_BUFFER_COMPUTE_READ)
+                       .idx;
     if (page->buffer == kInvalidHandle)
     {
         return nullptr;

@@ -57,11 +57,7 @@ bool outOfTime(std::size_t done, core::U64 deadline)
     return done > 0 && SDL_GetPerformanceCounter() >= deadline;
 }
 
-F64 msSince(core::U64 start)
-{
-    return 1000.0 * static_cast<F64>(SDL_GetPerformanceCounter() - start) /
-           static_cast<F64>(SDL_GetPerformanceFrequency());
-}
+using core::msSince;
 
 } // namespace
 
@@ -116,6 +112,10 @@ World::World(const BlockRegistry& registry,
     m_stats.workers = static_cast<int>(m_streaming->pool.get_thread_count());
 }
 
+// Worker jobs have no try/catch on purpose. The generator and mesher throw
+// only on std::bad_alloc or a bug; neither can be recovered from, and a
+// dropped job would leave its chunk "in flight" forever. An exception escaping
+// a detached task terminates the process, so the failure is loud, not silent.
 World::~World()
 {
     // Jobs use the generator, the registry and the queues, which die with
@@ -387,9 +387,9 @@ void World::meshChunkAsync(const ChunkPos& position)
     {
         const auto index = static_cast<std::size_t>(face);
         const std::array<int, 3> step = offset(face);
-        Chunk* neighbour = chunkAt({.x = position.x + step.at(0),
-                                    .y = position.y + step.at(1),
-                                    .z = position.z + step.at(2)});
+        const Chunk* neighbour = chunkAt({.x = position.x + step.at(0),
+                                          .y = position.y + step.at(1),
+                                          .z = position.z + step.at(2)});
         if (neighbour != nullptr)
         {
             input.neighbours.at(index) = neighbour->snapshot();

@@ -56,18 +56,8 @@ const std::string* findFaceTexture(const Json& textures, Face face)
     return lookup("all");
 }
 
-struct FileData
-{
-    std::unique_ptr<void, decltype(&SDL_free)> data{nullptr, &SDL_free};
-    std::size_t size = 0;
-};
-
-FileData readFile(const std::string& path)
-{
-    FileData file;
-    file.data.reset(SDL_LoadFile(path.c_str(), &file.size));
-    return file;
-}
+using core::FileData;
+using core::readFile;
 
 } // namespace
 
