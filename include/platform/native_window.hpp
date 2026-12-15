@@ -4,7 +4,7 @@
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 
-namespace platform
+namespace ekrixi::platform
 {
 
 // Fills in the native window handles bgfx needs to render into `window`.
@@ -12,6 +12,6 @@ namespace platform
 // Implemented once per platform; CMake picks the matching source file.
 bool fillPlatformData(SDL_Window* window, bgfx::PlatformData& data);
 
-} // namespace platform
+} // namespace ekrixi::platform
 
 #endif // EKRIXI_PLATFORM_NATIVE_WINDOW_HPP

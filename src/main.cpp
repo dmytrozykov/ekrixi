@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cstdint>
 #include <string_view>
 
 #include <SDL3/SDL.h>
@@ -7,20 +6,24 @@
 #include <bgfx/bgfx.h>
 #include <bgfx/platform.h>
 
+#include "core/core.hpp"
 #include "platform/native_window.hpp"
 
 namespace
 {
 
+using ekrixi::core::U16;
+using ekrixi::core::U32;
+
 constexpr int kWidth = 1280;
 constexpr int kHeight = 720;
-constexpr std::uint32_t kResetFlags = BGFX_RESET_VSYNC;
+constexpr U32 kResetFlags = BGFX_RESET_VSYNC;
 constexpr bgfx::ViewId kMainView = 0;
 
 void setViewSize(int width, int height)
 {
-    bgfx::setViewRect(kMainView, 0, 0, static_cast<std::uint16_t>(width),
-                      static_cast<std::uint16_t>(height));
+    bgfx::setViewRect(kMainView, 0, 0, static_cast<U16>(width),
+                      static_cast<U16>(height));
 }
 
 // Prints the version right-aligned on the top text row.
@@ -32,7 +35,7 @@ void drawVersion()
     const int columns = bgfx::getStats()->textWidth;
     const int x =
         columns - static_cast<int>(std::string_view(kVersion).size()) - kMargin;
-    bgfx::dbgTextPrintf(static_cast<std::uint16_t>(std::max(x, 0)), 1, 0x0f,
+    bgfx::dbgTextPrintf(static_cast<U16>(std::max(x, 0)), 1, 0x0f,
                         "%s", kVersion);
 }
 
@@ -46,11 +49,11 @@ int run(SDL_Window* window)
 
     bgfx::Init init;
     init.type = bgfx::RendererType::Count;
-    init.resolution.width = static_cast<std::uint32_t>(width);
-    init.resolution.height = static_cast<std::uint32_t>(height);
+    init.resolution.width = static_cast<U32>(width);
+    init.resolution.height = static_cast<U32>(height);
     init.resolution.reset = kResetFlags;
 
-    if (!platform::fillPlatformData(window, init.platformData))
+    if (!ekrixi::platform::fillPlatformData(window, init.platformData))
     {
         SDL_Log("Failed to get native window handle");
         return 1;
@@ -81,8 +84,8 @@ int run(SDL_Window* window)
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 width = event.window.data1;
                 height = event.window.data2;
-                bgfx::reset(static_cast<std::uint32_t>(width),
-                            static_cast<std::uint32_t>(height), kResetFlags);
+                bgfx::reset(static_cast<U32>(width),
+                            static_cast<U32>(height), kResetFlags);
                 setViewSize(width, height);
                 break;
             default:
