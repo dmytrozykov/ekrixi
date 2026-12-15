@@ -29,3 +29,9 @@ include(Data)
 add_subdirectory(src/core)
 add_subdirectory(src/render)
 add_subdirectory(src/app)
+
+# Defines BUILD_TESTING, on by default.
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

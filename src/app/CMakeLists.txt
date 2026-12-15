@@ -1,5 +1,37 @@
-# The game itself: world, debug UI and the Game application, plus the
-# per-platform entry point.
+# The world (blocks, chunks, meshing, generation, streaming) is a library so
+# the tests can link it.
+# BS::thread_pool is a single header; its vcpkg port has no CMake config.
+find_path(BS_THREAD_POOL_INCLUDE_DIR "BS_thread_pool.hpp" REQUIRED)
+find_package(Threads REQUIRED)
+
+add_library(ekrixi_world STATIC
+    src/world/basic_generator.cpp
+    src/world/block_registry.cpp
+    src/world/chunk.cpp
+    src/world/chunk_mesher.cpp
+    src/world/chunk_renderer.cpp
+    src/world/flat_generator.cpp
+    src/world/noise.cpp
+    src/world/raycast.cpp
+    src/world/world.cpp
+    src/world/world_generator.cpp
+)
+
+target_include_directories(ekrixi_world PUBLIC include)
+target_include_directories(ekrixi_world PRIVATE ${BS_THREAD_POOL_INCLUDE_DIR})
+target_link_libraries(ekrixi_world
+    PUBLIC ekrixi_core ekrixi_render
+    PRIVATE nlohmann_json::nlohmann_json Threads::Threads
+)
+
+if(MSVC)
+    target_compile_options(ekrixi_world PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
+else()
+    target_compile_options(ekrixi_world PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# The game itself: debug UI and the Game application, plus the per-platform
+# entry point.
 set(EKRIXI_ENTRY_SOURCE src/main_posix.cpp)
 set(EKRIXI_EXE_FLAGS "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
@@ -20,16 +52,6 @@ add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     src/ui/menu.cpp
     src/ui/rml_input.cpp
     src/ui/rml_system.cpp
-    src/world/basic_generator.cpp
-    src/world/block_registry.cpp
-    src/world/chunk.cpp
-    src/world/chunk_mesher.cpp
-    src/world/chunk_renderer.cpp
-    src/world/flat_generator.cpp
-    src/world/noise.cpp
-    src/world/raycast.cpp
-    src/world/world.cpp
-    src/world/world_generator.cpp
 )
 
 if(EKRIXI_DEBUG_OVERLAY)
@@ -39,11 +61,7 @@ endif()
 ekrixi_compile_textures(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
 ekrixi_copy_data(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
 
-# BS::thread_pool is a single header; its vcpkg port has no CMake config.
-find_path(BS_THREAD_POOL_INCLUDE_DIR "BS_thread_pool.hpp" REQUIRED)
-find_package(Threads REQUIRED)
-
-target_include_directories(ekrixi PRIVATE include ${BS_THREAD_POOL_INCLUDE_DIR})
+target_include_directories(ekrixi PRIVATE include)
 
 target_compile_definitions(ekrixi PRIVATE
     EKRIXI_VERSION="${PROJECT_VERSION}"
@@ -51,11 +69,11 @@ target_compile_definitions(ekrixi PRIVATE
 )
 
 target_link_libraries(ekrixi PRIVATE
+    ekrixi_world
     ekrixi_core
     ekrixi_render
     nlohmann_json::nlohmann_json
     RmlUi::RmlUi
-    Threads::Threads
 )
 
 if(MSVC)

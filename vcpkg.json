@@ -6,6 +6,7 @@
   "dependencies": [
     "bgfx",
     "bshoshany-thread-pool",
+    "catch2",
     {
       "name": "bgfx",
       "host": true,

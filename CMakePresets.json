@@ -28,7 +28,10 @@
             "name": "ship",
             "description": "Release build without the debug overlay",
             "inherits": "release",
-            "cacheVariables": { "EKRIXI_DEBUG_OVERLAY": "OFF" }
+            "cacheVariables": {
+                "BUILD_TESTING": "OFF",
+                "EKRIXI_DEBUG_OVERLAY": "OFF"
+            }
         },
         {
             "name": "sanitize",
@@ -49,5 +52,11 @@
         { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo" },
         { "name": "ship", "configurePreset": "ship" },
         { "name": "sanitize", "configurePreset": "sanitize" }
+    ],
+    "testPresets": [
+        { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+        { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+        { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo", "output": { "outputOnFailure": true } },
+        { "name": "sanitize", "configurePreset": "sanitize", "output": { "outputOnFailure": true } }
     ]
 }

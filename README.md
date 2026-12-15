@@ -25,6 +25,15 @@ cmake --build --preset debug
 ./build/debug/ekrixi
 ```
 
+### Tests
+
+```sh
+ctest --preset debug                     # after building
+```
+
+Unit tests use Catch2 and live in `tests/`. They cover code that needs no window
+or GPU. `ship` does not build them.
+
 ### Presets
 
 `debug` and `release` include the ImGui debug overlay (collapsible window with
@@ -42,6 +51,7 @@ drivers and D-Bus report leaks of their own.
 cmake --preset sanitize
 cmake --build --preset sanitize
 ASAN_OPTIONS=detect_leaks=0 ./build/sanitize/ekrixi
+ctest --preset sanitize
 ```
 
 ## Adding blocks

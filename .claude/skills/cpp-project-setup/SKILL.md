@@ -47,7 +47,8 @@ Layering, lowest first: `core` <- `render` <- `app`. Never depend upward.
 |---|---|---|
 | `ekrixi_core` | `src/core` | types, window, application loop, input; no rendering |
 | `ekrixi_render` | `src/render` | everything that talks to the graphics API |
-| `ekrixi` | `src/app` | world, player, UI, debug overlay, entry points |
+| `ekrixi_world` | `src/app/src/world` | blocks, chunks, meshing, generation, streaming |
+| `ekrixi` | `src/app` | player, UI, debug overlay, entry points |
 
 Each target has `include/` (public headers) and `src/`, and its own `CMakeLists.txt`.
 
@@ -84,6 +85,7 @@ CI runs these (formatting and clang-tidy use LLVM 21):
 ```sh
 git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run -Werror
 cmake --build --preset debug
+ctest --preset debug
 jq -r '.[].file' build/debug/compile_commands.json | grep -F "$(pwd)/src/" |
   xargs clang-tidy -p build/debug --quiet --warnings-as-errors='*'
 ```
@@ -103,24 +105,14 @@ files rather than restating or overriding them.
 
 ## Unit tests
 
-There are none yet. Do not claim a change is tested because it builds. If asked to add tests,
-suggest this and confirm before changing the build:
+Catch2 v3, in `tests/`, run with `ctest --preset debug` (also `sanitize`). `ship` does not
+build them. CI runs them on all three platforms.
 
-1. Add `catch2` to `vcpkg.json`.
-2. Add `tests/CMakeLists.txt`:
+- Add the test file to `tests/CMakeLists.txt`.
+- Tests must not need a window or GPU. `World` streaming, `raycast` against loaded chunks,
+  the renderer and UI are not covered.
+- Code in the `ekrixi` executable cannot be linked by tests. World code is in the
+  `ekrixi_world` library; move other code into a library before testing it.
+- Block fixtures are in `tests/fixtures/blocks/`.
 
-```cmake
-find_package(Catch2 3 CONFIG REQUIRED)
-add_executable(ekrixi_tests <test files and the sources under test>)
-target_link_libraries(ekrixi_tests PRIVATE ekrixi_core Catch2::Catch2WithMain)
-include(Catch)
-catch_discover_tests(ekrixi_tests)
-```
-
-3. In the top-level `CMakeLists.txt`, `include(CTest)` and `add_subdirectory(tests)` when
-   `BUILD_TESTING` is on.
-4. Add a `ctest --test-dir build/debug --output-on-failure` step to CI.
-
-World code (noise, raycast, meshing) lives in the `ekrixi` executable, so tests cannot link
-it. Either compile the needed `.cpp` files into the test target or first split them into a
-library.
+Do not claim a change is tested unless a test exercises it.

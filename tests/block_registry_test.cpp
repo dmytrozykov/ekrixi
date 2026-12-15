@@ -1,0 +1,55 @@
+#include <algorithm>
+#include <string>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "test_blocks.hpp"
+
+using ekrixi::test::TestBlocks;
+using ekrixi::world::BlockRegistry;
+using ekrixi::world::Face;
+using ekrixi::world::kAir;
+
+namespace
+{
+
+std::string textureOf(const BlockRegistry& registry, ekrixi::world::BlockId id,
+                      Face face)
+{
+    return registry.textureNames().at(registry.faceLayer(id, face) - 1U);
+}
+
+} // namespace
+
+TEST_CASE("block ids follow file name order", "[registry]")
+{
+    const TestBlocks blocks;
+    CHECK(blocks.registry.blockCount() == 5);
+    CHECK(blocks.registry.find("dirt") == TestBlocks::kDirt);
+    CHECK(blocks.registry.find("water") == TestBlocks::kWater);
+    CHECK(blocks.registry.name(TestBlocks::kStone) == "stone");
+    CHECK(blocks.registry.find("missing") == kAir);
+}
+
+TEST_CASE("the most specific face texture wins", "[registry]")
+{
+    const TestBlocks blocks;
+    const auto& registry = blocks.registry;
+    CHECK(textureOf(registry, TestBlocks::kStone, Face::PosY) == "stone_top");
+    CHECK(textureOf(registry, TestBlocks::kStone, Face::PosX) == "stone_side");
+    CHECK(textureOf(registry, TestBlocks::kStone, Face::NegY) == "stone");
+}
+
+TEST_CASE("blocks are opaque and solid unless they say otherwise", "[registry]")
+{
+    const TestBlocks blocks;
+    const auto& registry = blocks.registry;
+    CHECK(registry.isOpaque(TestBlocks::kStone));
+    CHECK(registry.isSolid(TestBlocks::kStone));
+    CHECK(registry.isTranslucent(TestBlocks::kGlass));
+    CHECK(registry.isSolid(TestBlocks::kGlass));
+    CHECK_FALSE(registry.isSolid(TestBlocks::kWater));
+    CHECK_FALSE(registry.isOpaque(kAir));
+    CHECK_FALSE(registry.isSolid(kAir));
+    CHECK_FALSE(registry.isTranslucent(kAir));
+}
