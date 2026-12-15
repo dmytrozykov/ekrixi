@@ -14,12 +14,15 @@ add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     ${EKRIXI_ENTRY_SOURCE}
     src/game.cpp
     src/settings.cpp
+    src/world/basic_generator.cpp
     src/world/block_registry.cpp
     src/world/chunk.cpp
     src/world/chunk_mesher.cpp
     src/world/chunk_renderer.cpp
     src/world/flat_generator.cpp
+    src/world/noise.cpp
     src/world/world.cpp
+    src/world/world_generator.cpp
 )
 
 if(EKRIXI_DEBUG_OVERLAY)

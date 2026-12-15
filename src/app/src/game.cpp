@@ -1,8 +1,10 @@
 #include "game.hpp"
 
+#include <algorithm>
+
 #include <bx/math.h>
 
-#include "world/flat_generator.hpp"
+#include "world/basic_generator.hpp"
 
 namespace ekrixi
 {
@@ -32,7 +34,7 @@ bool Game::onInit()
     m_renderer = std::make_unique<render::Renderer>();
     if (!m_renderer->init({.window = window(),
                            .vsync = true,
-                           .clearColor = render::Color::fromRgba(0x303030ff)}))
+                           .clearColor = render::Color::fromRgba(0x87ceebff)}))
     {
         return false;
     }
@@ -49,11 +51,14 @@ bool Game::onInit()
     }
 
     m_world = std::make_unique<world::World>(
-        m_blocks, world::FlatGenerator::standard(m_blocks),
+        m_blocks, world::BasicGenerator::standard(m_blocks),
         world::WorldConfig{.viewRadius = m_settings.renderDistance});
 
-    // Start above the surface (block y = 63), looking slightly down.
-    m_camera.setPosition({0.0F, 80.0F, 0.0F});
+    // Start above the surface (at least above the sea), looking slightly down.
+    const auto terrain = m_world->generator().probe(0, 0);
+    const F64 ground = terrain ? terrain->height : 64.0;
+    m_camera.setPosition(
+        {0.0F, static_cast<F32>(std::max(ground, 64.0) + 20.0), 0.0F});
     m_camera.rotate(0.0F, -0.3F);
     m_controller = std::make_unique<controls::FreeFlyController>(window());
     updateFrameBudget();

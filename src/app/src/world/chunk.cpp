@@ -1,5 +1,7 @@
 #include "world/chunk.hpp"
 
+#include <algorithm>
+
 namespace ekrixi::world
 {
 
@@ -36,6 +38,26 @@ void Chunk::fill(BlockId id)
     m_blocks.reset();
     m_fill = id;
     m_solidCount = id == kAir ? 0 : kChunkVolume;
+    m_dirty = true;
+}
+
+void Chunk::assign(std::span<const BlockId, kChunkVolume> blocks)
+{
+    const BlockId first = blocks.front();
+    if (std::ranges::all_of(blocks,
+                            [first](BlockId id) { return id == first; }))
+    {
+        fill(first);
+        return;
+    }
+
+    if (!m_blocks)
+    {
+        m_blocks = std::make_unique<Blocks>();
+    }
+    std::ranges::copy(blocks, m_blocks->begin());
+    m_solidCount =
+        kChunkVolume - static_cast<int>(std::ranges::count(blocks, kAir));
     m_dirty = true;
 }
 

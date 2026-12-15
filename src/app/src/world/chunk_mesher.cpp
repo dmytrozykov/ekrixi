@@ -17,7 +17,7 @@ using core::U8;
 
 constexpr int kN = kChunkSize;
 
-// For each face, a bit per block: set when that face touches air. Indexed
+// For each face, a bit per block: set when that face is seen. Indexed
 // [face][slice][row], where slice is the coordinate along the face normal, row
 // the coordinate along the face's v axis and bit the coordinate along its u
 // axis (see FaceAxes). The greedy pass consumes bits as it emits quads.
@@ -65,10 +65,18 @@ void markVisible(VisibleMasks& visible, Face face,
         1U << static_cast<unsigned>(pos.at(static_cast<std::size_t>(ax.u)));
 }
 
-// Interior faces: look at the empty cells only. A solid block with no air next
-// to it is never visited, and every solid block that does touch air gets its
-// face marked from the air side.
-void findInteriorFaces(const Chunk& chunk, VisibleMasks& visible)
+// A block's face is seen when the cell it looks at is see-through and is not
+// the same block (two water blocks hide the faces between them).
+bool faceSeen(BlockId block, BlockId across, const BlockRegistry& registry)
+{
+    return block != kAir && across != block && !registry.isOpaque(across);
+}
+
+// Interior faces: look at the see-through cells only. A block with only opaque
+// blocks around it is never visited, and every block that touches a
+// see-through cell gets its face marked from that side.
+void findInteriorFaces(const Chunk& chunk, const BlockRegistry& registry,
+                       VisibleMasks& visible)
 {
     for (int y = 0; y < kN; ++y)
     {
@@ -76,7 +84,8 @@ void findInteriorFaces(const Chunk& chunk, VisibleMasks& visible)
         {
             for (int x = 0; x < kN; ++x)
             {
-                if (BlockRegistry::isOpaque(chunk.get(x, y, z)))
+                const BlockId cell = chunk.get(x, y, z);
+                if (registry.isOpaque(cell))
                 {
                     continue;
                 }
@@ -87,10 +96,10 @@ void findInteriorFaces(const Chunk& chunk, VisibleMasks& visible)
                     const std::array<int, 3> nb = {
                         x + step.at(0), y + step.at(1), z + step.at(2)};
                     if (Chunk::inBounds(nb.at(0), nb.at(1), nb.at(2)) &&
-                        BlockRegistry::isOpaque(
-                            chunk.get(nb.at(0), nb.at(1), nb.at(2))))
+                        faceSeen(chunk.get(nb.at(0), nb.at(1), nb.at(2)), cell,
+                                 registry))
                     {
-                        // The solid block's face that looks back at this cell.
+                        // The block's face that looks back at this cell.
                         markVisible(visible, opposite(toward), nb);
                     }
                 }
@@ -99,17 +108,18 @@ void findInteriorFaces(const Chunk& chunk, VisibleMasks& visible)
     }
 }
 
-// Border faces: a solid block on the edge of the chunk shows its outer face
-// when the cell across the border (in the neighbour chunk) is air.
+// Border faces: a block on the edge of the chunk shows its outer face when the
+// cell across the border (in the neighbour chunk) is see-through.
 void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
-                     VisibleMasks& visible)
+                     const BlockRegistry& registry, VisibleMasks& visible)
 {
     for (const Face face : kAllFaces)
     {
         const FaceAxes ax = axesFor(face);
         const Chunk* other =
             neighbours.byFace.at(static_cast<std::size_t>(face));
-        const bool sealed = neighbours.sealed.at(static_cast<std::size_t>(face));
+        const bool sealed =
+            neighbours.sealed.at(static_cast<std::size_t>(face));
         if (other == nullptr && sealed)
         {
             continue;
@@ -128,8 +138,9 @@ void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
             {
                 pos.at(static_cast<std::size_t>(ax.u)) = bit;
                 pos.at(static_cast<std::size_t>(ax.v)) = row;
-                if (!BlockRegistry::isOpaque(
-                        chunk.get(pos.at(0), pos.at(1), pos.at(2))))
+                const BlockId block =
+                    chunk.get(pos.at(0), pos.at(1), pos.at(2));
+                if (block == kAir)
                 {
                     continue;
                 }
@@ -137,8 +148,10 @@ void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
                 across.at(static_cast<std::size_t>(ax.u)) = bit;
                 across.at(static_cast<std::size_t>(ax.v)) = row;
                 if (other == nullptr ||
-                    !BlockRegistry::isOpaque(
-                        other->get(across.at(0), across.at(1), across.at(2))))
+                    faceSeen(
+                        block,
+                        other->get(across.at(0), across.at(1), across.at(2)),
+                        registry))
                 {
                     markVisible(visible, face, pos);
                 }
@@ -363,12 +376,14 @@ ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
         return mesh;
     }
 
+    // Nothing inside a single-block chunk is seen: its blocks only touch each
+    // other.
     VisibleMasks visible{};
-    if (!chunk.isFull())
+    if (!chunk.isUniform())
     {
-        findInteriorFaces(chunk, visible);
+        findInteriorFaces(chunk, registry, visible);
     }
-    findBorderFaces(chunk, neighbours, visible);
+    findBorderFaces(chunk, neighbours, registry, visible);
 
     for (const U32 bits : visible)
     {

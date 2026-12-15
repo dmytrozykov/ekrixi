@@ -1,6 +1,7 @@
 #include "debug/debug_overlay.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 
 #include <bx/math.h>
@@ -215,6 +216,16 @@ void DebugOverlay::draw(render::Renderer& renderer,
         ImGui::Text("Cam: (%.1f, %.1f, %.1f)", pos.x, pos.y, pos.z);
         ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),
                     bx::toDeg(camera.pitch()));
+
+        if (const auto terrain = world.generator().probe(
+                static_cast<core::I32>(std::floor(pos.x)),
+                static_cast<core::I32>(std::floor(pos.z))))
+        {
+            ImGui::Text("Terrain: height %.1f (base %.1f), rain %.2f, "
+                        "erosion %.1f",
+                        terrain->height, terrain->baseHeight,
+                        terrain->precipitation, terrain->erosion);
+        }
 
         ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y,
                     ws.center.z);

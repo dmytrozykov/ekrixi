@@ -39,7 +39,7 @@ struct ChunkMeshData
 {
     std::vector<ChunkVertex> vertices;
     std::vector<core::U32> indices;
-    // Block faces that touch air, before greedy merging.
+    // Block faces that are seen, before greedy merging.
     core::U32 visibleFaces = 0;
     // Quads emitted after greedy merging.
     core::U32 quads = 0;
@@ -47,9 +47,11 @@ struct ChunkMeshData
 
 // Builds the mesh of one chunk on the CPU (no bgfx calls, safe on any thread):
 //
-//   1. Culling: finds the block faces that touch air, looking at the empty
-//      cells rather than at every block, and at the neighbouring chunks along
-//      the borders. Buried faces never reach the mesh.
+//   1. Culling: finds the block faces that touch a see-through cell (air or
+//      water, see BlockRegistry::isOpaque), looking at those cells rather than
+//      at every block, and at the neighbouring chunks along the borders. Faces
+//      between two blocks of the same see-through type (water in water) are
+//      culled as well. Buried faces never reach the mesh.
 //   2. Greedy meshing: merges coplanar visible faces with the same texture into
 //      the largest rectangles it can find.
 //

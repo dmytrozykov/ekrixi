@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <span>
 
 #include "core/core.hpp"
 #include "world/block.hpp"
@@ -88,9 +89,15 @@ public:
     // dirty.
     void fill(BlockId id);
 
+    // Replaces every block with `blocks`, laid out like the chunk's own array
+    // (x fastest, then z, then y). Stays a uniform chunk when they are all the
+    // same. Marks the chunk dirty.
+    void assign(std::span<const BlockId, kChunkVolume> blocks);
+
     // True while the chunk is stored as a single block type.
     [[nodiscard]] bool isUniform() const { return m_blocks == nullptr; }
 
+    // "Solid" here means "not air", so water counts.
     [[nodiscard]] bool isEmpty() const { return m_solidCount == 0; }
 
     [[nodiscard]] bool isFull() const { return m_solidCount == kChunkVolume; }

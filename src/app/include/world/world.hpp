@@ -47,11 +47,11 @@ struct WorldStats
 {
     std::size_t chunks = 0;
     std::size_t columns = 0;
-    std::size_t meshes = 0;   // GPU meshes held by the ChunkRenderer
-    int pendingColumns = 0;   // wanted but not generated yet
-    int pendingMeshes = 0;    // dirty and ready to mesh, not meshed yet
-    int generatedColumns = 0; // this update
-    int meshedChunks = 0;     // this update
+    std::size_t meshes = 0;      // GPU meshes held by the ChunkRenderer
+    int pendingColumns = 0;      // wanted but not generated yet
+    int pendingMeshes = 0;       // dirty and ready to mesh, not meshed yet
+    int generatedColumns = 0;    // this update
+    int meshedChunks = 0;        // this update
     std::size_t drawnMeshes = 0; // inside the frustum, last frame
     core::F64 generateMs = 0.0;
     core::F64 meshMs = 0.0;
@@ -106,6 +106,11 @@ public:
 
     [[nodiscard]] const WorldStats& stats() const { return m_stats; }
 
+    [[nodiscard]] const WorldGenerator& generator() const
+    {
+        return *m_generator;
+    }
+
 private:
     struct Candidate
     {
@@ -119,8 +124,8 @@ private:
     void unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer);
     // Both stop starting new work once SDL_GetPerformanceCounter() passes
     // `deadline`.
-    void generateColumns(const ChunkPos& center,
-                         const render::Frustum& frustum, core::U64 deadline);
+    void generateColumns(const ChunkPos& center, const render::Frustum& frustum,
+                         core::U64 deadline);
     void meshChunks(const ChunkPos& center, const render::Frustum& frustum,
                     ChunkRenderer& renderer, core::U64 deadline);
     // Lower loads sooner; kNotWanted when the chunk column needs no loading.

@@ -153,14 +153,12 @@ int World::priority(const ChunkPos& center, const render::Frustum& frustum,
     // Visible chunks sort before every other kind, whatever their distance.
     constexpr int kTier = 1 << 20;
     const int near = m_config.nearRadius + reach;
-    if (frustum.intersectsBox(min, max,
-                              static_cast<core::F32>(reach) * size))
+    if (frustum.intersectsBox(min, max, static_cast<core::F32>(reach) * size))
     {
         return d;
     }
     const auto margin = static_cast<core::F32>(m_config.prefetchMargin + reach);
-    if (d <= near * near ||
-        frustum.intersectsBox(min, max, margin * size))
+    if (d <= near * near || frustum.intersectsBox(min, max, margin * size))
     {
         return kTier + d;
     }
@@ -217,13 +215,15 @@ void World::unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer)
 
 void World::generateColumn(I32 x, I32 z)
 {
+    std::vector<Chunk*> column;
     for (I32 y = m_config.minChunkY; y < m_config.maxChunkY; ++y)
     {
         const ChunkPos pos{.x = x, .y = y, .z = z};
         auto created = std::make_unique<Chunk>(pos);
-        m_generator->generate(*created);
+        column.push_back(created.get());
         m_chunks.emplace(pos, std::move(created));
     }
+    m_generator->generateColumn(column);
     m_columns.insert(columnKey(x, z));
 }
 

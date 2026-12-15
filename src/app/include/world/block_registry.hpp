@@ -18,6 +18,10 @@ namespace ekrixi::world
 //   { "textures": { "top": "grass_top", "bottom": "dirt", "side": "grass_side"
 //   } }
 //
+// Blocks are opaque unless the file says "opaque": false (water). Opaque
+// blocks hide the faces of their neighbours; other blocks show their faces
+// toward everything but themselves and opaque blocks.
+//
 // Face keys, most specific first: east (+X), west (-X), top (+Y), bottom (-Y),
 // north (+Z), south (-Z), then "side" (the four horizontal faces), then "all".
 // A texture name refers to assets/textures/blocks/<name>.ktx. A face with no
@@ -45,10 +49,10 @@ public:
     // Layer in the block texture array shown on `face` of block `id`.
     [[nodiscard]] core::U16 faceLayer(BlockId id, Face face) const;
 
-    // Opaque blocks hide the faces of their neighbours. Everything but air is.
-    [[nodiscard]] static constexpr bool isOpaque(BlockId id)
+    // Opaque blocks hide the faces of their neighbours. Air never is.
+    [[nodiscard]] bool isOpaque(BlockId id) const
     {
-        return id != kAir;
+        return id < m_opaque.size() && m_opaque[id];
     }
 
     // Texture names in layer order: textureNames()[i] is layer i + 1.
@@ -69,6 +73,8 @@ private:
     // Index 0 is air.
     std::vector<Block> m_blocks{Block{.name = "air", .layers = {}}};
     std::vector<std::string> m_textureNames;
+    // Indexed by BlockId; air is not opaque.
+    std::vector<bool> m_opaque{false};
 };
 
 } // namespace ekrixi::world
