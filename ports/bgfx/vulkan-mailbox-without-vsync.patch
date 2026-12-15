@@ -1,0 +1,19 @@
+--- a/bgfx/src/renderer_vk.cpp
++++ b/bgfx/src/renderer_vk.cpp
+@@ -131,12 +131,15 @@
+ 		const char*      name;
+ 	};
+ 
++	// In order of preference. Without vsync, IMMEDIATE is preferred, and MAILBOX
++	// is the fallback where it is missing (e.g. Mesa on Wayland), so that turning
++	// vsync off still uncaps the frame rate instead of falling back to FIFO.
+ 	static const PresentMode s_presentMode[] =
+ 	{
+ 		{ VK_PRESENT_MODE_FIFO_KHR,         true,  "VK_PRESENT_MODE_FIFO_KHR"         },
+ 		{ VK_PRESENT_MODE_FIFO_RELAXED_KHR, true,  "VK_PRESENT_MODE_FIFO_RELAXED_KHR" },
+-		{ VK_PRESENT_MODE_MAILBOX_KHR,      true,  "VK_PRESENT_MODE_MAILBOX_KHR"      },
+ 		{ VK_PRESENT_MODE_IMMEDIATE_KHR,    false, "VK_PRESENT_MODE_IMMEDIATE_KHR"    },
++		{ VK_PRESENT_MODE_MAILBOX_KHR,      false, "VK_PRESENT_MODE_MAILBOX_KHR"      },
+ 	};
+ 
+ #define VK_IMPORT_FUNC(_optional, _func) PFN_##_func _func
