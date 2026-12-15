@@ -10,7 +10,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
 
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
+include(Shaders)
+
 add_executable(ekrixi src/main.cpp)
+
+ekrixi_compile_shaders(ekrixi SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     target_sources(ekrixi PRIVATE src/platform/native_window_win32.cpp)
