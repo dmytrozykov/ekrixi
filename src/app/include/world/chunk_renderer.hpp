@@ -11,16 +11,17 @@
 namespace ekrixi::world
 {
 
-// Draws chunks: keeps one GPU mesh per chunk, all in one shared MeshPool,
-// plus the shader, block texture array and material they all share. It is the
-// world's side of the render module and the only place that knows how a chunk
-// vertex is laid out.
+// Draws chunks: keeps one range of packed quads per chunk, all in one shared
+// BufferPool, plus the shader, block texture array and material they all
+// share. The chunk shader pulls the corners of every quad from that buffer, so
+// chunks have no vertex or index buffers. It is the world's side of the render
+// module and the only place that knows how a chunk is drawn.
 //
 // Must be created after the render::Renderer and destroyed before it.
 class ChunkRenderer
 {
 public:
-    ChunkRenderer();
+    ChunkRenderer() = default;
     ~ChunkRenderer() = default;
 
     ChunkRenderer(const ChunkRenderer&) = delete;
@@ -30,16 +31,17 @@ public:
 
     // Builds the chunk shader and the block texture array (layer 0 is the
     // "missing texture" checker, layer i + 1 is registry.textureNames()[i]).
-    // Returns false, and logs why, if either can't be created.
-    bool init(const BlockRegistry& registry);
+    // Returns false, and logs why, if either can't be created or `renderer`
+    // can't run pulled draws.
+    bool init(const render::Renderer& renderer, const BlockRegistry& registry);
 
-    // Replaces the GPU mesh of the chunk at `position`. An empty mesh removes
-    // it.
+    // Replaces the GPU quads of the chunk at `position`. An empty mesh
+    // removes them.
     void upload(const ChunkPos& position, const ChunkMeshData& data);
 
     void remove(const ChunkPos& position);
 
-    // Drops every chunk mesh.
+    // Drops every chunk's quads.
     void clear();
 
     // Submits the chunk meshes inside `frustum` to the renderer's current
@@ -51,12 +53,12 @@ public:
 
 private:
     // Declared so that, destroyed in reverse order, the material goes before
-    // the shader and texture it refers to, and the meshes before their pool.
+    // the shader and texture it refers to, and the quads before their pool.
     render::Shader m_shader;
     render::Texture m_textures;
     render::Material m_material;
-    render::MeshPool m_pool;
-    std::unordered_map<ChunkPos, render::PooledMesh, ChunkPosHash> m_meshes;
+    render::BufferPool m_pool;
+    std::unordered_map<ChunkPos, render::PooledBuffer, ChunkPosHash> m_meshes;
 };
 
 } // namespace ekrixi::world

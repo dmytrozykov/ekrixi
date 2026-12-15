@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "core/core.hpp"
+#include "render/buffer_pool.hpp"
 #include "render/camera.hpp"
 #include "render/material.hpp"
 #include "render/material_property_block.hpp"
@@ -32,6 +33,17 @@ struct RendererInfo
     // bgfx only exposes PCI ids, not marketing names.
     const char* gpuVendor = "";
     core::U16 deviceId = 0;
+};
+
+// How a pulled draw (see Renderer::drawPulled) turns a range of words into
+// vertices: every item of `wordsPerItem` words yields `triangleVertices`
+// vertices drawn as a triangle list, or `lineVertices` as a line list in the
+// wireframe view. The vertex shader tells them apart by gl_VertexID.
+struct PullLayout
+{
+    core::U32 wordsPerItem = 1;
+    core::U32 triangleVertices = 0;
+    core::U32 lineVertices = 0;
 };
 
 struct FrameStats
@@ -108,6 +120,18 @@ public:
                   const Mat4& transform,
                   const MaterialPropertyBlock* overrides = nullptr);
 
+    // Draws geometry that has no vertex or index buffer: the vertex shader
+    // builds every vertex from `buffer`, read as the storage buffer b_pull
+    // (shaders/pull.sh), and gl_VertexID. `layout` says how many vertices
+    // each item of the buffer produces. The same sharing rules as drawMesh
+    // apply. Does nothing for an empty buffer. Needs supportsPulling().
+    void drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
+                    const Material& material, const Mat4& transform);
+
+    // Whether the device can run pulled draws: shaders that read storage
+    // buffers and take their vertices from gl_VertexID.
+    [[nodiscard]] bool supportsPulling() const;
+
     // Forwards a window event to the UI. Call for every event.
     void processEvent(const SDL_Event& event);
 
@@ -151,6 +175,8 @@ private:
 
     PendingDraw m_pending;
     std::unique_ptr<ImGuiBackend> m_imgui;
+    // The uniform of shaders/pull.sh.
+    core::U16 m_pullUniform = kInvalidHandle;
     bool m_initialized = false;
     core::U32 m_resetFlags = 0;
     bool m_wireframe = false;

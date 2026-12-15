@@ -10,10 +10,8 @@ namespace ekrixi::world
 namespace
 {
 
-using core::F32;
 using core::U16;
 using core::U32;
-using core::U8;
 
 constexpr int kN = kChunkSize;
 
@@ -160,25 +158,6 @@ void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
     }
 }
 
-// Shade baked into the vertices so faces read as 3D without a lighting pass.
-U32 faceColor(Face face)
-{
-    U32 shade = 0;
-    switch (axis(face))
-    {
-    case 0:
-        shade = 204; // 0.8
-        break;
-    case 1:
-        shade = isPositive(face) ? 255U : 128U;
-        break;
-    default:
-        shade = 179; // 0.7
-        break;
-    }
-    return 0xff000000U | (shade << 16U) | (shade << 8U) | shade;
-}
-
 struct QuadSpec
 {
     Face face;
@@ -190,56 +169,20 @@ struct QuadSpec
     U16 layer;
 };
 
+// The record is described at kQuadWords. Its fields are 5 bits wide, enough
+// for 32 blocks.
+static_assert(kChunkSize == 32, "quad fields hold 5 bits of block coordinate");
+
 void emitQuad(ChunkMeshData& mesh, const QuadSpec& quad)
 {
-    const FaceAxes ax = axesFor(quad.face);
-    const bool positive = isPositive(quad.face);
-    const auto base = static_cast<U32>(mesh.vertices.size());
-    const U32 color = faceColor(quad.face);
+    const auto field = [](int value, unsigned shift)
+    { return static_cast<U32>(value) << shift; };
 
-    // Seen from outside with Y up, +Z and -X faces would have u running right
-    // to left, so flip u there to keep the textures from being mirrored.
-    const bool flipU = quad.face == Face::PosZ || quad.face == Face::NegX;
-    const bool sideFace = ax.v == 1;
-
-    // Corners in (u, v) order: (0,0) (1,0) (1,1) (0,1).
-    constexpr std::array<std::array<int, 2>, 4> kCorners = {
-        {{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
-    for (const auto& corner : kCorners)
-    {
-        std::array<F32, 3> pos{};
-        pos.at(static_cast<std::size_t>(ax.n)) =
-            static_cast<F32>(quad.slice + (positive ? 1 : 0));
-        pos.at(static_cast<std::size_t>(ax.u)) =
-            static_cast<F32>(quad.col + (corner.at(0) * quad.width));
-        pos.at(static_cast<std::size_t>(ax.v)) =
-            static_cast<F32>(quad.row + (corner.at(1) * quad.height));
-
-        const int uStep = flipU ? 1 - corner.at(0) : corner.at(0);
-        const int vStep = sideFace ? 1 - corner.at(1) : corner.at(1);
-        mesh.vertices.push_back(ChunkVertex{
-            .x = pos.at(0),
-            .y = pos.at(1),
-            .z = pos.at(2),
-            .u = static_cast<F32>(uStep * quad.width),
-            .v = static_cast<F32>(vStep * quad.height),
-            .layer = static_cast<F32>(quad.layer),
-            .abgr = color,
-        });
-    }
-
-    // The (u, v, n) axes form a right-handed triple when v follows u in x -> y
-    // -> z order. The triangle (0, 1, 2) then has its cross-product normal
-    // along +n, which is outward for positive faces; the other faces take the
-    // opposite order.
-    const bool rightHanded = ax.v == (ax.u + 1) % 3;
-    constexpr std::array<U32, 6> kForward = {0, 1, 2, 0, 2, 3};
-    constexpr std::array<U32, 6> kBackward = {0, 2, 1, 0, 3, 2};
-    for (const U32 i : rightHanded == positive ? kForward : kBackward)
-    {
-        mesh.indices.push_back(base + i);
-    }
-
+    mesh.quadData.push_back(
+        field(quad.col, 0) | field(quad.row, 5) | field(quad.slice, 10) |
+        field(quad.width - 1, 15) | field(quad.height - 1, 20) |
+        field(static_cast<int>(quad.face), 25));
+    mesh.quadData.push_back(quad.layer);
     ++mesh.quads;
 }
 

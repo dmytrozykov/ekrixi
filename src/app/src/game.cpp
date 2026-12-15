@@ -57,7 +57,7 @@ bool Game::onInit()
     m_blocks.load("assets/blocks");
 
     m_chunkRenderer = std::make_unique<world::ChunkRenderer>();
-    if (!m_chunkRenderer->init(m_blocks))
+    if (!m_chunkRenderer->init(*m_renderer, m_blocks))
     {
         SDL_Log("Failed to set up chunk rendering");
         return false;

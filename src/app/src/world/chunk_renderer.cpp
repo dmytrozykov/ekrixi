@@ -13,33 +13,23 @@ namespace
 
 using core::F32;
 
-// Must match ChunkVertex and the chunk shaders.
-const render::VertexLayout& chunkLayout()
-{
-    static const render::VertexLayout kLayout = []
-    {
-        render::VertexLayout built;
-        built
-            .add(render::VertexAttribute::Position, 3,
-                 render::AttributeType::F32)
-            .add(render::VertexAttribute::TexCoord0, 3,
-                 render::AttributeType::F32)
-            .add(render::VertexAttribute::Color0, 4, render::AttributeType::U8,
-                 true);
-        return built;
-    }();
-    return kLayout;
-}
-
-static_assert(sizeof(ChunkVertex) == 28,
-              "ChunkVertex must be tightly packed to match the vertex layout");
+// Must match the chunk shader: a quad record is kQuadWords words, and the
+// shader makes 6 vertices out of it (12 edge ends in the wireframe view).
+constexpr render::PullLayout kQuadLayout = {
+    .wordsPerItem = kQuadWords, .triangleVertices = 6, .lineVertices = 12};
 
 } // namespace
 
-ChunkRenderer::ChunkRenderer() : m_pool(chunkLayout()) {}
-
-bool ChunkRenderer::init(const BlockRegistry& registry)
+bool ChunkRenderer::init(const render::Renderer& renderer,
+                         const BlockRegistry& registry)
 {
+    if (!renderer.supportsPulling())
+    {
+        SDL_Log("Chunk rendering needs vertex pulling (storage buffers and "
+                "gl_VertexID in vertex shaders), which this device lacks");
+        return false;
+    }
+
     m_shader = render::Shader::load("chunk");
     if (!m_shader.valid())
     {
@@ -67,14 +57,14 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
 
 void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
 {
-    if (data.indices.empty())
+    if (data.quadData.empty())
     {
         remove(position);
         return;
     }
 
-    render::PooledMesh& mesh = m_meshes[position];
-    if (!m_pool.upload<ChunkVertex>(mesh, data.vertices, data.indices))
+    render::PooledBuffer& mesh = m_meshes[position];
+    if (!m_pool.upload(mesh, data.quadData))
     {
         SDL_Log("Failed to upload the mesh of chunk (%d, %d, %d)",
                 static_cast<int>(position.x), static_cast<int>(position.y),
@@ -113,7 +103,7 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
             static_cast<F32>(position.x * kChunkSize),
             static_cast<F32>(position.y * kChunkSize),
             static_cast<F32>(position.z * kChunkSize));
-        renderer.drawMesh(mesh, m_material, model);
+        renderer.drawPulled(mesh, kQuadLayout, m_material, model);
     }
     return drawn;
 }

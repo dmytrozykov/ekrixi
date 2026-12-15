@@ -27,6 +27,9 @@ using core::U8;
 
 constexpr bgfx::ViewId kMainView = 0;
 
+// Storage buffer stage of b_pull, as declared in shaders/pull.sh.
+constexpr U8 kPullStage = 7;
+
 // Only one bgfx instance can exist per process.
 bool& rendererExists()
 {
@@ -105,6 +108,10 @@ Renderer::~Renderer()
     if (m_initialized)
     {
         m_imgui.reset(); // frees GPU resources, so it must go before bgfx
+        if (m_pullUniform != kInvalidHandle)
+        {
+            bgfx::destroy(bgfx::UniformHandle{m_pullUniform});
+        }
         bgfx::shutdown();
         rendererExists() = false;
     }
@@ -148,6 +155,9 @@ bool Renderer::init(const RendererDesc& desc)
     }
     m_initialized = true;
     rendererExists() = true;
+
+    m_pullUniform =
+        bgfx::createUniform("u_pull", bgfx::UniformType::Vec4).idx;
 
     m_imgui = std::make_unique<ImGuiBackend>();
     if (!m_imgui->init(desc.window))
@@ -364,6 +374,32 @@ void Renderer::drawMesh(const PooledMesh& mesh, const Material& material,
         bgfx::DynamicIndexBufferHandle{mesh.m_indexBuffer},
         m_wireframe ? mesh.m_firstIndex + mesh.m_indexCount : mesh.m_firstIndex,
         m_wireframe ? mesh.m_indexCount * 2 : mesh.m_indexCount);
+}
+
+void Renderer::drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
+                          const Material& material, const Mat4& transform)
+{
+    if (buffer.empty() || layout.wordsPerItem == 0 || !canDraw(material))
+    {
+        return;
+    }
+
+    beginDraw(material, nullptr, transform);
+    // Offsets stay exact as floats while the page is under 2^24 words.
+    const std::array<F32, 4> pull = {static_cast<F32>(buffer.m_first),
+                                     m_wireframe ? 1.0F : 0.0F, 0.0F, 0.0F};
+    bgfx::setUniform(bgfx::UniformHandle{m_pullUniform}, pull.data());
+    bgfx::setBuffer(kPullStage, bgfx::DynamicIndexBufferHandle{buffer.m_buffer},
+                    bgfx::Access::Read);
+    const U32 items = buffer.m_count / layout.wordsPerItem;
+    bgfx::setVertexCount(items * (m_wireframe ? layout.lineVertices
+                                              : layout.triangleVertices));
+}
+
+bool Renderer::supportsPulling() const
+{
+    constexpr U64 kNeeded = BGFX_CAPS_VERTEX_ID | BGFX_CAPS_COMPUTE;
+    return (bgfx::getCaps()->supported & kNeeded) == kNeeded;
 }
 
 void Renderer::endFrame()

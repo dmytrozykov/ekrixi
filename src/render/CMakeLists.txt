@@ -1,6 +1,7 @@
 # Everything that talks to the graphics API. Depends only on core: the world
 # and the app use it, never the other way round.
 add_library(ekrixi_render STATIC
+    src/render/buffer_pool.cpp
     src/render/camera.cpp
     src/render/frustum.cpp
     src/render/geometry.cpp
