@@ -1,10 +1,12 @@
 #ifndef EKRIXI_SETTINGS_HPP
 #define EKRIXI_SETTINGS_HPP
 
+#include <cstdint>
+
 namespace ekrixi
 {
 
-enum class ScreenMode
+enum class ScreenMode : std::uint8_t
 {
     Windowed,
     FullscreenWindowed,

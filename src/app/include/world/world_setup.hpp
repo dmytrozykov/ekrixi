@@ -1,13 +1,15 @@
 #ifndef EKRIXI_WORLD_WORLD_SETUP_HPP
 #define EKRIXI_WORLD_WORLD_SETUP_HPP
 
+#include <cstdint>
+
 #include "core/core.hpp"
 #include "world/basic_generator.hpp"
 
 namespace ekrixi::world
 {
 
-enum class GeneratorKind
+enum class GeneratorKind : std::uint8_t
 {
     Basic,
     Flat,

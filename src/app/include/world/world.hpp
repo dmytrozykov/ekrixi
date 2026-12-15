@@ -29,10 +29,11 @@ struct WorldConfig
     // and Z only.
     int minChunkY = 0;
     int maxChunkY = 8;
-    // Milliseconds of streaming work per update() call. Generation stops at
-    // half of it and meshing uses the rest. Each still does at least one item
-    // per call so loading always makes progress, which means a single slow
-    // chunk can overrun the budget.
+    // Milliseconds per update() call that the main thread spends on streaming:
+    // taking in generated columns and uploading finished meshes to the GPU.
+    // Generating and meshing themselves run on worker threads and are not
+    // counted. At least one mesh is uploaded per call so loading always makes
+    // progress, which means a single slow upload can overrun the budget.
     core::F64 streamBudgetMs = 4.0;
     // Chunks within this many chunks of the viewer are loaded whichever way it
     // looks, so a quick turn doesn't show empty space.
@@ -48,20 +49,29 @@ struct WorldStats
     std::size_t chunks = 0;
     std::size_t columns = 0;
     std::size_t meshes = 0;      // GPU meshes held by the ChunkRenderer
-    int pendingColumns = 0;      // wanted but not generated yet
-    int pendingMeshes = 0;       // dirty and ready to mesh, not meshed yet
-    int generatedColumns = 0;    // this update
-    int meshedChunks = 0;        // this update
+    int pendingColumns = 0;      // wanted, not generating yet
+    int pendingMeshes = 0;       // dirty and ready to mesh, not meshing yet
+    int columnsInFlight = 0;     // being generated on the workers
+    int meshesInFlight = 0;      // being meshed, or meshed and not uploaded yet
+    int workers = 0;             // worker threads
+    int generatedColumns = 0;    // taken in this update
+    int meshedChunks = 0;        // uploaded this update
     std::size_t drawnMeshes = 0; // inside the frustum, last frame
-    core::F64 generateMs = 0.0;
-    core::F64 meshMs = 0.0;
-    ChunkPos center; // chunk the viewer is in
+    core::F64 generateMs = 0.0;  // main thread time taking in columns
+    core::F64 meshMs = 0.0;      // main thread time uploading meshes
+    ChunkPos center;             // chunk the viewer is in
 };
 
 // An infinite world: owns the chunks around the viewer, creates them with a
 // WorldGenerator as the viewer moves, drops them when it moves away and keeps
 // their GPU meshes up to date. A column is every chunk at one (x, z); columns
 // are the unit of loading.
+//
+// Generating columns and meshing chunks run on a pool of worker threads. The
+// thread that calls update() (and every other member) owns the chunks and the
+// renderer; workers only get what they need by value, a snapshot of the chunk
+// and its neighbours for meshing, and hand back finished work through a queue,
+// so no chunk is ever read by a worker while the world changes it.
 //
 // Generated terrain is not saved: an unloaded column comes back from the
 // generator when the viewer returns, so edits made with setBlock() are lost
@@ -73,11 +83,20 @@ public:
     World(const BlockRegistry& registry,
           std::unique_ptr<WorldGenerator> generator, WorldConfig config = {});
 
+    // Waits for the jobs that are running; queued ones are dropped.
+    ~World();
+
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+    World(World&&) = delete;
+    World& operator=(World&&) = delete;
+
     // Streams columns in and out around `viewer` (world block coordinates) and
-    // meshes chunks that need it, within WorldConfig::streamBudgetMs. Chunks
-    // in `frustum` come first, nearest first, then the ones just outside it
-    // and the ones next to the viewer; the rest are not loaded. Meshes go to
-    // `renderer`.
+    // meshes chunks that need it. Chunks in `frustum` come first, nearest
+    // first, then the ones just outside it and the ones next to the viewer; the
+    // rest are not loaded. Work is handed to the workers a few jobs at a time,
+    // so the order stays current when the viewer turns, and what they finished
+    // is taken in within WorldConfig::streamBudgetMs. Meshes go to `renderer`.
     void update(const bx::Vec3& viewer, const render::Frustum& frustum,
                 ChunkRenderer& renderer);
 
@@ -121,19 +140,26 @@ private:
     [[nodiscard]] Chunk* chunkAt(const ChunkPos& position);
     [[nodiscard]] bool columnLoaded(core::I32 x, core::I32 z) const;
 
+    struct Streaming;
+
     void unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer);
-    // Both stop starting new work once SDL_GetPerformanceCounter() passes
-    // `deadline`.
-    void generateColumns(const ChunkPos& center, const render::Frustum& frustum,
-                         core::U64 deadline);
-    void meshChunks(const ChunkPos& center, const render::Frustum& frustum,
-                    ChunkRenderer& renderer, core::U64 deadline);
+    // Takes in the columns the workers finished.
+    void collectColumns(const ChunkPos& center);
+    // Uploads the meshes the workers finished, until `deadline`
+    // (SDL_GetPerformanceCounter() ticks).
+    void collectMeshes(ChunkRenderer& renderer, core::U64 deadline);
+    // Both start jobs for the best candidates until the workers have enough
+    // queued.
+    void startGenerating(const ChunkPos& center,
+                         const render::Frustum& frustum);
+    void startMeshing(const ChunkPos& center, const render::Frustum& frustum);
     // Lower loads sooner; kNotWanted when the chunk column needs no loading.
     // `reach` widens the wanted area by that many chunks (for neighbours).
     [[nodiscard]] int priority(const ChunkPos& center,
                                const render::Frustum& frustum, int dx, int dz,
                                int reach) const;
-    void generateColumn(core::I32 x, core::I32 z);
+    void generateColumnAsync(const ChunkPos& column);
+    void meshChunkAsync(const ChunkPos& position);
 
     const BlockRegistry* m_registry;
     std::unique_ptr<WorldGenerator> m_generator;
@@ -142,7 +168,16 @@ private:
     std::unordered_map<ChunkPos, std::unique_ptr<Chunk>, ChunkPosHash> m_chunks;
     // Loaded columns, as ChunkPos with y = 0.
     std::unordered_set<ChunkPos, ChunkPosHash> m_columns;
+    // Columns being generated, as ChunkPos with y = 0.
+    std::unordered_set<ChunkPos, ChunkPosHash> m_generating;
+    // Chunks being meshed, with the ticket of that job. A finished mesh is only
+    // used if its chunk is still listed with the same ticket: otherwise the
+    // chunk was unloaded since (and maybe loaded again).
+    std::unordered_map<ChunkPos, core::U64, ChunkPosHash> m_meshing;
+    core::U64 m_nextTicket = 1;
     WorldStats m_stats;
+    // Last member, so the workers are gone before anything else is destroyed.
+    std::unique_ptr<Streaming> m_streaming;
 };
 
 } // namespace ekrixi::world

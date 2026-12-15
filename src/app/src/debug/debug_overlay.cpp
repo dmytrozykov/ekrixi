@@ -5,16 +5,17 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <fstream>
 #include <functional>
 #include <optional>
+#include <random>
 #include <span>
 #include <string>
 
 #include <SDL3/SDL.h>
-
 #include <bx/math.h>
 #include <imgui.h>
+#include <unistd.h>
 
 #include "render/render.hpp"
 #include "settings.hpp"
@@ -123,17 +124,21 @@ void octaves(const char* label, int& value)
 // Resident memory of this process in bytes; 0 where it can't be read.
 core::U64 residentBytes()
 {
-    std::FILE* file = std::fopen("/proc/self/statm", "r");
-    if (file == nullptr)
+    std::ifstream statm("/proc/self/statm");
+    unsigned long long size = 0;
+    unsigned long long resident = 0;
+    if (!(statm >> size >> resident))
     {
         return 0;
     }
-    unsigned long long size = 0;
-    unsigned long long resident = 0;
-    const int read = std::fscanf(file, "%llu %llu", &size, &resident);
-    std::fclose(file);
-    return read == 2 ? resident * static_cast<core::U64>(sysconf(_SC_PAGESIZE))
-                     : 0;
+    return resident * static_cast<core::U64>(sysconf(_SC_PAGESIZE));
+}
+
+// Seeds come from a per-process engine; rand() is not thread safe.
+core::U64 randomSeed()
+{
+    static std::mt19937_64 engine{std::random_device{}()};
+    return engine();
 }
 
 constexpr double kMiB = 1024.0 * 1024.0;
@@ -159,8 +164,7 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
         ImGui::SameLine();
         if (ImGui::Button("Random"))
         {
-            setup.seed = (static_cast<core::U64>(std::rand()) << 32U) ^
-                         static_cast<core::U64>(std::rand());
+            setup.seed = randomSeed();
         }
 
         world::BasicGeneratorParams& p = setup.basic;
@@ -241,7 +245,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
     // scans and unloading. bgfx renders on this thread, and with vsync on its
     // frame time includes waiting for the display, which isn't work: it only
     // counts when vsync is off.
-    const world::WorldStats ws = world != nullptr ? world->stats() : world::WorldStats{};
+    const world::WorldStats ws =
+        world != nullptr ? world->stats() : world::WorldStats{};
     const std::array<Segment, 6> segments = {{
         {.label = "Update", .ms = timings.updateMs, .color = rgb(90, 140, 230)},
         {.label = "World: gen", .ms = ws.generateMs, .color = rgb(80, 190, 90)},
@@ -369,11 +374,10 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                     bx::toDeg(camera.pitch()));
 
         const auto terrain =
-            world != nullptr
-                ? world->generator().probe(
-                      static_cast<core::I32>(std::floor(pos.x)),
-                      static_cast<core::I32>(std::floor(pos.z)))
-                : std::nullopt;
+            world != nullptr ? world->generator().probe(
+                                   static_cast<core::I32>(std::floor(pos.x)),
+                                   static_cast<core::I32>(std::floor(pos.z)))
+                             : std::nullopt;
         if (terrain)
         {
             ImGui::Text("Terrain: height %.1f (base %.1f), rain %.2f, "
@@ -390,6 +394,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                     ws.pendingMeshes);
         ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
                     ws.meshedChunks);
+        ImGui::Text("In flight: %d columns, %d meshes (%d workers)",
+                    ws.columnsInFlight, ws.meshesInFlight, ws.workers);
         if (world != nullptr)
         {
             auto streamBudget = static_cast<float>(world->streamBudgetMs());
@@ -436,27 +442,32 @@ bool DebugOverlay::draw(render::Renderer& renderer,
             int count = 0;
             SDL_DisplayMode** modes =
                 SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
-            for (int i = 0; modes != nullptr && i < count; ++i)
+            if (modes != nullptr)
             {
-                const std::pair<int, int> size{modes[i]->w, modes[i]->h};
-                if (std::ranges::find(m_resolutions, size) ==
-                    m_resolutions.end())
+                for (const SDL_DisplayMode* mode :
+                     std::span(modes, static_cast<std::size_t>(count)))
                 {
-                    m_resolutions.push_back(size);
+                    const std::pair<int, int> size{mode->w, mode->h};
+                    if (std::ranges::find(m_resolutions, size) ==
+                        m_resolutions.end())
+                    {
+                        m_resolutions.push_back(size);
+                    }
                 }
             }
-            SDL_free(modes);
+            SDL_free(static_cast<void*>(modes));
             std::ranges::sort(m_resolutions, std::greater<>());
         }
-        const std::string current =
-            std::to_string(settings.width) + " x " + std::to_string(settings.height);
+        const std::string current = std::to_string(settings.width) + " x " +
+                                    std::to_string(settings.height);
         ImGui::BeginDisabled(settings.screenMode ==
                              ScreenMode::FullscreenWindowed);
         if (ImGui::BeginCombo("Resolution", current.c_str()))
         {
             for (const auto& [w, h] : m_resolutions)
             {
-                const bool selected = w == settings.width && h == settings.height;
+                const bool selected =
+                    w == settings.width && h == settings.height;
                 const std::string label =
                     std::to_string(w) + " x " + std::to_string(h);
                 if (ImGui::Selectable(label.c_str(), selected))
@@ -478,10 +489,10 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         }
 
         ImGui::SeparatorText("Debug");
-        ImGui::SliderFloat("Near clip##camera", &settings.nearClip, 0.01F, 10.0F,
-                           "%.2f");
-        ImGui::SliderFloat("Far clip##camera", &settings.farClip, 100.0F, 100000.0F,
-                           "%.0f");
+        ImGui::SliderFloat("Near clip##camera", &settings.nearClip, 0.01F,
+                           10.0F, "%.2f");
+        ImGui::SliderFloat("Far clip##camera", &settings.farClip, 100.0F,
+                           100000.0F, "%.0f");
         ImGui::Checkbox("Frustum culling", &settings.frustumCulling);
         ImGui::EndTabItem();
     }

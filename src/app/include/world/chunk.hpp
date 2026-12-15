@@ -65,6 +65,13 @@ struct ChunkPosHash
 //
 // A chunk made of one block type (all air, all stone...) stores just that id;
 // the 64 KB block array is allocated by the first set() that changes a block.
+//
+// Copying a chunk is cheap: copies share the block array. snapshot() makes a
+// copy for another thread to read, and the next write to this chunk then
+// copies the array first (copy on write), so the owner can keep editing while
+// the snapshot is read. Only the thread that owns a chunk may write to it or
+// snapshot it; a snapshot may be read, and dropped, on any other thread, and
+// must not be written to.
 class Chunk
 {
 public:
@@ -94,6 +101,13 @@ public:
     // same. Marks the chunk dirty.
     void assign(std::span<const BlockId, kChunkVolume> blocks);
 
+    // A copy that stays unchanged however this chunk is edited afterwards.
+    [[nodiscard]] Chunk snapshot()
+    {
+        m_shared = true;
+        return *this;
+    }
+
     // True while the chunk is stored as a single block type.
     [[nodiscard]] bool isUniform() const { return m_blocks == nullptr; }
 
@@ -122,8 +136,14 @@ private:
 
     using Blocks = std::array<BlockId, kChunkVolume>;
 
-    // Null while every block is m_fill.
-    std::unique_ptr<Blocks> m_blocks;
+    // Makes the block array this chunk's own, creating it (filled with m_fill)
+    // if there is none, or copying it if a snapshot may still share it.
+    void ownBlocks();
+
+    // Null while every block is m_fill. Shared with snapshots; see above.
+    std::shared_ptr<Blocks> m_blocks;
+    // Set once a snapshot was taken of m_blocks: the next write must copy it.
+    bool m_shared = false;
     BlockId m_fill = kAir;
     ChunkPos m_position;
     int m_solidCount = 0;

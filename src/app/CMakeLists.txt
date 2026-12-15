@@ -32,7 +32,11 @@ endif()
 ekrixi_compile_textures(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
 ekrixi_copy_data(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
 
-target_include_directories(ekrixi PRIVATE include)
+# BS::thread_pool is a single header; its vcpkg port has no CMake config.
+find_path(BS_THREAD_POOL_INCLUDE_DIR "BS_thread_pool.hpp" REQUIRED)
+find_package(Threads REQUIRED)
+
+target_include_directories(ekrixi PRIVATE include ${BS_THREAD_POOL_INCLUDE_DIR})
 
 target_compile_definitions(ekrixi PRIVATE
     EKRIXI_VERSION="${PROJECT_VERSION}"
@@ -43,6 +47,7 @@ target_link_libraries(ekrixi PRIVATE
     ekrixi_core
     ekrixi_render
     nlohmann_json::nlohmann_json
+    Threads::Threads
 )
 
 if(MSVC)

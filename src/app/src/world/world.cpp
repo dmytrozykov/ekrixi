@@ -3,9 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <mutex>
+#include <optional>
+#include <thread>
 #include <utility>
 #include <vector>
 
+#include <BS_thread_pool.hpp>
 #include <SDL3/SDL.h>
 
 #include "world/chunk_mesher.hpp"
@@ -26,6 +31,13 @@ int distSq(int dx, int dz)
 }
 
 constexpr int kNotWanted = -1;
+
+// Jobs handed to the workers at once, per worker. Short queues keep the order
+// of the jobs current when the viewer turns, but a worker that runs dry while
+// the main thread waits for the next frame is wasted. Meshing jobs are far
+// shorter than generation ones, so they need a longer queue.
+constexpr int kColumnJobsPerWorker = 2;
+constexpr int kMeshJobsPerWorker = 8;
 
 ChunkPos columnKey(I32 x, I32 z)
 {
@@ -53,12 +65,63 @@ F64 msSince(core::U64 start)
 
 } // namespace
 
+// What the workers and the main thread share: the pool, and the queues the
+// workers put finished jobs in. Everything else a job needs is handed to it by
+// value.
+struct World::Streaming
+{
+    struct Column
+    {
+        ChunkPos position; // y = 0
+        std::vector<std::unique_ptr<Chunk>> chunks;
+    };
+
+    struct Mesh
+    {
+        ChunkPos position;
+        core::U64 ticket = 0;
+        ChunkMeshData data;
+    };
+
+    // What a meshing job reads: its own copy of the chunk and the chunks around
+    // it.
+    struct MeshInput
+    {
+        ChunkPos position;
+        core::U64 ticket = 0;
+        Chunk chunk;
+        std::array<std::optional<Chunk>, kFaceCount> neighbours;
+        std::array<bool, kFaceCount> sealed{};
+    };
+
+    explicit Streaming(std::size_t threads) : pool(threads) {}
+
+    std::mutex mutex;
+    std::vector<Column> columns; // finished, guarded by mutex
+    std::vector<Mesh> meshes;    // finished, guarded by mutex
+    // Last, so the threads are joined before the queues are destroyed.
+    BS::priority_thread_pool pool;
+};
+
 World::World(const BlockRegistry& registry,
              std::unique_ptr<WorldGenerator> generator, WorldConfig config)
     : m_registry(&registry), m_generator(std::move(generator)), m_config(config)
 {
     setViewRadius(m_config.viewRadius);
     setStreamBudgetMs(m_config.streamBudgetMs);
+
+    // One thread is left for the game itself.
+    const std::size_t cores = std::max(std::thread::hardware_concurrency(), 2U);
+    m_streaming = std::make_unique<Streaming>(cores - 1);
+    m_stats.workers = static_cast<int>(m_streaming->pool.get_thread_count());
+}
+
+World::~World()
+{
+    // Jobs use the generator, the registry and the queues, which die with
+    // this. Whatever they were making is no use any more.
+    m_streaming->pool.purge();
+    m_streaming->pool.wait();
 }
 
 void World::setStreamBudgetMs(F64 ms)
@@ -175,18 +238,22 @@ void World::update(const bx::Vec3& viewer, const render::Frustum& frustum,
 
     // The scans and unloading count against the budget too.
     const core::U64 start = SDL_GetPerformanceCounter();
-    const core::U64 budget = msToTicks(m_config.streamBudgetMs);
+    const core::U64 deadline = start + msToTicks(m_config.streamBudgetMs);
 
     unloadFarColumns(center, renderer);
-    // Generation alone can't use the whole budget: meshing is what makes the
-    // terrain visible.
-    generateColumns(center, frustum, start + (budget / 2));
-    meshChunks(center, frustum, renderer, start + budget);
+    // Columns first: a column that just arrived can make its neighbours
+    // meshable right away.
+    collectColumns(center);
+    collectMeshes(renderer, deadline);
+    startGenerating(center, frustum);
+    startMeshing(center, frustum);
 
     m_stats.center = center;
     m_stats.chunks = m_chunks.size();
     m_stats.columns = m_columns.size();
     m_stats.meshes = renderer.meshCount();
+    m_stats.columnsInFlight = static_cast<int>(m_generating.size());
+    m_stats.meshesInFlight = static_cast<int>(m_meshing.size());
 }
 
 void World::unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer)
@@ -207,29 +274,79 @@ void World::unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer)
         {
             const ChunkPos pos{.x = column.x, .y = y, .z = column.z};
             m_chunks.erase(pos);
+            // A mesh still being made for it is dropped when it arrives.
+            m_meshing.erase(pos);
             renderer.remove(pos);
         }
         it = m_columns.erase(it);
     }
 }
 
-void World::generateColumn(I32 x, I32 z)
+void World::generateColumnAsync(const ChunkPos& column)
 {
-    std::vector<Chunk*> column;
-    for (I32 y = m_config.minChunkY; y < m_config.maxChunkY; ++y)
-    {
-        const ChunkPos pos{.x = x, .y = y, .z = z};
-        auto created = std::make_unique<Chunk>(pos);
-        column.push_back(created.get());
-        m_chunks.emplace(pos, std::move(created));
-    }
-    m_generator->generateColumn(column);
-    m_columns.insert(columnKey(x, z));
+    m_generating.insert(column);
+
+    Streaming* streaming = m_streaming.get();
+    const WorldGenerator* generator = m_generator.get();
+    const I32 minY = m_config.minChunkY;
+    const I32 maxY = m_config.maxChunkY;
+    streaming->pool.detach_task(
+        [streaming, generator, column, minY, maxY]
+        {
+            Streaming::Column result{.position = column, .chunks = {}};
+            std::vector<Chunk*> raw;
+            for (I32 y = minY; y < maxY; ++y)
+            {
+                result.chunks.push_back(std::make_unique<Chunk>(
+                    ChunkPos{.x = column.x, .y = y, .z = column.z}));
+                raw.push_back(result.chunks.back().get());
+            }
+            generator->generateColumn(raw);
+
+            const std::scoped_lock lock(streaming->mutex);
+            streaming->columns.push_back(std::move(result));
+        },
+        BS::pr::normal);
 }
 
-void World::generateColumns(const ChunkPos& center,
-                            const render::Frustum& frustum, core::U64 deadline)
+void World::collectColumns(const ChunkPos& center)
 {
+    std::vector<Streaming::Column> done;
+    {
+        const std::scoped_lock lock(m_streaming->mutex);
+        done.swap(m_streaming->columns);
+    }
+
+    const core::U64 start = SDL_GetPerformanceCounter();
+    const int keep = m_config.viewRadius + 2;
+    int taken = 0;
+    for (Streaming::Column& column : done)
+    {
+        m_generating.erase(column.position);
+        // The viewer may have moved on while it was being made.
+        if (distSq(column.position.x - center.x, column.position.z - center.z) >
+            keep * keep)
+        {
+            continue;
+        }
+
+        for (std::unique_ptr<Chunk>& chunk : column.chunks)
+        {
+            const ChunkPos pos = chunk->position();
+            m_chunks.emplace(pos, std::move(chunk));
+        }
+        m_columns.insert(column.position);
+        ++taken;
+    }
+    m_stats.generateMs = msSince(start);
+    m_stats.generatedColumns = taken;
+}
+
+void World::startGenerating(const ChunkPos& center,
+                            const render::Frustum& frustum)
+{
+    const auto capacity = static_cast<std::size_t>(kColumnJobsPerWorker) *
+                          static_cast<std::size_t>(m_stats.workers);
     const int reach = m_config.viewRadius + 1;
 
     std::vector<Candidate> missing;
@@ -240,30 +357,124 @@ void World::generateColumns(const ChunkPos& center,
             // One chunk wider than meshing, for the neighbours meshes cull
             // against.
             const int p = priority(center, frustum, dx, dz, 1);
-            if (p != kNotWanted && !columnLoaded(center.x + dx, center.z + dz))
+            const ChunkPos column = columnKey(center.x + dx, center.z + dz);
+            if (p != kNotWanted && !m_columns.contains(column) &&
+                !m_generating.contains(column))
             {
-                missing.push_back(
-                    {.pos = columnKey(center.x + dx, center.z + dz),
-                     .distSq = p});
+                missing.push_back({.pos = column, .distSq = p});
             }
         }
     }
     std::ranges::sort(missing, {}, &Candidate::distSq);
 
-    const core::U64 start = SDL_GetPerformanceCounter();
-    std::size_t done = 0;
-    for (; done < missing.size() && !outOfTime(done, deadline); ++done)
+    std::size_t started = 0;
+    while (started < missing.size() && m_generating.size() < capacity)
     {
-        generateColumn(missing.at(done).pos.x, missing.at(done).pos.z);
+        generateColumnAsync(missing.at(started).pos);
+        ++started;
     }
-    m_stats.generateMs = msSince(start);
-    m_stats.generatedColumns = static_cast<int>(done);
-    m_stats.pendingColumns = static_cast<int>(missing.size() - done);
+    m_stats.pendingColumns = static_cast<int>(missing.size() - started);
 }
 
-void World::meshChunks(const ChunkPos& center, const render::Frustum& frustum,
-                       ChunkRenderer& renderer, core::U64 deadline)
+void World::meshChunkAsync(const ChunkPos& position)
 {
+    Streaming::MeshInput input{.position = position,
+                               .ticket = m_nextTicket++,
+                               .chunk = chunkAt(position)->snapshot(),
+                               .neighbours = {},
+                               .sealed = {}};
+    for (const Face face : kAllFaces)
+    {
+        const auto index = static_cast<std::size_t>(face);
+        const std::array<int, 3> step = offset(face);
+        Chunk* neighbour = chunkAt({.x = position.x + step.at(0),
+                                    .y = position.y + step.at(1),
+                                    .z = position.z + step.at(2)});
+        if (neighbour != nullptr)
+        {
+            input.neighbours.at(index) = neighbour->snapshot();
+        }
+    }
+    // Nothing exists below the lowest chunk: its underside is never seen.
+    input.sealed.at(static_cast<std::size_t>(Face::NegY)) =
+        position.y == m_config.minChunkY;
+
+    // Anything that changes the chunk or its borders from here on marks it
+    // dirty again, and it is meshed again once this job is done.
+    chunkAt(position)->clearDirty();
+    m_meshing.emplace(position, input.ticket);
+
+    Streaming* streaming = m_streaming.get();
+    const BlockRegistry* registry = m_registry;
+    streaming->pool.detach_task(
+        [streaming, registry, input = std::move(input)]
+        {
+            ChunkNeighbours neighbours;
+            for (std::size_t i = 0; i < input.neighbours.size(); ++i)
+            {
+                if (input.neighbours.at(i))
+                {
+                    neighbours.byFace.at(i) = &*input.neighbours.at(i);
+                }
+            }
+            neighbours.sealed = input.sealed;
+
+            ChunkMeshData data = meshChunk(input.chunk, neighbours, *registry);
+
+            const std::scoped_lock lock(streaming->mutex);
+            streaming->meshes.push_back({.position = input.position,
+                                         .ticket = input.ticket,
+                                         .data = std::move(data)});
+        },
+        BS::pr::high);
+}
+
+void World::collectMeshes(ChunkRenderer& renderer, core::U64 deadline)
+{
+    std::vector<Streaming::Mesh> done;
+    {
+        const std::scoped_lock lock(m_streaming->mutex);
+        done.swap(m_streaming->meshes);
+    }
+
+    const core::U64 start = SDL_GetPerformanceCounter();
+    std::size_t used = 0;
+    std::size_t next = 0;
+    for (; next < done.size(); ++next)
+    {
+        const Streaming::Mesh& mesh = done.at(next);
+        const auto job = m_meshing.find(mesh.position);
+        if (job == m_meshing.end() || job->second != mesh.ticket)
+        {
+            continue; // the chunk was unloaded in the meantime
+        }
+        if (outOfTime(used, deadline))
+        {
+            break;
+        }
+        m_meshing.erase(job);
+        renderer.upload(mesh.position, mesh.data);
+        ++used;
+    }
+
+    // What is left over waits for the next update.
+    if (next < done.size())
+    {
+        const std::scoped_lock lock(m_streaming->mutex);
+        m_streaming->meshes.insert(
+            m_streaming->meshes.begin(),
+            std::make_move_iterator(done.begin() +
+                                    static_cast<std::ptrdiff_t>(next)),
+            std::make_move_iterator(done.end()));
+    }
+    m_stats.meshMs = msSince(start);
+    m_stats.meshedChunks = static_cast<int>(used);
+}
+
+void World::startMeshing(const ChunkPos& center, const render::Frustum& frustum)
+{
+    const auto capacity = static_cast<std::size_t>(kMeshJobsPerWorker) *
+                          static_cast<std::size_t>(m_stats.workers);
     const int radius = m_config.viewRadius;
 
     // A chunk is meshed once its four side neighbours exist, so its borders
@@ -288,7 +499,10 @@ void World::meshChunks(const ChunkPos& center, const render::Frustum& frustum,
             {
                 const ChunkPos pos{.x = x, .y = y, .z = z};
                 const Chunk* found = chunk(pos);
-                if (found != nullptr && found->isDirty())
+                // One job per chunk: a chunk edited while it is being meshed
+                // waits for that job to finish.
+                if (found != nullptr && found->isDirty() &&
+                    !m_meshing.contains(pos))
                 {
                     ready.push_back({.pos = pos, .distSq = d});
                 }
@@ -297,32 +511,13 @@ void World::meshChunks(const ChunkPos& center, const render::Frustum& frustum,
     }
     std::ranges::sort(ready, {}, &Candidate::distSq);
 
-    const core::U64 start = SDL_GetPerformanceCounter();
-    std::size_t done = 0;
-    for (; done < ready.size() && !outOfTime(done, deadline); ++done)
+    std::size_t started = 0;
+    while (started < ready.size() && m_meshing.size() < capacity)
     {
-        const ChunkPos pos = ready.at(done).pos;
-        Chunk* target = chunkAt(pos);
-
-        ChunkNeighbours neighbours;
-        for (const Face face : kAllFaces)
-        {
-            const std::array<int, 3> step = offset(face);
-            neighbours.byFace.at(static_cast<std::size_t>(face)) =
-                chunk({.x = pos.x + step.at(0),
-                       .y = pos.y + step.at(1),
-                       .z = pos.z + step.at(2)});
-        }
-        // Nothing exists below the lowest chunk: its underside is never seen.
-        neighbours.sealed.at(static_cast<std::size_t>(Face::NegY)) =
-            pos.y == m_config.minChunkY;
-
-        renderer.upload(pos, meshChunk(*target, neighbours, *m_registry));
-        target->clearDirty();
+        meshChunkAsync(ready.at(started).pos);
+        ++started;
     }
-    m_stats.meshMs = msSince(start);
-    m_stats.meshedChunks = static_cast<int>(done);
-    m_stats.pendingMeshes = static_cast<int>(ready.size() - done);
+    m_stats.pendingMeshes = static_cast<int>(ready.size() - started);
 }
 
 } // namespace ekrixi::world
