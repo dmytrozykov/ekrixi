@@ -39,7 +39,9 @@ namespace ekrixi::world
 //   "break_seconds": how long holding the button takes to break it;
 //   "drops": {"item": <block name>, "chance": 0..1}: what breaking it gives
 //     (default: itself, always);
-//   "needs_support": true: it goes when the block under it does.
+//   "needs_support": true: it goes when the block under it does;
+//   "sprite": true: as an item in the world it is a thick flat picture of its
+//     icon, not a cube.
 //
 // Face keys, most specific first: east (+X), west (-X), top (+Y), bottom (-Y),
 // north (+Z), south (-Z), then "side" (the four horizontal faces), then "all".
@@ -113,6 +115,11 @@ public:
     {
         const core::U16 icon = m_traits.at(id).icon;
         return icon != kMissingLayer ? icon : faceLayer(id, Face::PosY);
+    }
+
+    [[nodiscard]] bool isSprite(BlockId id) const
+    {
+        return id < m_traits.size() && m_traits[id].sprite;
     }
 
     [[nodiscard]] bool isPickup(BlockId id) const
@@ -205,6 +212,7 @@ private:
         bool placeable = true;
         bool replaceable = false;
         bool needsSupport = false;
+        bool sprite = false;
         core::F32 breakSeconds = 1.0F;
         BlockId dropItem = kAir;
         core::F32 dropChance = 1.0F;

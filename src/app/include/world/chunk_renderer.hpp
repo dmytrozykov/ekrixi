@@ -78,7 +78,10 @@ public:
 
     // Draws a cube of block type `block`, `scale` blocks wide, centred on
     // `position` and turned by the unit quaternion `rotation` (x y z w), in
-    // the renderer's current frame. Same shader and textures as the chunks.
+    // the renderer's current frame. Same shader and textures as the chunks. A
+    // block with a "sprite" (see BlockRegistry) is its icon extruded into a
+    // thick flat item instead: every opaque pixel of the picture is a little
+    // box, so the sides are the colours of the picture's edge, carried back.
     // Does nothing for air or an unknown block. Call after draw().
     void drawCube(render::Renderer& renderer, BlockId block,
                   const std::array<core::F32, 3>& position,
@@ -119,6 +122,8 @@ public:
 private:
     // Makes the debris meshes of every block type.
     bool buildDebris(const BlockRegistry& registry);
+    // Makes the extruded pictures of the blocks with a "sprite".
+    bool buildSprites(const BlockRegistry& registry);
 
     // Declared so that, destroyed in reverse order, the material goes before
     // the shader and texture it refers to, and the quads before their pool.
@@ -163,6 +168,9 @@ private:
     std::unordered_map<ChunkPos, ChunkMesh, ChunkPosHash> m_meshes;
     // The six faces of a one-block cube per block type, indexed by BlockId.
     std::vector<render::PooledBuffer> m_cubes;
+    // Per BlockId: the extruded picture drawCube draws for a block with a
+    // "sprite"; empty for the others.
+    std::vector<render::Mesh> m_sprites;
     // One cube per crack picture.
     std::vector<render::PooledBuffer> m_crackCubes;
     // kDebrisShapes meshes per block type, at debrisMesh(block, shape).

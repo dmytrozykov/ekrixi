@@ -112,6 +112,8 @@ TEST_CASE("props have a shape, a hint label and pickup rules", "[registry]")
     CHECK(registry.isReplaceable(kAir));
     CHECK_FALSE(registry.isReplaceable(TestBlocks::kStone));
     CHECK(registry.needsSupport(TestBlocks::kTallGrass));
+    CHECK(registry.isSprite(TestBlocks::kString));
+    CHECK_FALSE(registry.isSprite(TestBlocks::kStone));
 }
 
 TEST_CASE("icons default to the top face", "[registry]")

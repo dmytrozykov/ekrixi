@@ -255,6 +255,7 @@ std::size_t BlockRegistry::load(const std::string& relDir)
         traits.placeable = readBool(json, "placeable", true);
         traits.replaceable = readBool(json, "replaceable", false);
         traits.needsSupport = readBool(json, "needs_support", false);
+        traits.sprite = readBool(json, "sprite", false);
         const auto seconds = json.find("break_seconds");
         if (seconds != json.end() && seconds->is_number())
         {
