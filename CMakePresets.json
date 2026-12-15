@@ -19,6 +19,12 @@
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
         },
         {
+            "name": "relwithdebinfo",
+            "description": "Optimized build with debug info and the debug overlay",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+        },
+        {
             "name": "ship",
             "description": "Release build without the debug overlay",
             "inherits": "release",
@@ -40,6 +46,7 @@
     "buildPresets": [
         { "name": "debug", "configurePreset": "debug" },
         { "name": "release", "configurePreset": "release" },
+        { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo" },
         { "name": "ship", "configurePreset": "ship" },
         { "name": "sanitize", "configurePreset": "sanitize" }
     ]

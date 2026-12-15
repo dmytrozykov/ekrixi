@@ -1,6 +1,7 @@
 #include "render/renderer.hpp"
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -25,6 +26,9 @@ using core::U64;
 using core::U8;
 
 constexpr bgfx::ViewId kMainView = 0;
+
+// Storage buffer stage of b_pull, as declared in shaders/pull.sh.
+constexpr U8 kPullStage = 7;
 
 // Only one bgfx instance can exist per process.
 bool& rendererExists()
@@ -104,6 +108,10 @@ Renderer::~Renderer()
     if (m_initialized)
     {
         m_imgui.reset(); // frees GPU resources, so it must go before bgfx
+        if (m_pullUniform != kInvalidHandle)
+        {
+            bgfx::destroy(bgfx::UniformHandle{m_pullUniform});
+        }
         bgfx::shutdown();
         rendererExists() = false;
     }
@@ -148,6 +156,8 @@ bool Renderer::init(const RendererDesc& desc)
     m_initialized = true;
     rendererExists() = true;
 
+    m_pullUniform = bgfx::createUniform("u_pull", bgfx::UniformType::Vec4).idx;
+
     m_imgui = std::make_unique<ImGuiBackend>();
     if (!m_imgui->init(desc.window))
     {
@@ -157,6 +167,9 @@ bool Renderer::init(const RendererDesc& desc)
 
     bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
                        desc.clearColor.toRgba(), 1.0F, 0);
+    // Draws are submitted in the order they must be blended in (opaque first,
+    // then translucent back to front); bgfx must not re-sort them.
+    bgfx::setViewMode(kMainView, bgfx::ViewMode::Sequential);
     bgfx::setViewRect(kMainView, 0, 0, static_cast<U16>(m_width),
                       static_cast<U16>(m_height));
     return true;
@@ -170,6 +183,12 @@ void Renderer::resize(int width, int height)
                 m_resetFlags);
     bgfx::setViewRect(kMainView, 0, 0, static_cast<U16>(width),
                       static_cast<U16>(height));
+}
+
+void Renderer::setClearColor(const Color& color)
+{
+    bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
+                       color.toRgba(), 1.0F, 0);
 }
 
 void Renderer::setVsync(bool enabled)
@@ -201,11 +220,15 @@ bool Renderer::wireframe() const
     return m_wireframe;
 }
 
+F32 Renderer::aspect() const
+{
+    return m_height > 0 ? static_cast<F32>(m_width) / static_cast<F32>(m_height)
+                        : 1.0F;
+}
+
 void Renderer::beginFrame(const Camera& camera)
 {
-    const F32 aspect =
-        m_height > 0 ? static_cast<F32>(m_width) / static_cast<F32>(m_height)
-                     : 1.0F;
+    const F32 aspect = this->aspect();
     std::array<F32, 16> view{};
     std::array<F32, 16> proj{};
     camera.viewMatrix(view.data());
@@ -242,24 +265,14 @@ const typename Entries::value_type* findByName(const Entries& entries,
 
 } // namespace
 
-// Draws through bgfx's global state, so it is not const in spirit.
-// NOLINTNEXTLINE(readability-make-member-function-const)
-void Renderer::drawMesh(const Mesh& mesh, const Material& material,
-                        const Mat4& transform,
-                        const MaterialPropertyBlock* overrides)
+bool Renderer::canDraw(const Material& material)
 {
-    if (mesh.empty() || material.m_shader == nullptr ||
-        !material.m_shader->valid())
-    {
-        return;
-    }
+    return material.m_shader != nullptr && material.m_shader->valid();
+}
 
-    bgfx::setTransform(transform.m.data());
-    bgfx::setVertexBuffer(0, bgfx::VertexBufferHandle{mesh.m_vertexBuffer});
-    // bgfx's own wireframe flag would outline the UI too, so draw the edges.
-    bgfx::setIndexBuffer(bgfx::IndexBufferHandle{
-        m_wireframe ? mesh.m_lineIndexBuffer : mesh.m_indexBuffer});
-
+void Renderer::bindMaterial(const Material& material,
+                            const MaterialPropertyBlock* overrides) const
+{
     U32 stage = 0;
     for (const auto& slot : material.m_textures)
     {
@@ -292,11 +305,93 @@ void Renderer::drawMesh(const Mesh& mesh, const Material& material,
         state |= BGFX_STATE_PT_LINES;
     }
     bgfx::setState(state);
-    bgfx::submit(kMainView, bgfx::ProgramHandle{material.m_shader->m_program});
+}
+
+void Renderer::flushDraw(bool keepMaterial)
+{
+    if (!m_pending.active)
+    {
+        return;
+    }
+    // Keeping the bindings and state also keeps the draw's uniforms: bgfx
+    // only moves past them when it discards the state.
+    constexpr U8 kKeepMaterial =
+        BGFX_DISCARD_ALL & ~(BGFX_DISCARD_BINDINGS | BGFX_DISCARD_STATE);
+    bgfx::submit(kMainView, bgfx::ProgramHandle{m_pending.program}, 0,
+                 keepMaterial ? kKeepMaterial : BGFX_DISCARD_ALL);
+    m_pending.active = false;
+}
+
+void Renderer::beginDraw(const Material& material,
+                         const MaterialPropertyBlock* overrides,
+                         const Mat4& transform)
+{
+    // A block can change between draws without bgfx or us knowing, so draws
+    // with one always bind their own values.
+    const bool sameMaterial = m_pending.active && m_pending.shareable &&
+                              overrides == nullptr &&
+                              m_pending.material == &material &&
+                              m_pending.revision == material.m_revision &&
+                              m_pending.wireframe == m_wireframe;
+    flushDraw(sameMaterial);
+    if (!sameMaterial)
+    {
+        bindMaterial(material, overrides);
+    }
+    bgfx::setTransform(transform.m.data());
+    m_pending = {.active = true,
+                 .shareable = overrides == nullptr,
+                 .wireframe = m_wireframe,
+                 .program = material.m_shader->m_program,
+                 .material = &material,
+                 .revision = material.m_revision};
+}
+
+void Renderer::drawMesh(const Mesh& mesh, const Material& material,
+                        const Mat4& transform,
+                        const MaterialPropertyBlock* overrides)
+{
+    if (mesh.empty() || !canDraw(material))
+    {
+        return;
+    }
+
+    beginDraw(material, overrides, transform);
+    bgfx::setVertexBuffer(0, bgfx::VertexBufferHandle{mesh.m_vertexBuffer});
+    // bgfx's own wireframe flag would outline the UI too, so draw the edges.
+    bgfx::setIndexBuffer(bgfx::IndexBufferHandle{
+        m_wireframe ? mesh.m_lineIndexBuffer : mesh.m_indexBuffer});
+}
+
+void Renderer::drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
+                          const Material& material, const Mat4& transform)
+{
+    if (buffer.empty() || layout.wordsPerItem == 0 || !canDraw(material))
+    {
+        return;
+    }
+
+    beginDraw(material, nullptr, transform);
+    // Offsets stay exact as floats while the page is under 2^24 words.
+    const std::array<F32, 4> pull = {static_cast<F32>(buffer.m_first),
+                                     m_wireframe ? 1.0F : 0.0F, 0.0F, 0.0F};
+    bgfx::setUniform(bgfx::UniformHandle{m_pullUniform}, pull.data());
+    bgfx::setBuffer(kPullStage, bgfx::DynamicIndexBufferHandle{buffer.m_buffer},
+                    bgfx::Access::Read);
+    const U32 items = buffer.m_count / layout.wordsPerItem;
+    bgfx::setVertexCount(
+        items * (m_wireframe ? layout.lineVertices : layout.triangleVertices));
+}
+
+bool Renderer::supportsPulling()
+{
+    constexpr U64 kNeeded = BGFX_CAPS_VERTEX_ID | BGFX_CAPS_COMPUTE;
+    return (bgfx::getCaps()->supported & kNeeded) == kNeeded;
 }
 
 void Renderer::endFrame()
 {
+    flushDraw(false);
     m_imgui->render();
     bgfx::frame();
 }
@@ -330,6 +425,15 @@ FrameStats Renderer::stats() const
             1000.0 * static_cast<F64>(stats->gpuTimeEnd - stats->gpuTimeBegin) /
             static_cast<F64>(stats->gpuTimerFreq);
     }
+    // bgfx reports a negative value for what the device can't tell.
+    const auto bytes = [](std::int64_t value)
+    {
+        return value > 0 ? static_cast<core::U64>(value) : core::U64{0};
+    };
+    result.gpuMemoryUsed = bytes(stats->gpuMemoryUsed);
+    result.gpuMemoryMax = bytes(stats->gpuMemoryMax);
+    result.textureMemory = bytes(stats->textureMemoryUsed);
+    result.renderTargetMemory = bytes(stats->rtMemoryUsed);
     return result;
 }
 

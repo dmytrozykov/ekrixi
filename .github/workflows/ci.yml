@@ -64,7 +64,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p build/vcpkg-cache
-          echo "key=vcpkg-${{ matrix.os }}-$(git rev-parse HEAD:external/vcpkg)-${{ hashFiles('vcpkg.json') }}-$ImageVersion" >> "$GITHUB_OUTPUT"
+          echo "key=vcpkg-${{ matrix.os }}-$(git rev-parse HEAD:external/vcpkg)-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-$ImageVersion" >> "$GITHUB_OUTPUT"
 
       - name: Restore vcpkg cache
         id: cache

@@ -10,14 +10,12 @@ namespace ekrixi::world
 namespace
 {
 
-using core::F32;
 using core::U16;
 using core::U32;
-using core::U8;
 
 constexpr int kN = kChunkSize;
 
-// For each face, a bit per block: set when that face touches air. Indexed
+// For each face, a bit per block: set when that face is seen. Indexed
 // [face][slice][row], where slice is the coordinate along the face normal, row
 // the coordinate along the face's v axis and bit the coordinate along its u
 // axis (see FaceAxes). The greedy pass consumes bits as it emits quads.
@@ -65,10 +63,18 @@ void markVisible(VisibleMasks& visible, Face face,
         1U << static_cast<unsigned>(pos.at(static_cast<std::size_t>(ax.u)));
 }
 
-// Interior faces: look at the empty cells only. A solid block with no air next
-// to it is never visited, and every solid block that does touch air gets its
-// face marked from the air side.
-void findInteriorFaces(const Chunk& chunk, VisibleMasks& visible)
+// A block's face is seen when the cell it looks at is see-through and is not
+// the same block (two water blocks hide the faces between them).
+bool faceSeen(BlockId block, BlockId across, const BlockRegistry& registry)
+{
+    return block != kAir && across != block && !registry.isOpaque(across);
+}
+
+// Interior faces: look at the see-through cells only. A block with only opaque
+// blocks around it is never visited, and every block that touches a
+// see-through cell gets its face marked from that side.
+void findInteriorFaces(const Chunk& chunk, const BlockRegistry& registry,
+                       VisibleMasks& visible)
 {
     for (int y = 0; y < kN; ++y)
     {
@@ -76,7 +82,8 @@ void findInteriorFaces(const Chunk& chunk, VisibleMasks& visible)
         {
             for (int x = 0; x < kN; ++x)
             {
-                if (BlockRegistry::isOpaque(chunk.get(x, y, z)))
+                const BlockId cell = chunk.get(x, y, z);
+                if (registry.isOpaque(cell))
                 {
                     continue;
                 }
@@ -87,10 +94,10 @@ void findInteriorFaces(const Chunk& chunk, VisibleMasks& visible)
                     const std::array<int, 3> nb = {
                         x + step.at(0), y + step.at(1), z + step.at(2)};
                     if (Chunk::inBounds(nb.at(0), nb.at(1), nb.at(2)) &&
-                        BlockRegistry::isOpaque(
-                            chunk.get(nb.at(0), nb.at(1), nb.at(2))))
+                        faceSeen(chunk.get(nb.at(0), nb.at(1), nb.at(2)), cell,
+                                 registry))
                     {
-                        // The solid block's face that looks back at this cell.
+                        // The block's face that looks back at this cell.
                         markVisible(visible, opposite(toward), nb);
                     }
                 }
@@ -99,16 +106,22 @@ void findInteriorFaces(const Chunk& chunk, VisibleMasks& visible)
     }
 }
 
-// Border faces: a solid block on the edge of the chunk shows its outer face
-// when the cell across the border (in the neighbour chunk) is air.
+// Border faces: a block on the edge of the chunk shows its outer face when the
+// cell across the border (in the neighbour chunk) is see-through.
 void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
-                     VisibleMasks& visible)
+                     const BlockRegistry& registry, VisibleMasks& visible)
 {
     for (const Face face : kAllFaces)
     {
         const FaceAxes ax = axesFor(face);
         const Chunk* other =
             neighbours.byFace.at(static_cast<std::size_t>(face));
+        const bool sealed =
+            neighbours.sealed.at(static_cast<std::size_t>(face));
+        if (other == nullptr && sealed)
+        {
+            continue;
+        }
         const int inner = isPositive(face) ? kN - 1 : 0;
         const int outer = kN - 1 - inner;
 
@@ -123,8 +136,9 @@ void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
             {
                 pos.at(static_cast<std::size_t>(ax.u)) = bit;
                 pos.at(static_cast<std::size_t>(ax.v)) = row;
-                if (!BlockRegistry::isOpaque(
-                        chunk.get(pos.at(0), pos.at(1), pos.at(2))))
+                const BlockId block =
+                    chunk.get(pos.at(0), pos.at(1), pos.at(2));
+                if (block == kAir)
                 {
                     continue;
                 }
@@ -132,33 +146,16 @@ void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
                 across.at(static_cast<std::size_t>(ax.u)) = bit;
                 across.at(static_cast<std::size_t>(ax.v)) = row;
                 if (other == nullptr ||
-                    !BlockRegistry::isOpaque(
-                        other->get(across.at(0), across.at(1), across.at(2))))
+                    faceSeen(
+                        block,
+                        other->get(across.at(0), across.at(1), across.at(2)),
+                        registry))
                 {
                     markVisible(visible, face, pos);
                 }
             }
         }
     }
-}
-
-// Shade baked into the vertices so faces read as 3D without a lighting pass.
-U32 faceColor(Face face)
-{
-    U32 shade = 0;
-    switch (axis(face))
-    {
-    case 0:
-        shade = 204; // 0.8
-        break;
-    case 1:
-        shade = isPositive(face) ? 255U : 128U;
-        break;
-    default:
-        shade = 179; // 0.7
-        break;
-    }
-    return 0xff000000U | (shade << 16U) | (shade << 8U) | shade;
 }
 
 struct QuadSpec
@@ -172,56 +169,24 @@ struct QuadSpec
     U16 layer;
 };
 
-void emitQuad(ChunkMeshData& mesh, const QuadSpec& quad)
+// The record is described at kQuadWords. Its fields are 5 bits wide, enough
+// for 32 blocks.
+static_assert(kChunkSize == 32, "quad fields hold 5 bits of block coordinate");
+
+void emitQuad(ChunkMeshData& mesh, const QuadSpec& quad, bool translucent)
 {
-    const FaceAxes ax = axesFor(quad.face);
-    const bool positive = isPositive(quad.face);
-    const auto base = static_cast<U32>(mesh.vertices.size());
-    const U32 color = faceColor(quad.face);
-
-    // Seen from outside with Y up, +Z and -X faces would have u running right
-    // to left, so flip u there to keep the textures from being mirrored.
-    const bool flipU = quad.face == Face::PosZ || quad.face == Face::NegX;
-    const bool sideFace = ax.v == 1;
-
-    // Corners in (u, v) order: (0,0) (1,0) (1,1) (0,1).
-    constexpr std::array<std::array<int, 2>, 4> kCorners = {
-        {{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
-    for (const auto& corner : kCorners)
+    const auto field = [](int value, unsigned shift)
     {
-        std::array<F32, 3> pos{};
-        pos.at(static_cast<std::size_t>(ax.n)) =
-            static_cast<F32>(quad.slice + (positive ? 1 : 0));
-        pos.at(static_cast<std::size_t>(ax.u)) =
-            static_cast<F32>(quad.col + (corner.at(0) * quad.width));
-        pos.at(static_cast<std::size_t>(ax.v)) =
-            static_cast<F32>(quad.row + (corner.at(1) * quad.height));
+        return static_cast<U32>(value) << shift;
+    };
 
-        const int uStep = flipU ? 1 - corner.at(0) : corner.at(0);
-        const int vStep = sideFace ? 1 - corner.at(1) : corner.at(1);
-        mesh.vertices.push_back(ChunkVertex{
-            .x = pos.at(0),
-            .y = pos.at(1),
-            .z = pos.at(2),
-            .u = static_cast<F32>(uStep * quad.width),
-            .v = static_cast<F32>(vStep * quad.height),
-            .layer = static_cast<F32>(quad.layer),
-            .abgr = color,
-        });
-    }
-
-    // The (u, v, n) axes form a right-handed triple when v follows u in x -> y
-    // -> z order. The triangle (0, 1, 2) then has its cross-product normal
-    // along +n, which is outward for positive faces; the other faces take the
-    // opposite order.
-    const bool rightHanded = ax.v == (ax.u + 1) % 3;
-    constexpr std::array<U32, 6> kForward = {0, 1, 2, 0, 2, 3};
-    constexpr std::array<U32, 6> kBackward = {0, 2, 1, 0, 3, 2};
-    for (const U32 i : rightHanded == positive ? kForward : kBackward)
-    {
-        mesh.indices.push_back(base + i);
-    }
-
+    std::vector<U32>& out =
+        translucent ? mesh.translucentQuadData : mesh.quadData;
+    out.push_back(field(quad.col, 0) | field(quad.row, 5) |
+                  field(quad.slice, 10) | field(quad.width - 1, 15) |
+                  field(quad.height - 1, 20) |
+                  field(static_cast<int>(quad.face), 25));
+    out.push_back(quad.layer);
     ++mesh.quads;
 }
 
@@ -329,13 +294,24 @@ private:
                 mask(slice, r) &= ~span;
             }
 
-            emitQuad(*m_mesh, {.face = m_face,
-                               .slice = slice,
-                               .col = col,
-                               .row = row,
-                               .width = width,
-                               .height = height,
-                               .layer = layer});
+            // Opaque and translucent blocks never share a layer, so a merged
+            // quad is all one kind.
+            std::array<int, 3> pos{};
+            pos.at(static_cast<std::size_t>(m_axes.n)) = slice;
+            pos.at(static_cast<std::size_t>(m_axes.u)) = col;
+            pos.at(static_cast<std::size_t>(m_axes.v)) = row;
+            const bool translucent = m_registry->isTranslucent(
+                m_chunk->get(pos.at(0), pos.at(1), pos.at(2)));
+
+            emitQuad(*m_mesh,
+                     {.face = m_face,
+                      .slice = slice,
+                      .col = col,
+                      .row = row,
+                      .width = width,
+                      .height = height,
+                      .layer = layer},
+                     translucent);
         }
     }
 
@@ -358,12 +334,14 @@ ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
         return mesh;
     }
 
+    // Nothing inside a single-block chunk is seen: its blocks only touch each
+    // other.
     VisibleMasks visible{};
-    if (!chunk.isFull())
+    if (!chunk.isUniform())
     {
-        findInteriorFaces(chunk, visible);
+        findInteriorFaces(chunk, registry, visible);
     }
-    findBorderFaces(chunk, neighbours, visible);
+    findBorderFaces(chunk, neighbours, registry, visible);
 
     for (const U32 bits : visible)
     {

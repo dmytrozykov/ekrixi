@@ -1,0 +1,152 @@
+#include "settings.hpp"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include <SDL3/SDL.h>
+#include <nlohmann/json.hpp>
+
+namespace ekrixi
+{
+
+namespace
+{
+
+// <user data dir>/settings.json: %APPDATA% on Windows, ~/.local/share on
+// Linux, ~/Library/Application Support on macOS. Empty if there is none.
+std::filesystem::path settingsPath()
+{
+    char* dir = SDL_GetPrefPath("ekrixi", "ekrixi");
+    if (dir == nullptr)
+    {
+        return {};
+    }
+    std::filesystem::path path = std::filesystem::path(dir) / "settings.json";
+    SDL_free(dir);
+    return path;
+}
+
+void parseScreenMode(const nlohmann::json& json, Settings& settings)
+{
+    const auto it = json.find("screenMode");
+    if (it != json.end() && it->is_string())
+    {
+        const std::string mode = it->get<std::string>();
+        if (mode == "fullscreen")
+        {
+            settings.screenMode = ScreenMode::Fullscreen;
+        }
+        else if (mode == "fullscreenWindowed")
+        {
+            settings.screenMode = ScreenMode::FullscreenWindowed;
+        }
+    }
+}
+
+} // namespace
+
+Settings Settings::load()
+{
+    Settings settings;
+    const std::filesystem::path path = settingsPath();
+    std::ifstream file(path);
+    if (path.empty() || !file)
+    {
+        return settings;
+    }
+    const auto json = nlohmann::json::parse(file, nullptr, false);
+    if (!json.is_object())
+    {
+        return settings;
+    }
+
+    const auto renderDistanceIt = json.find("renderDistance");
+    if (renderDistanceIt != json.end() && renderDistanceIt->is_number_integer())
+    {
+        settings.renderDistance = std::clamp(renderDistanceIt->get<int>(),
+                                             Settings::kMinRenderDistance,
+                                             Settings::kMaxRenderDistance);
+    }
+
+    parseScreenMode(json, settings);
+
+    const auto widthIt = json.find("width");
+    if (widthIt != json.end() && widthIt->is_number_integer())
+    {
+        settings.width =
+            std::clamp(widthIt->get<int>(), Settings::kMinWindowSize,
+                       Settings::kMaxWindowSize);
+    }
+
+    const auto heightIt = json.find("height");
+    if (heightIt != json.end() && heightIt->is_number_integer())
+    {
+        settings.height =
+            std::clamp(heightIt->get<int>(), Settings::kMinWindowSize,
+                       Settings::kMaxWindowSize);
+    }
+
+    const auto vsyncIt = json.find("vsync");
+    if (vsyncIt != json.end() && vsyncIt->is_boolean())
+    {
+        settings.vsync = vsyncIt->get<bool>();
+    }
+
+    const auto nearClipIt = json.find("nearClip");
+    if (nearClipIt != json.end() && nearClipIt->is_number())
+    {
+        settings.nearClip = nearClipIt->get<float>();
+    }
+
+    const auto farClipIt = json.find("farClip");
+    if (farClipIt != json.end() && farClipIt->is_number())
+    {
+        settings.farClip = farClipIt->get<float>();
+    }
+
+    // Keep the clip planes usable: near > 0 and far beyond near.
+    settings.nearClip = std::max(settings.nearClip, Settings::kMinNearClip);
+    if (!(settings.farClip > settings.nearClip))
+    {
+        const Settings defaults;
+        settings.nearClip = defaults.nearClip;
+        settings.farClip = defaults.farClip;
+    }
+
+    return settings;
+}
+
+void Settings::save() const
+{
+    const std::filesystem::path path = settingsPath();
+    std::ofstream file(path);
+    if (path.empty() || !file)
+    {
+        SDL_Log("Could not write settings to %s", path.string().c_str());
+        return;
+    }
+
+    std::string screenModeStr = "windowed";
+    if (screenMode == ScreenMode::Fullscreen)
+    {
+        screenModeStr = "fullscreen";
+    }
+    else if (screenMode == ScreenMode::FullscreenWindowed)
+    {
+        screenModeStr = "fullscreenWindowed";
+    }
+
+    file << nlohmann::json{{"renderDistance", renderDistance},
+                           {"screenMode", screenModeStr},
+                           {"width", width},
+                           {"height", height},
+                           {"vsync", vsync},
+                           {"nearClip", nearClip},
+                           {"farClip", farClip}}
+                .dump(2)
+         << '\n';
+}
+
+} // namespace ekrixi

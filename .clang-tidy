@@ -38,7 +38,7 @@ WarningsAsErrors: >
   bugprone-*,
   readability-identifier-naming
 
-HeaderFilterRegex: '.*/(src|include)/.*'
+HeaderFilterRegex: '.*/src/(core|render|app)/(src|include)/.*'
 FormatStyle: file
 
 CheckOptions:

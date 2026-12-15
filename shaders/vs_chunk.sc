@@ -1,11 +1,4 @@
-$input a_position, a_texcoord0, a_color0
-$output v_texcoord0, v_color0
+$output v_texcoord0, v_color0, v_worldPos
 
-#include <bgfx_shader.sh>
-
-void main()
-{
-    gl_Position = mul(u_modelViewProj, vec4(a_position, 1.0));
-    v_texcoord0 = a_texcoord0;
-    v_color0 = a_color0;
-}
+// The chunk vertex shader, shared by the opaque and the water pass.
+#include "chunk_vertex.sh"

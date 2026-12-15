@@ -3,6 +3,8 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
+#include <span>
 
 #include "core/core.hpp"
 #include "world/block.hpp"
@@ -14,6 +16,24 @@ namespace ekrixi::world
 // mesher relies on.
 constexpr int kChunkSize = 32;
 constexpr int kChunkVolume = kChunkSize * kChunkSize * kChunkSize;
+
+// log2(kChunkSize), for converting world block coordinates to chunk ones.
+constexpr int kChunkShift = 5;
+static_assert((1 << kChunkShift) == kChunkSize,
+              "kChunkShift must be log2(kChunkSize)");
+
+// Chunk that contains world block coordinate `block` (along one axis). Floors,
+// so negative coordinates land in negative chunks.
+[[nodiscard]] constexpr core::I32 chunkCoord(core::I32 block)
+{
+    return block >> kChunkShift;
+}
+
+// Position of world block coordinate `block` inside its chunk, 0..kChunkSize-1.
+[[nodiscard]] constexpr int localCoord(core::I32 block)
+{
+    return static_cast<int>(block & (kChunkSize - 1));
+}
 
 // Position in chunk units; the chunk covers world blocks
 // [pos * kChunkSize, (pos + 1) * kChunkSize).
@@ -42,6 +62,16 @@ struct ChunkPosHash
 
 // A kChunkSize^3 cube of blocks. Coordinates are local, 0..kChunkSize-1, and
 // are not bounds-checked beyond what std::array::at does.
+//
+// A chunk made of one block type (all air, all stone...) stores just that id;
+// the 64 KB block array is allocated by the first set() that changes a block.
+//
+// Copies share the block array and the first write to either one copies it
+// (copy on write, decided by the array's use count), so a copy never sees later
+// edits. snapshot() makes a copy for another thread to read, so the owner can
+// keep editing while the snapshot is read. Only the thread that owns a chunk
+// may write to it or snapshot it; a snapshot may be read, and dropped, on any
+// other thread, and must not be written to.
 class Chunk
 {
 public:
@@ -55,12 +85,29 @@ public:
 
     [[nodiscard]] BlockId get(int x, int y, int z) const
     {
-        return m_blocks.at(index(x, y, z));
+        const std::size_t i = index(x, y, z);
+        return m_blocks ? m_blocks->at(i) : m_fill;
     }
 
     // Marks the chunk dirty (needs remeshing) if the block changes.
     void set(int x, int y, int z, BlockId id);
 
+    // Makes every block `id` and releases the block array. Marks the chunk
+    // dirty.
+    void fill(BlockId id);
+
+    // Replaces every block with `blocks`, laid out like the chunk's own array
+    // (x fastest, then z, then y). Stays a uniform chunk when they are all the
+    // same. Marks the chunk dirty.
+    void assign(std::span<const BlockId, kChunkVolume> blocks);
+
+    // A copy that stays unchanged however this chunk is edited afterwards.
+    [[nodiscard]] Chunk snapshot() const { return *this; }
+
+    // True while the chunk is stored as a single block type.
+    [[nodiscard]] bool isUniform() const { return m_blocks == nullptr; }
+
+    // "Solid" here means "not air", so water counts.
     [[nodiscard]] bool isEmpty() const { return m_solidCount == 0; }
 
     [[nodiscard]] bool isFull() const { return m_solidCount == kChunkVolume; }
@@ -70,6 +117,8 @@ public:
     [[nodiscard]] const ChunkPos& position() const { return m_position; }
 
     [[nodiscard]] bool isDirty() const { return m_dirty; }
+
+    void markDirty() { m_dirty = true; }
 
     void clearDirty() { m_dirty = false; }
 
@@ -81,7 +130,15 @@ private:
                (static_cast<std::size_t>(y) * kChunkSize * kChunkSize);
     }
 
-    std::array<BlockId, kChunkVolume> m_blocks{};
+    using Blocks = std::array<BlockId, kChunkVolume>;
+
+    // Makes the block array this chunk's own, creating it (filled with m_fill)
+    // if there is none, or copying it if a snapshot may still share it.
+    void ownBlocks();
+
+    // Null while every block is m_fill. Shared with snapshots; see above.
+    std::shared_ptr<Blocks> m_blocks;
+    BlockId m_fill = kAir;
     ChunkPos m_position;
     int m_solidCount = 0;
     bool m_dirty = true;

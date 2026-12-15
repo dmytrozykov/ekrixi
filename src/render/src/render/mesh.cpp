@@ -1,12 +1,13 @@
 #include "render/mesh.hpp"
 
-#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <utility>
 #include <vector>
 
 #include <bgfx/bgfx.h>
+
+#include "render/geometry.hpp"
 
 namespace ekrixi::render
 {
@@ -19,69 +20,13 @@ using core::U32;
 
 static_assert(kInvalidHandle == bgfx::kInvalidHandle);
 
-// Index buffers hold 16-bit indices unless the vertices don't fit.
-constexpr std::size_t kMaxVerticesFor16BitIndices = 65536;
-
-bgfx::Attrib::Enum toBgfx(VertexAttribute attribute)
-{
-    switch (attribute)
-    {
-    case VertexAttribute::Position:
-        return bgfx::Attrib::Position;
-    case VertexAttribute::Normal:
-        return bgfx::Attrib::Normal;
-    case VertexAttribute::Color0:
-        return bgfx::Attrib::Color0;
-    case VertexAttribute::Color1:
-        return bgfx::Attrib::Color1;
-    case VertexAttribute::TexCoord0:
-        return bgfx::Attrib::TexCoord0;
-    case VertexAttribute::TexCoord1:
-        return bgfx::Attrib::TexCoord1;
-    case VertexAttribute::TexCoord2:
-        return bgfx::Attrib::TexCoord2;
-    case VertexAttribute::TexCoord3:
-        return bgfx::Attrib::TexCoord3;
-    }
-    return bgfx::Attrib::Position;
-}
-
-bgfx::AttribType::Enum toBgfx(AttributeType type)
-{
-    switch (type)
-    {
-    case AttributeType::U8:
-        return bgfx::AttribType::Uint8;
-    case AttributeType::I16:
-        return bgfx::AttribType::Int16;
-    case AttributeType::F32:
-        return bgfx::AttribType::Float;
-    }
-    return bgfx::AttribType::Float;
-}
-
-bgfx::VertexLayout toBgfx(const VertexLayout& layout)
-{
-    bgfx::VertexLayout built;
-    built.begin();
-    for (const VertexLayout::Element& element : layout.elements())
-    {
-        built.add(toBgfx(element.attribute), element.count,
-                  toBgfx(element.type), element.normalized);
-    }
-    built.end();
-    return built;
-}
-
 // Narrows to 16 bits when the vertex count allows it.
 bgfx::IndexBufferHandle createIndexBuffer(std::span<const U32> indices,
                                           std::size_t vertexCount)
 {
-    if (vertexCount <= kMaxVerticesFor16BitIndices)
+    if (vertexCount <= detail::kMaxVerticesFor16BitIndices)
     {
-        std::vector<U16> narrow(indices.size());
-        std::ranges::transform(indices, narrow.begin(), [](U32 index)
-                               { return static_cast<U16>(index); });
+        const std::vector<U16> narrow = detail::narrowIndices(indices);
         return bgfx::createIndexBuffer(bgfx::copy(
             narrow.data(), static_cast<U32>(narrow.size() * sizeof(U16))));
     }
@@ -89,22 +34,6 @@ bgfx::IndexBufferHandle createIndexBuffer(std::span<const U32> indices,
         bgfx::copy(indices.data(),
                    static_cast<U32>(indices.size() * sizeof(U32))),
         BGFX_BUFFER_INDEX32);
-}
-
-// The three edges of every triangle, as line pairs, for wireframe drawing.
-std::vector<U32> toLineIndices(std::span<const U32> triangles)
-{
-    std::vector<U32> lines;
-    lines.reserve(triangles.size() * 2);
-    for (std::size_t i = 0; i + 2 < triangles.size(); i += 3)
-    {
-        for (std::size_t edge = 0; edge < 3; ++edge)
-        {
-            lines.push_back(triangles[i + edge]);
-            lines.push_back(triangles[i + ((edge + 1) % 3)]);
-        }
-    }
-    return lines;
 }
 
 } // namespace
@@ -151,7 +80,7 @@ bool Mesh::uploadBytes(std::span<const std::byte> vertices,
         return false;
     }
 
-    const bgfx::VertexLayout bgfxLayout = toBgfx(layout);
+    const bgfx::VertexLayout bgfxLayout = detail::toBgfx(layout);
     if (bgfxLayout.getStride() != stride)
     {
         return false;
@@ -165,7 +94,7 @@ bool Mesh::uploadBytes(std::span<const std::byte> vertices,
     const bgfx::IndexBufferHandle indexBuffer =
         createIndexBuffer(indices, vertexCount);
     const bgfx::IndexBufferHandle lineIndexBuffer =
-        createIndexBuffer(toLineIndices(indices), vertexCount);
+        createIndexBuffer(detail::toLineIndices(indices), vertexCount);
 
     if (!bgfx::isValid(vertexBuffer) || !bgfx::isValid(indexBuffer) ||
         !bgfx::isValid(lineIndexBuffer))

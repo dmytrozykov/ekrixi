@@ -1,9 +1,31 @@
 #include "debug/debug_overlay.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <optional>
+#include <random>
+#include <span>
+#include <string>
+
+#ifdef __linux__
+#include <unistd.h>
+#endif
+
+#include <SDL3/SDL.h>
 #include <bx/math.h>
 #include <imgui.h>
 
 #include "render/render.hpp"
+#include "settings.hpp"
+#include "world/world.hpp"
+#include "world/world_setup.hpp"
+
+using ekrixi::ScreenMode;
 
 namespace ekrixi::debug
 {
@@ -13,13 +35,207 @@ namespace
 
 constexpr float kMargin = 8.0F;
 constexpr core::F64 kSmoothing = 0.05;
+constexpr float kMinStreamBudgetMs = 0.5F;
+constexpr float kMaxStreamBudgetMs = 10.0F;
+
+constexpr float kBarWidth = 240.0F;
+constexpr float kBarHeight = 14.0F;
+constexpr float kKeySize = 10.0F;
+
+constexpr ImU32 rgb(core::U32 r, core::U32 g, core::U32 b)
+{
+    return (0xffU << 24U) | (b << 16U) | (g << 8U) | r;
+}
+
+constexpr ImU32 kBarBackground = rgb(60, 60, 60);
+constexpr ImU32 kBudgetLine = rgb(230, 230, 230);
+constexpr ImU32 kOverBudget = rgb(230, 60, 60);
+
+// One stretch of the frame in the budget bar.
+struct Segment
+{
+    const char* label;
+    core::F64 ms;
+    ImU32 color;
+};
+
+// A bar of the segments laid end to end, with a line at the budget. The bar
+// spans the budget, or the whole frame when that is longer.
+void budgetBar(std::span<const Segment> segments, core::F64 budgetMs)
+{
+    core::F64 usedMs = 0.0;
+    for (const Segment& segment : segments)
+    {
+        usedMs += std::max(segment.ms, 0.0);
+    }
+    const auto pxPerMs =
+        static_cast<float>(kBarWidth / std::max({budgetMs, usedMs, 1e-3}));
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    draw->AddRectFilled(origin, {origin.x + kBarWidth, origin.y + kBarHeight},
+                        kBarBackground);
+
+    float x = origin.x;
+    for (const Segment& segment : segments)
+    {
+        const float width =
+            static_cast<float>(std::max(segment.ms, 0.0)) * pxPerMs;
+        draw->AddRectFilled({x, origin.y}, {x + width, origin.y + kBarHeight},
+                            segment.color);
+        x += width;
+    }
+
+    const float limit = origin.x + (static_cast<float>(budgetMs) * pxPerMs);
+    draw->AddLine({limit, origin.y - 2.0F},
+                  {limit, origin.y + kBarHeight + 2.0F},
+                  usedMs > budgetMs ? kOverBudget : kBudgetLine, 2.0F);
+    ImGui::Dummy({kBarWidth, kBarHeight});
+}
+
+void legendEntry(const Segment& segment, core::F64 budgetMs)
+{
+    ImGui::ColorButton(
+        segment.label, ImGui::ColorConvertU32ToFloat4(segment.color),
+        ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoBorder,
+        {kKeySize, kKeySize});
+    ImGui::SameLine();
+    ImGui::Text("%-14s %6.2f ms %5.1f%%", segment.label, segment.ms,
+                budgetMs > 0.0 ? 100.0 * segment.ms / budgetMs : 0.0);
+}
+
+// A slider for a floating point value.
+void slider(const char* label, core::F64& value, core::F64 min, core::F64 max,
+            const char* format = "%.1f")
+{
+    ImGui::SliderScalar(label, ImGuiDataType_Double, &value, &min, &max,
+                        format);
+}
+
+void wavelength(const char* label, core::F64& value)
+{
+    slider(label, value, 8.0, 4000.0, "%.0f blocks");
+}
+
+void octaves(const char* label, int& value)
+{
+    ImGui::SliderInt(label, &value, 1, 8);
+}
+
+// Resident memory of this process in bytes; 0 where it can't be read.
+core::U64 residentBytes()
+{
+#ifdef __linux__
+    std::ifstream statm("/proc/self/statm");
+    unsigned long long size = 0;
+    unsigned long long resident = 0;
+    if (!(statm >> size >> resident))
+    {
+        return 0;
+    }
+    return resident * static_cast<core::U64>(sysconf(_SC_PAGESIZE));
+#else
+    return 0;
+#endif
+}
+
+// Seeds come from a per-process engine; rand() is not thread safe.
+core::U64 randomSeed()
+{
+    static std::mt19937_64 engine{std::random_device{}()};
+    return engine();
+}
+
+constexpr double kMiB = 1024.0 * 1024.0;
 
 } // namespace
 
-void DebugOverlay::draw(render::Renderer& renderer,
-                        const render::Camera& camera,
-                        const ChunkMeshStats& meshStats)
+bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
 {
+    using world::GeneratorKind;
+    constexpr std::array<const char*, 2> kNames = {"Basic (hills and oceans)",
+                                                   "Flat"};
+    int kind = static_cast<int>(setup.kind);
+    if (ImGui::Combo("Generator", &kind, kNames.data(),
+                     static_cast<int>(kNames.size())))
+    {
+        setup.kind = static_cast<GeneratorKind>(kind);
+    }
+
+    if (setup.kind == GeneratorKind::Basic)
+    {
+        // Seeds are shown in decimal and can be any 64-bit number.
+        ImGui::InputScalar("Seed", ImGuiDataType_U64, &setup.seed);
+        ImGui::SameLine();
+        if (ImGui::Button("Random"))
+        {
+            setup.seed = randomSeed();
+        }
+
+        world::BasicGeneratorParams& p = setup.basic;
+        if (ImGui::CollapsingHeader("Terrain"))
+        {
+            ImGui::SliderInt("Sea level", &p.seaLevel, 1, 200);
+            slider("Hill height", p.hillAmplitude, 0.0, 200.0);
+            slider("Mountain height", p.mountainAmplitude, 0.0, 600.0);
+            wavelength("Hill size", p.terrainWavelength);
+            octaves("Hill detail", p.terrainOctaves);
+        }
+        if (ImGui::CollapsingHeader("Continents"))
+        {
+            slider("Elevation swing", p.continentScale, 0.0, 300.0);
+            slider("Land bias", p.landBias, -60.0, 100.0);
+            wavelength("Continent size", p.continentWavelength);
+            wavelength("Roughness size", p.roughnessWavelength);
+        }
+        if (ImGui::CollapsingHeader("Erosion"))
+        {
+            slider("Depth", p.erosionDepth, 0.0, 60.0);
+            slider("Dry erosion", p.minErosion, 0.0, 1.0, "%.2f");
+            slider("Wet erosion", p.maxErosion, 0.0, 1.0, "%.2f");
+            wavelength("Gully size", p.erosionWavelength);
+            octaves("Gully detail", p.erosionOctaves);
+            wavelength("Rain size", p.precipitationWavelength);
+        }
+        if (ImGui::CollapsingHeader("Overhangs"))
+        {
+            slider("On plains", p.minOverhang, 0.0, 10.0, "%.2f");
+            slider("On mountains", p.maxOverhang, 0.0, 10.0, "%.2f");
+        }
+        if (ImGui::CollapsingHeader("Surface"))
+        {
+            slider("Dirt depth", p.dirtDepth, 0.0, 10.0);
+            slider("Sand", p.sandThreshold, -1.0, 1.0, "%.2f");
+            slider("Gravel", p.gravelThreshold, -1.0, 1.0, "%.2f");
+        }
+        if (ImGui::Button("Reset values"))
+        {
+            setup.basic = world::BasicGeneratorParams{};
+        }
+    }
+    else
+    {
+        ImGui::SliderInt("Stone layer", &setup.flatStone, 0, 200, "%d blocks");
+        ImGui::SliderInt("Dirt layer", &setup.flatDirt, 0, 20, "%d blocks");
+    }
+
+    ImGui::Separator();
+    const bool generate = ImGui::Button(hasWorld ? "Regenerate" : "Generate");
+    if (!hasWorld)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("No world yet");
+    }
+    return generate;
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+bool DebugOverlay::draw(render::Renderer& renderer,
+                        const render::Camera& camera, world::World* world,
+                        Settings& settings, world::WorldSetup& setup,
+                        const FrameTimings& timings)
+{
+    bool generate = false;
     // Restart smoothing when vsync changes, as the frame rate jumps.
     if (renderer.vsync() != m_lastVsync)
     {
@@ -31,7 +247,37 @@ void DebugOverlay::draw(render::Renderer& renderer,
     m_cpuMs =
         m_cpuMs == 0.0 ? frameMs : m_cpuMs + ((frameMs - m_cpuMs) * kSmoothing);
 
+    // The world's share is split into its phases; what's left of it is the
+    // scans and unloading. bgfx renders on this thread, and with vsync on its
+    // frame time includes waiting for the display, which isn't work: it only
+    // counts when vsync is off.
+    const world::WorldStats ws =
+        world != nullptr ? world->stats() : world::WorldStats{};
+    const std::array<Segment, 6> segments = {{
+        {.label = "Update", .ms = timings.updateMs, .color = rgb(90, 140, 230)},
+        {.label = "World: gen", .ms = ws.generateMs, .color = rgb(80, 190, 90)},
+        {.label = "World: mesh", .ms = ws.meshMs, .color = rgb(230, 200, 60)},
+        {.label = "World: other",
+         .ms = std::max(timings.worldMs - ws.generateMs - ws.meshMs, 0.0),
+         .color = rgb(140, 140, 140)},
+        {.label = "Render",
+         .ms = timings.renderMs,
+         .color = rgb(170, 110, 220)},
+        {.label = "bgfx submit",
+         .ms = stats.cpuSubmitMs,
+         .color = rgb(230, 140, 60)},
+    }};
+    const std::span<const Segment> used =
+        renderer.vsync() ? std::span(segments).first(segments.size() - 1)
+                         : std::span(segments);
+    core::F64 usedMs = 0.0;
+    for (const Segment& segment : used)
+    {
+        usedMs += segment.ms;
+    }
+
     m_history.at(m_historyNext) = static_cast<float>(frameMs);
+    m_usedHistory.at(m_historyNext) = static_cast<float>(usedMs);
     m_historyNext = (m_historyNext + 1) % kHistorySize;
 
     ImGui::SetNextWindowPos({kMargin, kMargin}, ImGuiCond_Always);
@@ -44,7 +290,7 @@ void DebugOverlay::draw(render::Renderer& renderer,
     if (!ImGui::Begin("Debug", nullptr, kFlags))
     {
         ImGui::End();
-        return;
+        return false;
     }
 
     const render::RendererInfo info = renderer.info();
@@ -53,44 +299,211 @@ void DebugOverlay::draw(render::Renderer& renderer,
     ImGui::Text("GPU: %s (device 0x%04x)", info.gpuVendor, info.deviceId);
     ImGui::Separator();
 
-    ImGui::Text("FPS: %.1f (%.2f ms)", m_cpuMs > 0.0 ? 1000.0 / m_cpuMs : 0.0,
-                m_cpuMs);
-    // The oldest sample is at m_historyNext, so the graph scrolls left.
-    ImGui::PlotLines("##frametime", m_history.data(),
-                     static_cast<int>(kHistorySize),
-                     static_cast<int>(m_historyNext), "frame time (ms)", 0.0F,
-                     33.3F, {240.0F, 50.0F});
-    ImGui::Text("CPU: %.2f ms", stats.cpuSubmitMs);
-    if (stats.gpuMs > 0.0)
+    if (!ImGui::BeginTabBar("##tabs"))
     {
-        ImGui::Text("GPU: %.2f ms", stats.gpuMs);
+        ImGui::End();
+        return false;
     }
-    else
+    if (ImGui::BeginTabItem("Stats"))
     {
-        ImGui::TextDisabled("GPU: n/a");
-    }
-    bool vsync = renderer.vsync();
-    if (ImGui::Checkbox("VSync [V]", &vsync))
-    {
-        renderer.setVsync(vsync);
-    }
-    bool wireframe = renderer.wireframe();
-    if (ImGui::Checkbox("Wireframe [F]", &wireframe))
-    {
-        renderer.setWireframe(wireframe);
-    }
-    ImGui::Separator();
+        ImGui::Text("FPS: %.1f (%.2f ms)",
+                    m_cpuMs > 0.0 ? 1000.0 / m_cpuMs : 0.0, m_cpuMs);
+        // The oldest sample is at m_historyNext, so the graph scrolls left.
+        ImGui::PlotLines("##frametime", m_history.data(),
+                         static_cast<int>(kHistorySize),
+                         static_cast<int>(m_historyNext), "frame time (ms)",
+                         0.0F, 33.3F, {240.0F, 50.0F});
+        ImGui::Text("CPU: %.2f ms", stats.cpuSubmitMs);
+        if (stats.gpuMs > 0.0)
+        {
+            ImGui::Text("GPU: %.2f ms", stats.gpuMs);
+        }
+        else
+        {
+            ImGui::TextDisabled("GPU: n/a");
+        }
+        if (const core::U64 ram = residentBytes(); ram > 0)
+        {
+            ImGui::Text("RAM: %.0f MiB", static_cast<double>(ram) / kMiB);
+        }
+        else
+        {
+            ImGui::TextDisabled("RAM: n/a");
+        }
+        if (stats.gpuMemoryUsed > 0)
+        {
+            ImGui::Text("VRAM: %.0f / %.0f MiB",
+                        static_cast<double>(stats.gpuMemoryUsed) / kMiB,
+                        static_cast<double>(stats.gpuMemoryMax) / kMiB);
+        }
+        else
+        {
+            ImGui::TextDisabled("VRAM: n/a");
+        }
+        ImGui::Text("Textures: %.1f MiB, targets: %.1f MiB",
+                    static_cast<double>(stats.textureMemory) / kMiB,
+                    static_cast<double>(stats.renderTargetMemory) / kMiB);
+        ImGui::Separator();
 
-    const bx::Vec3& pos = camera.position();
-    ImGui::Text("Cam: (%.1f, %.1f, %.1f)", pos.x, pos.y, pos.z);
-    ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),
-                bx::toDeg(camera.pitch()));
-    ImGui::Text("Chunk: %u faces -> %u quads", meshStats.faces,
-                meshStats.quads);
-    ImGui::Text("%zu verts, mesh %.2f ms", meshStats.verts, meshStats.ms);
+        ImGui::Text("Frame budget: %.2f ms (%.0f Hz)", timings.budgetMs,
+                    timings.refreshHz);
+        ImGui::Text("Used: %.2f ms (%.0f%%)", usedMs,
+                    timings.budgetMs > 0.0 ? 100.0 * usedMs / timings.budgetMs
+                                           : 0.0);
+        budgetBar(used, timings.budgetMs);
+        for (const Segment& segment : used)
+        {
+            legendEntry(segment, timings.budgetMs);
+        }
+        if (renderer.vsync())
+        {
+            ImGui::TextDisabled("bgfx + vsync wait %.2f ms", stats.cpuSubmitMs);
+        }
+        const auto budget = static_cast<float>(timings.budgetMs);
+        const auto over = std::ranges::count_if(
+            m_usedHistory, [budget](float ms) { return ms > budget; });
+        ImGui::Text("Over budget: %d of last %d frames, worst %.2f ms",
+                    static_cast<int>(over), static_cast<int>(kHistorySize),
+                    static_cast<double>(std::ranges::max(m_usedHistory)));
+        ImGui::Separator();
+
+        bool wireframe = renderer.wireframe();
+        if (ImGui::Checkbox("Wireframe [F]", &wireframe))
+        {
+            renderer.setWireframe(wireframe);
+        }
+        ImGui::Separator();
+
+        const bx::Vec3& pos = camera.position();
+        ImGui::Text("Cam: (%.1f, %.1f, %.1f)", pos.x, pos.y, pos.z);
+        ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),
+                    bx::toDeg(camera.pitch()));
+
+        const auto terrain =
+            world != nullptr ? world->generator().probe(
+                                   static_cast<core::I32>(std::floor(pos.x)),
+                                   static_cast<core::I32>(std::floor(pos.z)))
+                             : std::nullopt;
+        if (terrain)
+        {
+            ImGui::Text("Terrain: height %.1f (base %.1f), rain %.2f, "
+                        "erosion %.1f",
+                        terrain->height, terrain->baseHeight,
+                        terrain->precipitation, terrain->erosion);
+        }
+
+        ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y,
+                    ws.center.z);
+        ImGui::Text("%zu chunks in %zu columns, %zu meshes (%zu drawn)",
+                    ws.chunks, ws.columns, ws.meshes, ws.drawnMeshes);
+        ImGui::Text("Pending: %d columns, %d meshes", ws.pendingColumns,
+                    ws.pendingMeshes);
+        ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
+                    ws.meshedChunks);
+        ImGui::Text("In flight: %d columns, %d meshes (%d workers)",
+                    ws.columnsInFlight, ws.meshesInFlight, ws.workers);
+        if (world != nullptr)
+        {
+            auto streamBudget = static_cast<float>(world->streamBudgetMs());
+            if (ImGui::SliderFloat("Stream budget", &streamBudget,
+                                   kMinStreamBudgetMs, kMaxStreamBudgetMs,
+                                   "%.1f ms"))
+            {
+                world->setStreamBudgetMs(streamBudget);
+            }
+        }
+        else
+        {
+            ImGui::TextDisabled("No world: see the World tab");
+        }
+        ImGui::EndTabItem();
+    }
+    if (ImGui::BeginTabItem("World"))
+    {
+        generate = worldTab(setup, world != nullptr);
+        ImGui::EndTabItem();
+    }
+    if (ImGui::BeginTabItem("Settings"))
+    {
+        ImGui::SliderInt("Render distance", &settings.renderDistance,
+                         Settings::kMinRenderDistance,
+                         Settings::kMaxRenderDistance, "%d chunks");
+        ImGui::Checkbox("VSync [V]", &settings.vsync);
+
+        ImGui::SeparatorText("Screen");
+        constexpr std::array<const char*, 3> kScreenModes = {
+            "Windowed", "Fullscreen Windowed", "Fullscreen"};
+        int screenMode = static_cast<int>(settings.screenMode);
+        if (ImGui::Combo("Mode##screen", &screenMode, kScreenModes.data(),
+                         static_cast<int>(kScreenModes.size())))
+        {
+            settings.screenMode = static_cast<ScreenMode>(screenMode);
+        }
+
+        if (m_resolutions.empty())
+        {
+            int count = 0;
+            SDL_DisplayMode** modes =
+                SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
+            if (modes != nullptr)
+            {
+                for (const SDL_DisplayMode* mode :
+                     std::span(modes, static_cast<std::size_t>(count)))
+                {
+                    const std::pair<int, int> size{mode->w, mode->h};
+                    if (std::ranges::find(m_resolutions, size) ==
+                        m_resolutions.end())
+                    {
+                        m_resolutions.push_back(size);
+                    }
+                }
+            }
+            SDL_free(static_cast<void*>(modes));
+            std::ranges::sort(m_resolutions, std::greater<>());
+        }
+        const std::string current = std::to_string(settings.width) + " x " +
+                                    std::to_string(settings.height);
+        ImGui::BeginDisabled(settings.screenMode ==
+                             ScreenMode::FullscreenWindowed);
+        if (ImGui::BeginCombo("Resolution", current.c_str()))
+        {
+            for (const auto& [w, h] : m_resolutions)
+            {
+                const bool selected =
+                    w == settings.width && h == settings.height;
+                const std::string label =
+                    std::to_string(w) + " x " + std::to_string(h);
+                if (ImGui::Selectable(label.c_str(), selected))
+                {
+                    settings.width = w;
+                    settings.height = h;
+                }
+                if (selected)
+                {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+        if (settings.screenMode == ScreenMode::FullscreenWindowed)
+        {
+            ImGui::TextDisabled("Uses the desktop resolution");
+        }
+
+        ImGui::SeparatorText("Debug");
+        ImGui::SliderFloat("Near clip##camera", &settings.nearClip, 0.01F,
+                           10.0F, "%.2f");
+        ImGui::SliderFloat("Far clip##camera", &settings.farClip, 100.0F,
+                           100000.0F, "%.0f");
+        ImGui::Checkbox("Frustum culling", &settings.frustumCulling);
+        ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
     ImGui::Separator();
     ImGui::TextDisabled("[RMB] look  WASD/QE move  Shift fast");
     ImGui::End();
+    return generate;
 }
 
 } // namespace ekrixi::debug

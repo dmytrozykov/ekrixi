@@ -3,21 +3,41 @@
 # Compiles every <dir>/{vs,fs,cs}_*.sc with bgfx's shaderc and embeds the result
 # in <target> as C headers, written to
 #   <build>/generated/shaders/<profile>/<name>.sc.bin.h
-# <dir>/varying.def.sc holds the shared varying/attribute declarations.
+# <dir>/varying.def.sc holds the shared varying/attribute declarations; any
+# <dir>/*.sh file is available to shaders as an include.
 #
 # It also generates <build>/generated/shaders/embedded_shaders.cpp, which
 # includes those headers and defines ekrixi::render::detail::embeddedShaders()
 # (declared in src/render/embedded_shaders.hpp), so adding a shader needs no C++
 # edit. The shader table is rewritten only when the set of shaders changes.
-# Requires find_package(bgfx) with the "tools" feature (provides bgfx_compile_shaders).
+# Requires find_package(bgfx) with the "tools" feature.
+#
+# Profiles: GLSL 430 (storage buffers, which the chunk shader pulls its
+# vertices from), SPIR-V, Metal on Apple and D3D11 (SM 5.0) on Windows. There
+# is no ESSL: the game needs desktop GL 4.3 at the least. bgfx_compile_shaders
+# can't be used as its profile list is fixed at GLSL 120 and ESSL 300.
 function(ekrixi_compile_shaders TARGET)
     cmake_parse_arguments(ARG "" "SHADER_DIR" "" ${ARGN})
     if(NOT ARG_SHADER_DIR)
         message(FATAL_ERROR "ekrixi_compile_shaders: SHADER_DIR is required")
     endif()
-    if(NOT COMMAND bgfx_compile_shaders)
-        message(FATAL_ERROR "bgfx_compile_shaders not found: install bgfx with the 'tools' feature")
+    if(NOT COMMAND _bgfx_shaderc_parse)
+        message(FATAL_ERROR "bgfx shaderc helpers not found: install bgfx with the 'tools' feature")
     endif()
+
+    # <shaderc profile>:<output dir>:<symbol suffix, as in embedded_shader.h>
+    set(profiles "430:glsl:glsl" "spirv:spirv:spv")
+    if(APPLE)
+        set(platform OSX)
+        list(APPEND profiles "metal:metal:mtl")
+    elseif(WIN32)
+        set(platform WINDOWS)
+        list(APPEND profiles "s_5_0:dx11:dx11")
+    else()
+        set(platform LINUX)
+    endif()
+
+    file(GLOB includes CONFIGURE_DEPENDS ${ARG_SHADER_DIR}/*.sh)
 
     set(out_dir ${CMAKE_BINARY_DIR}/generated/shaders)
     set(binaries "")
@@ -29,23 +49,51 @@ function(ekrixi_compile_shaders TARGET)
         list(GET entry 1 prefix)
 
         file(GLOB sources CONFIGURE_DEPENDS ${ARG_SHADER_DIR}/${prefix}_*.sc)
-        if(NOT sources)
-            continue()
-        endif()
-
-        bgfx_compile_shaders(
-            TYPE ${type}
-            SHADERS ${sources}
-            VARYING_DEF ${ARG_SHADER_DIR}/varying.def.sc
-            OUTPUT_DIR ${out_dir}
-            OUT_FILES_VAR out_files
-            AS_HEADERS
-        )
-        list(APPEND binaries ${out_files})
 
         foreach(source ${sources})
+            get_filename_component(file_name ${source} NAME)
             get_filename_component(name ${source} NAME_WE)
             list(APPEND shader_names ${name})
+
+            set(outputs "")
+            set(commands "")
+            foreach(profile_entry ${profiles})
+                string(REPLACE ":" ";" profile_entry ${profile_entry})
+                list(GET profile_entry 0 profile)
+                list(GET profile_entry 1 profile_dir)
+                list(GET profile_entry 2 profile_suffix)
+
+                set(output ${out_dir}/${profile_dir}/${file_name}.bin.h)
+                # SPIR-V is cross-platform: always built the Linux way.
+                set(profile_platform ${platform})
+                if(profile STREQUAL "spirv")
+                    set(profile_platform LINUX)
+                endif()
+                _bgfx_shaderc_parse(
+                    cli
+                    BIN2C ${name}_${profile_suffix}
+                    ${type} ${profile_platform} WERROR
+                    "$<$<CONFIG:debug>:DEBUG>$<$<CONFIG:relwithdebinfo>:DEBUG>"
+                    FILE ${source}
+                    OUTPUT ${output}
+                    PROFILE ${profile}
+                    O "$<$<CONFIG:debug>:0>$<$<CONFIG:release>:3>$<$<CONFIG:relwithdebinfo>:3>$<$<CONFIG:minsizerel>:3>"
+                    VARYINGDEF ${ARG_SHADER_DIR}/varying.def.sc
+                    INCLUDES ${BGFX_SHADER_INCLUDE_PATH} ${ARG_SHADER_DIR}
+                )
+                list(APPEND outputs ${output})
+                list(APPEND commands
+                    COMMAND ${CMAKE_COMMAND} -E make_directory ${out_dir}/${profile_dir}
+                    COMMAND bgfx::shaderc ${cli})
+            endforeach()
+
+            add_custom_command(
+                OUTPUT ${outputs}
+                ${commands}
+                MAIN_DEPENDENCY ${source}
+                DEPENDS ${ARG_SHADER_DIR}/varying.def.sc ${includes}
+            )
+            list(APPEND binaries ${outputs})
         endforeach()
     endforeach()
 
@@ -56,12 +104,12 @@ function(ekrixi_compile_shaders TARGET)
 endfunction()
 
 # Writes the source file that embeds every compiled shader in <names> (e.g.
-# vs_chunk). Mirrors bgfx's embedded_shader.h usage: glsl, essl and spirv
+# vs_chunk). Mirrors bgfx's embedded_shader.h usage: glsl and spirv
 # always; metal on Apple; dx11 on Windows.
 function(ekrixi_generate_shader_table OUT_FILE NAMES)
     set(includes "")
     set(entries "")
-    foreach(profile glsl essl spirv)
+    foreach(profile glsl spirv)
         foreach(name ${NAMES})
             string(APPEND includes "#include \"${profile}/${name}.sc.bin.h\"\n")
         endforeach()
@@ -78,7 +126,10 @@ function(ekrixi_generate_shader_table OUT_FILE NAMES)
         "// bgfx also claims DXBC support on Linux (Wine), but we don't build it there.\n"
         "#undef BGFX_EMBEDDED_SHADER_DXBC\n"
         "#define BGFX_EMBEDDED_SHADER_DXBC(...)\n"
-        "#endif\n")
+        "#endif\n"
+        "// Nor ESSL: the game needs desktop GL.\n"
+        "#undef BGFX_EMBEDDED_SHADER_ESSL\n"
+        "#define BGFX_EMBEDDED_SHADER_ESSL(...)\n")
 
     foreach(name ${NAMES})
         string(APPEND entries "    BGFX_EMBEDDED_SHADER(${name}),\n")

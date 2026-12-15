@@ -48,6 +48,12 @@ void Camera::setFovY(F32 degrees)
     m_fovY = degrees;
 }
 
+void Camera::setClipPlanes(F32 nearPlane, F32 farPlane)
+{
+    m_near = nearPlane;
+    m_far = farPlane;
+}
+
 const bx::Vec3& Camera::position() const
 {
     return m_position;

@@ -29,7 +29,9 @@ cmake --build --preset debug
 
 `debug` and `release` include the ImGui debug overlay (collapsible window with
 renderer, frame, camera and mesh info). `ship` is `release` without it
-(`EKRIXI_DEBUG_OVERLAY=OFF`).
+(`EKRIXI_DEBUG_OVERLAY=OFF`). `relwithdebinfo` is optimized with debug info and
+the overlay; use it for profiling and performance testing, since `debug` is
+unoptimized.
 
 ### Sanitizers (Linux, macOS)
 

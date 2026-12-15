@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "core/core.hpp"
+#include "render/buffer_pool.hpp"
 #include "render/camera.hpp"
 #include "render/material.hpp"
 #include "render/material_property_block.hpp"
@@ -33,6 +34,17 @@ struct RendererInfo
     core::U16 deviceId = 0;
 };
 
+// How a pulled draw (see Renderer::drawPulled) turns a range of words into
+// vertices: every item of `wordsPerItem` words yields `triangleVertices`
+// vertices drawn as a triangle list, or `lineVertices` as a line list in the
+// wireframe view. The vertex shader tells them apart by gl_VertexID.
+struct PullLayout
+{
+    core::U32 wordsPerItem = 1;
+    core::U32 triangleVertices = 0;
+    core::U32 lineVertices = 0;
+};
+
 struct FrameStats
 {
     // Time between the last two frames.
@@ -41,6 +53,12 @@ struct FrameStats
     core::F64 cpuSubmitMs = 0.0;
     // GPU time of a recent frame; 0 when the device can't measure it.
     core::F64 gpuMs = 0.0;
+    // Bytes of GPU memory in use and available; 0 when the driver doesn't
+    // report them. Buffers and textures bgfx knows of are counted below.
+    core::U64 gpuMemoryUsed = 0;
+    core::U64 gpuMemoryMax = 0;
+    core::U64 textureMemory = 0;
+    core::U64 renderTargetMemory = 0;
 };
 
 // Owns the graphics device and draws what it is told to, immediate-mode:
@@ -72,6 +90,9 @@ public:
     // Call when the window's size in pixels changes.
     void resize(int width, int height);
 
+    // The colour the screen is cleared to every frame.
+    static void setClearColor(const Color& color);
+
     void setVsync(bool enabled);
     [[nodiscard]] bool vsync() const;
 
@@ -87,9 +108,25 @@ public:
     // replaces some of the material's values for this draw only. Does nothing
     // for an empty mesh. The mesh, material and everything they refer to must
     // stay alive until endFrame().
+    //
+    // Draws in a row with the same material and no overrides share its
+    // texture bindings, uniforms and state rather than setting them again;
+    // drawing them one after another is cheapest.
     void drawMesh(const Mesh& mesh, const Material& material,
                   const Mat4& transform,
                   const MaterialPropertyBlock* overrides = nullptr);
+
+    // Draws geometry that has no vertex or index buffer: the vertex shader
+    // builds every vertex from `buffer`, read as the storage buffer b_pull
+    // (shaders/pull.sh), and gl_VertexID. `layout` says how many vertices
+    // each item of the buffer produces. The same sharing rules as drawMesh
+    // apply. Does nothing for an empty buffer. Needs supportsPulling().
+    void drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
+                    const Material& material, const Mat4& transform);
+
+    // Whether the device can run pulled draws: shaders that read storage
+    // buffers and take their vertices from gl_VertexID.
+    [[nodiscard]] static bool supportsPulling();
 
     // Forwards a window event to the UI. Call for every event.
     void processEvent(const SDL_Event& event);
@@ -97,11 +134,45 @@ public:
     // Draws the UI and presents the frame.
     void endFrame();
 
+    // Width over height of the window, 1 while it has no size.
+    [[nodiscard]] core::F32 aspect() const;
+
     [[nodiscard]] RendererInfo info() const;
     [[nodiscard]] FrameStats stats() const;
 
 private:
+    // The last draw, set up in bgfx but not submitted yet: whether it can
+    // leave its material bound depends on the draw after it.
+    struct PendingDraw
+    {
+        bool active = false;
+        // Drawn without overrides, so its material's values are bound as is.
+        bool shareable = false;
+        bool wireframe = false;
+        core::U16 program = kInvalidHandle;
+        const Material* material = nullptr;
+        core::U32 revision = 0;
+    };
+
+    [[nodiscard]] static bool canDraw(const Material& material);
+
+    void bindMaterial(const Material& material,
+                      const MaterialPropertyBlock* overrides) const;
+
+    // Submits the pending draw, if any; `keepMaterial` leaves its textures,
+    // uniforms and state set for the next draw.
+    void flushDraw(bool keepMaterial);
+
+    // Submits the previous draw and sets up the material and transform of a
+    // new one; the caller then sets its buffers.
+    void beginDraw(const Material& material,
+                   const MaterialPropertyBlock* overrides,
+                   const Mat4& transform);
+
+    PendingDraw m_pending;
     std::unique_ptr<ImGuiBackend> m_imgui;
+    // The uniform of shaders/pull.sh.
+    core::U16 m_pullUniform = kInvalidHandle;
     bool m_initialized = false;
     core::U32 m_resetFlags = 0;
     bool m_wireframe = false;

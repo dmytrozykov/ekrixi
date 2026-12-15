@@ -3,7 +3,9 @@
 
 // Umbrella header for the render module. Add new render headers here.
 
+#include "render/buffer_pool.hpp"
 #include "render/camera.hpp"
+#include "render/frustum.hpp"
 #include "render/material.hpp"
 #include "render/material_property_block.hpp"
 #include "render/mesh.hpp"

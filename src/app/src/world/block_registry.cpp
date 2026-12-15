@@ -56,18 +56,8 @@ const std::string* findFaceTexture(const Json& textures, Face face)
     return lookup("all");
 }
 
-struct FileData
-{
-    std::unique_ptr<void, decltype(&SDL_free)> data{nullptr, &SDL_free};
-    std::size_t size = 0;
-};
-
-FileData readFile(const std::string& path)
-{
-    FileData file;
-    file.data.reset(SDL_LoadFile(path.c_str(), &file.size));
-    return file;
-}
+using core::FileData;
+using core::readFile;
 
 } // namespace
 
@@ -152,6 +142,9 @@ std::size_t BlockRegistry::load(const std::string& relDir)
             block.layers.at(static_cast<std::size_t>(face)) = layer;
         }
 
+        const auto opaque = json.find("opaque");
+        m_opaque.push_back(opaque == json.end() || !opaque->is_boolean() ||
+                           opaque->get<bool>());
         m_blocks.push_back(std::move(block));
         ++loaded;
     }
