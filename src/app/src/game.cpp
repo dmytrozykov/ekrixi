@@ -93,8 +93,7 @@ ChunkMeshStats remeshIfDirty(world::Chunk& chunk,
     }
 
     const U64 start = SDL_GetPerformanceCounter();
-    const world::ChunkMeshData mesh =
-        world::meshChunk(chunk, {}, blocks);
+    const world::ChunkMeshData mesh = world::meshChunk(chunk, {}, blocks);
     const F64 ms = 1000.0 *
                    static_cast<F64>(SDL_GetPerformanceCounter() - start) /
                    static_cast<F64>(SDL_GetPerformanceFrequency());
@@ -114,10 +113,9 @@ Game::Game() : Application({.title = "ekrixi", .width = 1280, .height = 720}) {}
 bool Game::onInit()
 {
     m_renderer = std::make_unique<render::Renderer>();
-    if (!m_renderer->init(
-            {.window = window(),
-             .vsync = true,
-             .clearColor = render::Color::fromRgba(0x303030ff)}))
+    if (!m_renderer->init({.window = window(),
+                           .vsync = true,
+                           .clearColor = render::Color::fromRgba(0x303030ff)}))
     {
         return false;
     }

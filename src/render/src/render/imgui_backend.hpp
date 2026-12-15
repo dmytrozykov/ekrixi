@@ -6,7 +6,7 @@
 
 struct SDL_Window;
 struct ImTextureData;
-union SDL_Event;
+union SDL_Event; // NOLINT(readability-identifier-naming)
 
 namespace ekrixi::render
 {

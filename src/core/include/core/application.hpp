@@ -43,18 +43,22 @@ public:
 
 protected:
     [[nodiscard]] SDL_Window* window() const { return m_window.handle(); }
+
     [[nodiscard]] const controls::InputState& input() const { return m_input; }
 
     // Return false to abort startup (after logging why); onShutdown() is not
     // called in that case.
     virtual bool onInit() = 0;
+
     // Called for every event, after InputState has seen it. Quit events are
     // handled by the base class.
     virtual void onEvent(const SDL_Event& event) { (void)event; }
+
     // `dt` is the frame time in seconds, clamped so a stall doesn't teleport
     // anything.
     virtual void onUpdate(F32 dt) = 0;
     virtual void onRender() = 0;
+
     virtual void onShutdown() {}
 
 private:

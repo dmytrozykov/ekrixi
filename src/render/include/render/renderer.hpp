@@ -11,7 +11,7 @@
 #include "render/types.hpp"
 
 struct SDL_Window;
-union SDL_Event;
+union SDL_Event; // NOLINT(readability-identifier-naming)
 
 namespace ekrixi::render
 {

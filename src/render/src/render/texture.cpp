@@ -171,6 +171,23 @@ Texture Texture::load2D(const std::string& path, TextureFilter filter)
     return texture;
 }
 
+namespace
+{
+
+// The pixels of one mip of a loaded layer, or nullptr if it can't be read.
+const bgfx::Memory* layerMipMemory(const LoadedTexture& texture, U8 mip)
+{
+    bimg::ImageMip imageMip{};
+    if (!bimg::imageGetRawData(texture.image, 0, mip, texture.file.data.get(),
+                               static_cast<U32>(texture.file.size), imageMip))
+    {
+        return nullptr;
+    }
+    return bgfx::copy(imageMip.m_data, imageMip.m_size);
+}
+
+} // namespace
+
 Texture Texture::loadArray(std::span<const std::string> paths,
                            TextureFilter filter)
 {
@@ -234,18 +251,9 @@ Texture Texture::loadArray(std::span<const std::string> paths,
 
         for (U16 layer = 0; layer < layers; ++layer)
         {
-            const bgfx::Memory* memory = nullptr;
-            if (usable.at(layer))
-            {
-                const LoadedTexture& texture = textures.at(layer);
-                bimg::ImageMip imageMip{};
-                if (bimg::imageGetRawData(
-                        texture.image, 0, mip, texture.file.data.get(),
-                        static_cast<U32>(texture.file.size), imageMip))
-                {
-                    memory = bgfx::copy(imageMip.m_data, imageMip.m_size);
-                }
-            }
+            const bgfx::Memory* memory =
+                usable.at(layer) ? layerMipMemory(textures.at(layer), mip)
+                                 : nullptr;
             if (memory == nullptr)
             {
                 memory = bgfx::copy(checker.data(),

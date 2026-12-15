@@ -2,13 +2,14 @@
 
 #include <array>
 #include <memory>
+#include <string>
 
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 #include <bgfx/platform.h>
 
-#include "render/native_window.hpp"
 #include "render/imgui_backend.hpp"
+#include "render/native_window.hpp"
 
 namespace ekrixi::render
 {
@@ -221,6 +222,28 @@ void Renderer::processEvent(const SDL_Event& event)
     m_imgui->processEvent(event);
 }
 
+namespace
+{
+
+// The entry called `name`, or nullptr.
+template <typename Entries>
+const typename Entries::value_type* findByName(const Entries& entries,
+                                               const std::string& name)
+{
+    for (const auto& entry : entries)
+    {
+        if (entry.name == name)
+        {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+// Draws through bgfx's global state, so it is not const in spirit.
+// NOLINTNEXTLINE(readability-make-member-function-const)
 void Renderer::drawMesh(const Mesh& mesh, const Material& material,
                         const Mat4& transform,
                         const MaterialPropertyBlock* overrides)
@@ -240,18 +263,11 @@ void Renderer::drawMesh(const Mesh& mesh, const Material& material,
     U32 stage = 0;
     for (const auto& slot : material.m_textures)
     {
-        const Texture* texture = slot.texture;
-        if (overrides != nullptr)
-        {
-            for (const auto& entry : overrides->m_textures)
-            {
-                if (entry.name == slot.name)
-                {
-                    texture = entry.texture;
-                    break;
-                }
-            }
-        }
+        const auto* found = overrides != nullptr
+                                ? findByName(overrides->m_textures, slot.name)
+                                : nullptr;
+        const Texture* texture =
+            found != nullptr ? found->texture : slot.texture;
         if (texture != nullptr && texture->valid())
         {
             bgfx::setTexture(static_cast<U8>(stage),
@@ -263,19 +279,11 @@ void Renderer::drawMesh(const Mesh& mesh, const Material& material,
 
     for (const auto& param : material.m_vectors)
     {
-        const Vec4* value = &param.value;
-        if (overrides != nullptr)
-        {
-            for (const auto& entry : overrides->m_vectors)
-            {
-                if (entry.name == param.name)
-                {
-                    value = &entry.value;
-                    break;
-                }
-            }
-        }
-        bgfx::setUniform(bgfx::UniformHandle{param.uniform}, value);
+        const auto* found = overrides != nullptr
+                                ? findByName(overrides->m_vectors, param.name)
+                                : nullptr;
+        bgfx::setUniform(bgfx::UniformHandle{param.uniform},
+                         found != nullptr ? &found->value : &param.value);
     }
 
     U64 state = toBgfxState(material.state());
@@ -293,6 +301,7 @@ void Renderer::endFrame()
     bgfx::frame();
 }
 
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 RendererInfo Renderer::info() const
 {
     const bgfx::Caps* caps = bgfx::getCaps();
@@ -301,6 +310,7 @@ RendererInfo Renderer::info() const
             .deviceId = caps->deviceId};
 }
 
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 FrameStats Renderer::stats() const
 {
     const bgfx::Stats* stats = bgfx::getStats();

@@ -26,9 +26,9 @@ bool Window::create(const char* title, int width, int height)
     }
     m_sdlInitialised = true;
 
-    m_window = SDL_CreateWindow(
-        title, width, height,
-        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    m_window =
+        SDL_CreateWindow(title, width, height,
+                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (m_window == nullptr)
     {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());

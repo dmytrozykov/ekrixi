@@ -1,7 +1,9 @@
 #include "render/imgui_backend.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstring>
+#include <span>
 
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
@@ -95,17 +97,20 @@ bool ImGuiBackend::init(SDL_Window* window)
     return true;
 }
 
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 void ImGuiBackend::processEvent(const SDL_Event& event)
 {
     ImGui_ImplSDL3_ProcessEvent(&event);
 }
 
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 void ImGuiBackend::newFrame()
 {
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
 }
 
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 void ImGuiBackend::destroyTexture(ImTextureData& texture)
 {
     if (texture.TexID != ImTextureID_Invalid)
@@ -137,12 +142,17 @@ void ImGuiBackend::updateTexture(ImTextureData& texture)
         // One rect covering everything that changed since the last upload.
         const ImTextureRect& rect = texture.UpdateRect;
         const auto bpp = static_cast<U32>(texture.BytesPerPixel);
-        const bgfx::Memory* memory = bgfx::alloc(rect.w * rect.h * bpp);
-        for (int row = 0; row < rect.h; ++row)
+        const size_t rowBytes = static_cast<size_t>(rect.w) * bpp;
+        const bgfx::Memory* memory =
+            bgfx::alloc(static_cast<U32>(rowBytes * rect.h));
+        const std::span<std::byte> bytes(
+            reinterpret_cast<std::byte*>(memory->data), memory->size);
+        for (size_t row = 0; row < rect.h; ++row)
         {
-            std::memcpy(memory->data + (static_cast<size_t>(row) * rect.w * bpp),
-                        texture.GetPixelsAt(rect.x, rect.y + row),
-                        static_cast<size_t>(rect.w) * bpp);
+            std::memcpy(
+                bytes.subspan(row * rowBytes, rowBytes).data(),
+                texture.GetPixelsAt(rect.x, rect.y + static_cast<int>(row)),
+                rowBytes);
         }
         bgfx::updateTexture2D(toHandle(texture.TexID), 0, 0, rect.x, rect.y,
                               rect.w, rect.h, memory);
@@ -163,7 +173,7 @@ void ImGuiBackend::updateTexture(ImTextureData& texture)
 void ImGuiBackend::render()
 {
     ImGui::Render();
-    ImDrawData* drawData = ImGui::GetDrawData();
+    const ImDrawData* drawData = ImGui::GetDrawData();
 
     if (drawData->Textures != nullptr)
     {
@@ -194,7 +204,7 @@ void ImGuiBackend::render()
     bgfx::setViewRect(kImGuiView, 0, 0, static_cast<U16>(width),
                       static_cast<U16>(height));
 
-    static const bgfx::VertexLayout layout = makeLayout();
+    static const bgfx::VertexLayout kLayout = makeLayout();
     const ImVec2 clipOffset = drawData->DisplayPos;
     const ImVec2 clipScale = drawData->FramebufferScale;
 
@@ -202,7 +212,7 @@ void ImGuiBackend::render()
     {
         const auto vertexCount = static_cast<U32>(list->VtxBuffer.Size);
         const auto indexCount = static_cast<U32>(list->IdxBuffer.Size);
-        if (bgfx::getAvailTransientVertexBuffer(vertexCount, layout) <
+        if (bgfx::getAvailTransientVertexBuffer(vertexCount, kLayout) <
                 vertexCount ||
             bgfx::getAvailTransientIndexBuffer(indexCount) < indexCount)
         {
@@ -211,7 +221,7 @@ void ImGuiBackend::render()
 
         bgfx::TransientVertexBuffer vertices{};
         bgfx::TransientIndexBuffer indices{};
-        bgfx::allocTransientVertexBuffer(&vertices, vertexCount, layout);
+        bgfx::allocTransientVertexBuffer(&vertices, vertexCount, kLayout);
         bgfx::allocTransientIndexBuffer(&indices, indexCount,
                                         sizeof(ImDrawIdx) == 4);
         std::memcpy(vertices.data, list->VtxBuffer.Data,
@@ -239,9 +249,10 @@ void ImGuiBackend::render()
                              static_cast<U16>(bx::max(minY, 0.0F)),
                              static_cast<U16>(maxX - bx::max(minX, 0.0F)),
                              static_cast<U16>(maxY - bx::max(minY, 0.0F)));
-            bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
-                           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA,
-                                                 BGFX_STATE_BLEND_INV_SRC_ALPHA));
+            bgfx::setState(
+                BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
+                BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA,
+                                      BGFX_STATE_BLEND_INV_SRC_ALPHA));
             bgfx::setTexture(0, bgfx::UniformHandle{m_sampler},
                              toHandle(cmd.GetTexID()));
             bgfx::setVertexBuffer(0, &vertices, cmd.VtxOffset,

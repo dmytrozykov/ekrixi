@@ -31,7 +31,7 @@ void DebugOverlay::draw(render::Renderer& renderer,
     m_cpuMs =
         m_cpuMs == 0.0 ? frameMs : m_cpuMs + ((frameMs - m_cpuMs) * kSmoothing);
 
-    m_history[m_historyNext] = static_cast<float>(frameMs);
+    m_history.at(m_historyNext) = static_cast<float>(frameMs);
     m_historyNext = (m_historyNext + 1) % kHistorySize;
 
     ImGui::SetNextWindowPos({kMargin, kMargin}, ImGuiCond_Always);
