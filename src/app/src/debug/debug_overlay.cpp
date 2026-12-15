@@ -3,8 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <span>
+#include <string>
+
+#include <SDL3/SDL.h>
 
 #include <bx/math.h>
 #include <imgui.h>
@@ -13,6 +17,8 @@
 #include "settings.hpp"
 #include "world/world.hpp"
 #include "world/world_setup.hpp"
+
+using ekrixi::ScreenMode;
 
 namespace ekrixi::debug
 {
@@ -372,7 +378,68 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         {
             renderer.setVsync(vsync);
         }
-        ImGui::SeparatorText("Special debug");
+
+        ImGui::SeparatorText("Screen");
+        constexpr std::array<const char*, 3> kScreenModes = {
+            "Windowed", "Fullscreen Windowed", "Fullscreen"};
+        int screenMode = static_cast<int>(settings.screenMode);
+        if (ImGui::Combo("Mode##screen", &screenMode, kScreenModes.data(),
+                         static_cast<int>(kScreenModes.size())))
+        {
+            settings.screenMode = static_cast<ScreenMode>(screenMode);
+        }
+
+        if (m_resolutions.empty())
+        {
+            int count = 0;
+            SDL_DisplayMode** modes =
+                SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
+            for (int i = 0; modes != nullptr && i < count; ++i)
+            {
+                const std::pair<int, int> size{modes[i]->w, modes[i]->h};
+                if (std::ranges::find(m_resolutions, size) ==
+                    m_resolutions.end())
+                {
+                    m_resolutions.push_back(size);
+                }
+            }
+            SDL_free(modes);
+            std::ranges::sort(m_resolutions, std::greater<>());
+        }
+        const std::string current =
+            std::to_string(settings.width) + " x " + std::to_string(settings.height);
+        ImGui::BeginDisabled(settings.screenMode ==
+                             ScreenMode::FullscreenWindowed);
+        if (ImGui::BeginCombo("Resolution", current.c_str()))
+        {
+            for (const auto& [w, h] : m_resolutions)
+            {
+                const bool selected = w == settings.width && h == settings.height;
+                const std::string label =
+                    std::to_string(w) + " x " + std::to_string(h);
+                if (ImGui::Selectable(label.c_str(), selected))
+                {
+                    settings.width = w;
+                    settings.height = h;
+                }
+                if (selected)
+                {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+        if (settings.screenMode == ScreenMode::FullscreenWindowed)
+        {
+            ImGui::TextDisabled("Uses the desktop resolution");
+        }
+
+        ImGui::SeparatorText("Debug");
+        ImGui::SliderFloat("Near clip##camera", &settings.nearClip, 0.01F, 10.0F,
+                           "%.2f");
+        ImGui::SliderFloat("Far clip##camera", &settings.farClip, 100.0F, 100000.0F,
+                           "%.0f");
         ImGui::Checkbox("Frustum culling", &settings.frustumCulling);
         ImGui::EndTabItem();
     }

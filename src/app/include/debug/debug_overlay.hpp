@@ -3,6 +3,8 @@
 
 #include <array>
 #include <cstddef>
+#include <utility>
+#include <vector>
 
 #include "core/core.hpp"
 
@@ -61,6 +63,10 @@ private:
     // The World tab's contents; true when Generate is pressed.
     static bool worldTab(world::WorldSetup& setup, bool hasWorld);
 
+
+    // Resolutions the primary display supports, largest first; filled on first
+    // use.
+    std::vector<std::pair<int, int>> m_resolutions;
 
     static constexpr std::size_t kHistorySize = 240;
 

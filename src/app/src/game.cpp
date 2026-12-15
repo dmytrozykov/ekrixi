@@ -16,6 +16,7 @@ namespace
 
 using core::F32;
 using core::F64;
+using ekrixi::ScreenMode;
 
 F64 msSince(core::U64 start)
 {
@@ -26,13 +27,23 @@ F64 msSince(core::U64 start)
 } // namespace
 
 Game::Game()
-    : Application({.title = "ekrixi", .width = 1280, .height = 720}),
-      m_settings(Settings::load())
+    : Application([]() {
+        Settings settings = Settings::load();
+        return core::Application::Config{
+            .title = "ekrixi",
+            .width = settings.width,
+            .height = settings.height,
+        };
+    }()),
+      m_settings(Settings::load()),
+      m_prevScreenSettings(m_settings)
 {
 }
 
 bool Game::onInit()
 {
+    applyScreenSettings();
+
     m_renderer = std::make_unique<render::Renderer>();
     if (!m_renderer->init({.window = window(),
                            .vsync = true,
@@ -160,10 +171,47 @@ void Game::generateWorld()
 
 void Game::updateClipPlanes()
 {
-    // Far enough for the loaded radius, with room for the diagonal and height.
+    // Use settings if far clip is set higher, otherwise calculate from render distance
     const F32 loaded =
         static_cast<F32>((m_settings.renderDistance + 1) * world::kChunkSize);
-    m_camera.setClipPlanes(0.1F, loaded * 1.5F);
+    const F32 autoFarClip = loaded * 1.5F;
+    const F32 farClip = std::max(m_settings.farClip, autoFarClip);
+    m_camera.setClipPlanes(m_settings.nearClip, farClip);
+}
+
+void Game::applyScreenSettings()
+{
+    SDL_Window* win = window();
+    const int width = m_settings.width;
+    const int height = m_settings.height;
+
+    switch (m_settings.screenMode)
+    {
+    case ScreenMode::Windowed:
+        SDL_SetWindowFullscreen(win, false);
+        SDL_SetWindowSize(win, width, height);
+        break;
+    case ScreenMode::FullscreenWindowed:
+        // No mode set means borderless at the desktop resolution.
+        SDL_SetWindowFullscreenMode(win, nullptr);
+        SDL_SetWindowFullscreen(win, true);
+        break;
+    case ScreenMode::Fullscreen:
+    {
+        SDL_DisplayMode mode;
+        if (SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(win),
+                                                width, height, 0.0F, true,
+                                                &mode))
+        {
+            SDL_SetWindowFullscreenMode(win, &mode);
+        }
+        SDL_SetWindowFullscreen(win, true);
+        break;
+    }
+    }
+    SDL_SyncWindow(win);
+
+    m_prevScreenSettings = m_settings;
 }
 
 void Game::onRender()
@@ -202,6 +250,13 @@ void Game::onRender()
     if (generate)
     {
         generateWorld();
+    }
+
+    if (m_settings.screenMode != m_prevScreenSettings.screenMode ||
+        m_settings.width != m_prevScreenSettings.width ||
+        m_settings.height != m_prevScreenSettings.height)
+    {
+        applyScreenSettings();
     }
 }
 

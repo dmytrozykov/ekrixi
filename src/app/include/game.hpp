@@ -37,6 +37,8 @@ private:
     void updateClipPlanes();
     // One refresh of the display the window is on.
     void updateFrameBudget();
+    // Applies screen mode and resolution changes to the window.
+    void applyScreenSettings();
 
     // GPU-holding members are pointers so onShutdown() can release them
     // before the window goes away, renderer last.
@@ -44,6 +46,7 @@ private:
     std::unique_ptr<world::ChunkRenderer> m_chunkRenderer;
 
     Settings m_settings;
+    Settings m_prevScreenSettings; // For detecting changes
     world::BlockRegistry m_blocks;
     world::WorldSetup m_setup;
     // Null until the player generates one from the World tab.

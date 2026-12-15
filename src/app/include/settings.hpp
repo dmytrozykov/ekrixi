@@ -4,12 +4,28 @@
 namespace ekrixi
 {
 
+enum class ScreenMode
+{
+    Windowed,
+    FullscreenWindowed,
+    Fullscreen,
+};
+
 // Player-facing options. Owned by Game, which applies them each frame; for now
 // the debug overlay's Settings tab is the only thing that edits them.
 struct Settings
 {
     // Columns around the viewer that are loaded and drawn, in chunks.
     int renderDistance = 8;
+
+    // Screen display settings.
+    ScreenMode screenMode = ScreenMode::Windowed;
+    int width = 1280;
+    int height = 720;
+
+    // Camera clip planes (near and far).
+    float nearClip = 0.1F;
+    float farClip = 10000.0F;
 
     // Debug: false draws and streams every chunk in range, ignoring the view
     // direction. Not saved.
