@@ -1,0 +1,20 @@
+{
+  "shape": "hex",
+  "label": "Log",
+  "placeable": false,
+  "hand_breakable": false,
+  "crown": {
+    "bark": "log_side",
+    "leaves": "leaves"
+  },
+  "material": "wood",
+  "break_seconds": 3.0,
+  "drops": {
+    "item": "log"
+  },
+  "textures": {
+    "top": "log_top",
+    "bottom": "log_top",
+    "side": "log_side"
+  }
+}

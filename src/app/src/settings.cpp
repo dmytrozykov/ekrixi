@@ -128,6 +128,13 @@ Settings Settings::load()
                                  : world::LeafStyle::Texture;
     }
 
+    const auto leafParticlesIt = json.find("leafParticleDistance");
+    if (leafParticlesIt != json.end() && leafParticlesIt->is_number_integer())
+    {
+        settings.leafParticleDistance = std::clamp(
+            leafParticlesIt->get<int>(), 0, Settings::kMaxLeafParticleDistance);
+    }
+
     const auto nearClipIt = json.find("nearClip");
     if (nearClipIt != json.end() && nearClipIt->is_number())
     {
@@ -206,6 +213,7 @@ void Settings::save() const
                            {"leafStyle", leafStyle == world::LeafStyle::Mesh
                                              ? "mesh"
                                              : "texture"},
+                           {"leafParticleDistance", leafParticleDistance},
                            {"nearClip", nearClip},
                            {"farClip", farClip},
                            {"keys", keysJson}}

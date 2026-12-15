@@ -17,6 +17,7 @@
 #include "gameplay/drop_world.hpp"
 #include "gameplay/health.hpp"
 #include "gameplay/inventory.hpp"
+#include "gameplay/tree_fall.hpp"
 #include "player/player.hpp"
 #include "render/render.hpp"
 #include "settings.hpp"
@@ -86,6 +87,16 @@ private:
     // Breaks the block in `cell`: its drop, its debris, and whatever stood on
     // it that needs it.
     void breakBlock(const gameplay::Cell& cell);
+    // How many times longer chopping the block in `cell` takes for the tree it
+    // is part of: 1 for anything but a trunk, more the taller the tree.
+    [[nodiscard]] core::F32 chopFactor(const gameplay::Cell& cell) const;
+    // Cuts down the whole tree that the trunk block in `cell` belongs to: it
+    // stops being blocks and tips over as one piece.
+    void fellTree(const gameplay::Cell& cell);
+    // A felled tree has come to rest: it breaks into logs, leaves and sticks.
+    void landTree(const gameplay::FallingTree& tree);
+    // Leaves drifting down from the trees near the camera.
+    void updateLeaves(core::F32 dt);
     // Throws out what breaking `block` gives, if the chance says so.
     void spawnDrop(world::BlockId block, const gameplay::Cell& cell);
     // Moves the items that dropped from broken blocks, and picks them up.
@@ -128,6 +139,10 @@ private:
     gameplay::BreakProgress m_breaking;
     gameplay::DropWorld m_drops;
     render::ParticleSystem m_particles;
+    // Leaves that drift down under trees, apart from the debris so that
+    // neither crowds out the other.
+    render::ParticleSystem m_leafParticles;
+    gameplay::TreeFalls m_treeFalls;
     std::mt19937 m_debrisRandom{1};
     ui::Hud m_hud;
     // The block the crosshair is on, if it is within reach.

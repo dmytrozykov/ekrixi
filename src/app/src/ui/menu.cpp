@@ -36,7 +36,8 @@ bool changed(const Settings& a, const Settings& b)
 {
     return a.renderDistance != b.renderDistance || a.vsync != b.vsync ||
            a.screenMode != b.screenMode || a.width != b.width ||
-           a.height != b.height || a.leafStyle != b.leafStyle;
+           a.height != b.height || a.leafStyle != b.leafStyle ||
+           a.leafParticleDistance != b.leafParticleDistance;
 }
 
 } // namespace
@@ -139,6 +140,14 @@ bool Menu::bindData(Rml::Context& context)
             settings->renderDistance =
                 std::clamp(value.Get<int>(), Settings::kMinRenderDistance,
                            Settings::kMaxRenderDistance);
+        });
+    model.BindFunc(
+        "leaf_particle_distance", [settings](Rml::Variant& value)
+        { value = settings->leafParticleDistance; },
+        [settings](const Rml::Variant& value)
+        {
+            settings->leafParticleDistance = std::clamp(
+                value.Get<int>(), 0, Settings::kMaxLeafParticleDistance);
         });
     model.BindFunc(
         "vsync", [settings](Rml::Variant& value) { value = settings->vsync; },
@@ -411,6 +420,7 @@ void Menu::resetGraphics()
     m_settings->renderDistance = defaults.renderDistance;
     m_settings->vsync = defaults.vsync;
     m_settings->leafStyle = defaults.leafStyle;
+    m_settings->leafParticleDistance = defaults.leafParticleDistance;
     m_settings->screenMode = defaults.screenMode;
     m_settings->width = defaults.width;
     m_settings->height = defaults.height;
@@ -470,8 +480,8 @@ void Menu::render(render::Renderer& renderer)
     // The debug overlay can change what the settings screen shows.
     if (m_screen == Screen::Settings && changed(m_seen, *m_settings))
     {
-        for (const char* name :
-             {"render_distance", "vsync", "screen_mode", "resolution"})
+        for (const char* name : {"render_distance", "leaf_particle_distance",
+                                 "vsync", "screen_mode", "resolution"})
         {
             m_model.DirtyVariable(name);
         }

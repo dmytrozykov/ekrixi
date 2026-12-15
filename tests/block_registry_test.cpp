@@ -24,7 +24,7 @@ std::string textureOf(const BlockRegistry& registry, ekrixi::world::BlockId id,
 TEST_CASE("block ids follow file name order", "[registry]")
 {
     const TestBlocks blocks;
-    CHECK(blocks.registry.blockCount() == 11);
+    CHECK(blocks.registry.blockCount() == 12);
     CHECK(blocks.registry.find("dirt") == TestBlocks::kDirt);
     CHECK(blocks.registry.find("water") == TestBlocks::kWater);
     CHECK(blocks.registry.name(TestBlocks::kStone) == "stone");
@@ -79,7 +79,7 @@ TEST_CASE("a block can declare the textures of its crown", "[registry]")
 {
     const TestBlocks blocks;
     const auto& registry = blocks.registry;
-    const auto crown = registry.crown(TestBlocks::kLog);
+    const auto crown = registry.crown(TestBlocks::kTreeLog);
     REQUIRE(crown.has_value());
     CHECK(registry.textureNames().at(crown->bark - 1U) == "log_side");
     CHECK(registry.textureNames().at(crown->leaves - 1U) == "leaves");

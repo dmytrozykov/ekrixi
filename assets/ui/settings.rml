@@ -26,6 +26,15 @@
                 </div>
 
                 <div class="row">
+                    <label>Falling leaves distance</label>
+                    <div class="control">
+                        <input type="range" class="range" data-value="leaf_particle_distance"
+                               min="0" max="96" step="4"/>
+                        <span class="value">{{ leaf_particle_distance }}</span>
+                    </div>
+                </div>
+
+                <div class="row">
                     <label>VSync</label>
                     <div class="control">
                         <input type="checkbox" class="checkbox" data-checked="vsync"/>

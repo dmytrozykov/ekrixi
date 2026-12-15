@@ -459,6 +459,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         ImGui::SliderInt("Render distance", &settings.renderDistance,
                          Settings::kMinRenderDistance,
                          Settings::kMaxRenderDistance, "%d chunks");
+        ImGui::SliderInt("Falling leaves", &settings.leafParticleDistance, 0,
+                         Settings::kMaxLeafParticleDistance, "%d blocks");
         ImGui::Checkbox("VSync [V]", &settings.vsync);
         constexpr std::array<const char*, 2> kLeafStyles = {"Texture", "Mesh"};
         int leafStyle = static_cast<int>(settings.leafStyle);

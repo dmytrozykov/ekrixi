@@ -82,3 +82,39 @@ TEST_CASE("clear removes every particle", "[particles]")
     particles.clear();
     CHECK(particles.size() == 0);
 }
+
+TEST_CASE("a light particle with drag falls slower than a heavy one",
+          "[particles]")
+{
+    ParticleSystem particles;
+    particles.spawn(at(40.0F, 10.0F));
+    auto leaf = at(40.0F, 10.0F);
+    leaf.gravity = 0.1F;
+    leaf.drag = 1.5F;
+    particles.spawn(leaf);
+    run(particles, 1.0F);
+
+    REQUIRE(particles.size() == 2);
+    // Oldest first: the plain one, then the leaf.
+    CHECK(particles.position(1).at(1) > particles.position(0).at(1) + 5.0F);
+    // Falling at a speed it settles at, not faster.
+    const float before = particles.position(1).at(1);
+    run(particles, 1.0F);
+    CHECK(before - particles.position(1).at(1) < 2.5F);
+}
+
+TEST_CASE("fluttering sways a particle sideways", "[particles]")
+{
+    ParticleSystem still;
+    still.spawn(at(40.0F, 10.0F));
+    ParticleSystem swaying;
+    auto leaf = at(40.0F, 10.0F);
+    leaf.flutter = 3.0F;
+    swaying.spawn(leaf);
+    run(still, 1.0F);
+    run(swaying, 1.0F);
+
+    CHECK(still.position(0).at(0) == 0.5F);
+    CHECK(swaying.position(0).at(0) != 0.5F);
+    CHECK(swaying.position(0).at(1) == still.position(0).at(1));
+}

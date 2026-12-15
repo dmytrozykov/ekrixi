@@ -1,10 +1,6 @@
 {
   "shape": "hex",
   "hand_breakable": false,
-  "crown": {
-    "bark": "log_side",
-    "leaves": "leaves"
-  },
   "material": "wood",
   "break_seconds": 3.0,
   "textures": {

@@ -11,7 +11,7 @@ namespace ekrixi::test
 // The blocks of tests/fixtures/blocks. Ids follow the file names.
 struct TestBlocks
 {
-    TestBlocks() { REQUIRE(registry.load("fixtures/blocks") == 10); }
+    TestBlocks() { REQUIRE(registry.load("fixtures/blocks") == 11); }
 
     world::BlockRegistry registry;
     static constexpr world::BlockId kDirt = 1;
@@ -23,7 +23,8 @@ struct TestBlocks
     static constexpr world::BlockId kStoneKnife = 7;
     static constexpr world::BlockId kString = 8;
     static constexpr world::BlockId kTallGrass = 9;
-    static constexpr world::BlockId kWater = 10;
+    static constexpr world::BlockId kTreeLog = 10;
+    static constexpr world::BlockId kWater = 11;
 };
 
 } // namespace ekrixi::test

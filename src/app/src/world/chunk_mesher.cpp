@@ -397,9 +397,6 @@ BlockId cellBeyond(const Chunk& chunk, const ChunkNeighbours& neighbours,
     return other->get(end.at(0), face == Face::PosY ? 0 : kN - 1, end.at(2));
 }
 
-// Different for every trunk, and the same each time a chunk is meshed.
-constexpr core::U64 kCrownSalt = 0xC20F4A11D3B7E965ULL;
-
 // Grows the crown of the trunk whose run of `block` in column (x, z) goes from
 // `first` up to, not including, `end` in this chunk, if the trunk stops there.
 void growTrunkCrown(ChunkMeshData& mesh, const Chunk& chunk,
@@ -431,10 +428,8 @@ void growTrunkCrown(ChunkMeshData& mesh, const Chunk& chunk,
     }
 
     const ChunkPos& at = chunk.position();
-    const core::U64 seed = hashColumn(mix64(static_cast<core::U64>(at.y * kN) +
-                                            static_cast<core::U64>(end - 1)) ^
-                                          kCrownSalt,
-                                      (at.x * kN) + x, (at.z * kN) + z);
+    const core::U64 seed =
+        crownSeed((at.x * kN) + x, (at.y * kN) + end - 1, (at.z * kN) + z);
     const TreeCrown crown =
         growCrown(seed,
                   {static_cast<core::F32>(x) + 0.5F,
@@ -619,6 +614,60 @@ ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
     if (!chunk.isUniform() || registry.isProp(chunk.get(0, 0, 0)))
     {
         findProps(chunk, registry, mesh);
+    }
+    return mesh;
+}
+
+std::vector<LeafSpot> leafSpots(const ChunkMeshData& mesh,
+                                const ChunkPos& position)
+{
+    std::vector<LeafSpot> spots;
+    spots.reserve(mesh.blobData.size() / kBlobWords);
+    for (std::size_t i = 0; i + kBlobWords <= mesh.blobData.size();
+         i += kBlobWords)
+    {
+        std::array<core::F32, 3> centre = unpackCrownPoint(mesh.blobData.at(i));
+        centre.at(0) += static_cast<core::F32>(position.x * kN);
+        centre.at(1) += static_cast<core::F32>(position.y * kN);
+        centre.at(2) += static_cast<core::F32>(position.z * kN);
+        spots.push_back(
+            {.centre = centre,
+             .radius = static_cast<core::F32>(mesh.blobData.at(i + 1) & 255U) /
+                       32.0F});
+    }
+    return spots;
+}
+
+core::U64 crownSeed(core::I32 x, core::I32 topY, core::I32 z)
+{
+    // Different for every trunk, and the same each time a chunk is meshed.
+    constexpr core::U64 kCrownSalt = 0xC20F4A11D3B7E965ULL;
+    return hashColumn(
+        mix64(static_cast<core::U64>(static_cast<core::I64>(topY))) ^
+            kCrownSalt,
+        x, z);
+}
+
+ChunkMeshData meshTree(const BlockRegistry& registry, BlockId trunk, int height,
+                       const TreeCrown& crown)
+{
+    ChunkMeshData mesh;
+    if (height < 1)
+    {
+        return mesh;
+    }
+    // A run record holds at most kN blocks.
+    for (int first = 0; first < height; first += kN)
+    {
+        const int run = std::min(kN, height - first);
+        emitHexRun(mesh, registry, trunk, {0, first, 0}, run,
+                   first + run == height, first == 0);
+    }
+    if (const auto layers = registry.crown(trunk))
+    {
+        packCrown(crown, layers->bark, layers->leaves, mesh.branchData,
+                  mesh.blobData);
+        ++mesh.crowns;
     }
     return mesh;
 }

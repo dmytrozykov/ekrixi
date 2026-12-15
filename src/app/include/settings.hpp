@@ -32,6 +32,11 @@ struct Settings
     // Columns around the viewer that are loaded and drawn, in chunks.
     int renderDistance = 8;
 
+    // How far from the player, in blocks, leaves drift down from trees; 0
+    // turns them off.
+    static constexpr int kMaxLeafParticleDistance = 96;
+    int leafParticleDistance = 32;
+
     // Screen display settings.
     ScreenMode screenMode = ScreenMode::Windowed;
     int width = 1280;

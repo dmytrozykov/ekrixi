@@ -154,6 +154,30 @@ ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
                         const BlockRegistry& registry,
                         const TreeCrownParams& crown = {});
 
+// A clump of leaves, in world coordinates.
+struct LeafSpot
+{
+    std::array<core::F32, 3> centre{};
+    core::F32 radius = 0.0F;
+};
+
+// The clumps of leaves in the blobData of the mesh of the chunk at `position`.
+[[nodiscard]] std::vector<LeafSpot> leafSpots(const ChunkMeshData& mesh,
+                                              const ChunkPos& position);
+
+// The seed that grows the crown of a trunk whose topmost block is at world
+// block coordinates (x, topY, z). The mesher uses it for standing trees; a
+// felled tree uses it too, so it keeps the crown it had.
+[[nodiscard]] core::U64 crownSeed(core::I32 x, core::I32 topY, core::I32 z);
+
+// The mesh of a whole tree on its own: `height` blocks of `trunk` standing on
+// the origin cell (0, 0, 0), plus `crown` (grown with its base at
+// {0.5, 0, 0.5}) if the block has one. Drawn with any model matrix, this is a
+// tree that has been cut loose from the world.
+[[nodiscard]] ChunkMeshData meshTree(const BlockRegistry& registry,
+                                     BlockId trunk, int height,
+                                     const TreeCrown& crown);
+
 } // namespace ekrixi::world
 
 #endif // EKRIXI_WORLD_CHUNK_MESHER_HPP

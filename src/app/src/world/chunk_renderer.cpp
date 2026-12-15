@@ -587,19 +587,67 @@ void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
         return;
     }
 
-    ChunkMesh& mesh = m_meshes[position];
-    mesh.faceQuads = data.faceQuads;
-    if (!m_pool.upload(mesh.opaque, data.quadData) ||
-        !m_pool.upload(mesh.translucent, data.translucentQuadData) ||
-        !m_pool.upload(mesh.hex, data.hexData) ||
-        !m_pool.upload(mesh.props, data.propData) ||
-        !m_pool.upload(mesh.branches, data.branchData) ||
-        !m_pool.upload(mesh.blobs, data.blobData))
+    if (!uploadMesh(m_meshes[position], data))
     {
         SDL_Log("Failed to upload the mesh of chunk (%d, %d, %d)",
                 static_cast<int>(position.x), static_cast<int>(position.y),
                 static_cast<int>(position.z));
         remove(position);
+    }
+}
+
+bool ChunkRenderer::uploadMesh(ChunkMesh& mesh, const ChunkMeshData& data)
+{
+    mesh.faceQuads = data.faceQuads;
+    return m_pool.upload(mesh.opaque, data.quadData) &&
+           m_pool.upload(mesh.translucent, data.translucentQuadData) &&
+           m_pool.upload(mesh.hex, data.hexData) &&
+           m_pool.upload(mesh.props, data.propData) &&
+           m_pool.upload(mesh.branches, data.branchData) &&
+           m_pool.upload(mesh.blobs, data.blobData);
+}
+
+void ChunkRenderer::uploadTree(U32 id, const ChunkMeshData& data)
+{
+    if (!uploadMesh(m_trees[id], data))
+    {
+        SDL_Log("Failed to upload the mesh of tree %u", id);
+        removeTree(id);
+    }
+}
+
+void ChunkRenderer::removeTree(U32 id)
+{
+    m_trees.erase(id);
+}
+
+void ChunkRenderer::clearTrees()
+{
+    m_trees.clear();
+}
+
+void ChunkRenderer::drawTree(render::Renderer& renderer, U32 id,
+                             const std::array<F32, 16>& model) const
+{
+    const auto found = m_trees.find(id);
+    if (found == m_trees.end())
+    {
+        return;
+    }
+    const ChunkMesh& mesh = found->second;
+    const render::Mat4 matrix{.m = model};
+    renderer.drawPulled(mesh.hex, kHexLayout, m_hexMaterial, matrix);
+    renderer.drawPulled(mesh.branches, kBranchLayout, m_branchMaterial, matrix);
+    if (m_leafStyle == LeafStyle::Mesh)
+    {
+        renderer.drawPulled(mesh.blobs, kBlobLayout, m_leafCoreMaterial,
+                            matrix);
+        renderer.drawPulled(mesh.blobs, kFoliageLayout, m_foliageMaterial,
+                            matrix);
+    }
+    else
+    {
+        renderer.drawPulled(mesh.blobs, kBlobLayout, m_leavesMaterial, matrix);
     }
 }
 
@@ -611,6 +659,7 @@ void ChunkRenderer::remove(const ChunkPos& position)
 void ChunkRenderer::clear()
 {
     m_meshes.clear();
+    m_trees.clear();
 }
 
 std::size_t ChunkRenderer::draw(render::Renderer& renderer,

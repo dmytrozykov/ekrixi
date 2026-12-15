@@ -64,7 +64,7 @@ BasicBlocks BasicBlocks::fromRegistry(const BlockRegistry& registry)
             .sand = registry.find("sand"),
             .gravel = registry.find("gravel"),
             .water = registry.find("water"),
-            .log = registry.find("log"),
+            .log = registry.find("tree_log"),
             .pebble = registry.find("pebble"),
             .stick = registry.find("stick"),
             .tallGrass = registry.find("tall_grass")};

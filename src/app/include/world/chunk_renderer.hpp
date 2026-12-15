@@ -92,6 +92,16 @@ public:
                   const std::array<core::F32, 4>& rotation,
                   core::F32 scale) const;
 
+    // Trees that have been cut loose and are falling: each is a mesh of its
+    // own (see meshTree), drawn with a model matrix (column-major, 16 floats)
+    // that moves it from where it stood. `id` is the caller's.
+    void uploadTree(core::U32 id, const ChunkMeshData& data);
+    void removeTree(core::U32 id);
+    void clearTrees();
+    // Call after draw(), in the same frame.
+    void drawTree(render::Renderer& renderer, core::U32 id,
+                  const std::array<core::F32, 16>& model) const;
+
     // Draws crack picture `stage` (0 to kCrackStages - 1, see
     // gameplay/break_progress.hpp) over the block at world block coordinates
     // (x, y, z), slightly larger than the block. Call after draw().
@@ -124,6 +134,9 @@ public:
     [[nodiscard]] std::size_t meshCount() const { return m_meshes.size(); }
 
 private:
+    struct ChunkMesh;
+    // Fills the GPU buffers of `mesh` with `data`; false if one fails.
+    bool uploadMesh(ChunkMesh& mesh, const ChunkMeshData& data);
     // Makes the debris meshes of every block type.
     bool buildDebris(const BlockRegistry& registry);
     // Makes the extruded pictures of the blocks with a "sprite".
@@ -173,6 +186,8 @@ private:
     };
 
     std::unordered_map<ChunkPos, ChunkMesh, ChunkPosHash> m_meshes;
+    // Falling trees, by id.
+    std::unordered_map<core::U32, ChunkMesh> m_trees;
     // The six faces of a one-block cube per block type, indexed by BlockId.
     std::vector<render::PooledBuffer> m_cubes;
     // Per BlockId: the extruded picture drawCube draws for a block with a

@@ -6,10 +6,6 @@
     "bottom": "log_top",
     "side": "log_side"
   },
-  "crown": {
-    "bark": "log_side",
-    "leaves": "leaves"
-  },
   "material": "wood",
   "break_seconds": 3.0
 }

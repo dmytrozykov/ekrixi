@@ -3,6 +3,7 @@
   "label": "Stick",
   "icon": "stick",
   "pickup": true,
+  "sprite": true,
   "placeable": false,
   "needs_support": true,
   "hand_breakable": false,

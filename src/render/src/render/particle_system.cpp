@@ -46,7 +46,10 @@ void ParticleSystem::spawn(const Spawn& spawn)
                            .size = spawn.size,
                            .age = 0.0F,
                            .life = spawn.life,
-                           .mesh = spawn.mesh});
+                           .mesh = spawn.mesh,
+                           .gravity = spawn.gravity,
+                           .drag = spawn.drag,
+                           .flutter = spawn.flutter});
 }
 
 void ParticleSystem::step(F32 dt, const SolidQuery& solid)
@@ -64,7 +67,24 @@ void ParticleSystem::step(F32 dt, const SolidQuery& solid)
             continue;
         }
 
-        p.velocity.at(1) += kGravity * dt;
+        p.velocity.at(1) += kGravity * p.gravity * dt;
+        if (p.flutter != 0.0F)
+        {
+            // Sways on its own beat: the spin speed tells particles apart.
+            p.velocity.at(0) +=
+                p.flutter * std::sin((p.age * 4.0F) + p.spinSpeed) * dt;
+            p.velocity.at(2) +=
+                p.flutter * std::cos((p.age * 3.3F) + (p.spinSpeed * 1.7F)) *
+                dt;
+        }
+        if (p.drag > 0.0F)
+        {
+            const F32 keep = std::exp(-p.drag * dt);
+            for (F32& component : p.velocity)
+            {
+                component *= keep;
+            }
+        }
         p.angle += p.spinSpeed * dt;
         const F32 reach = p.size * 0.5F;
 

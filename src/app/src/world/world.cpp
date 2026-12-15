@@ -295,6 +295,7 @@ void World::unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer)
             // A mesh still being made for it is dropped when it arrives.
             m_meshing.erase(pos);
             renderer.remove(pos);
+            m_leafSpots.erase(pos);
         }
         it = m_columns.erase(it);
     }
@@ -474,6 +475,14 @@ void World::collectMeshes(ChunkRenderer& renderer, core::U64 deadline)
         }
         m_meshing.erase(job);
         renderer.upload(mesh.position, mesh.data);
+        if (mesh.data.blobData.empty())
+        {
+            m_leafSpots.erase(mesh.position);
+        }
+        else
+        {
+            m_leafSpots[mesh.position] = leafSpots(mesh.data, mesh.position);
+        }
         ++used;
     }
 

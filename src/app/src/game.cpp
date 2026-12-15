@@ -252,6 +252,8 @@ void Game::enterMainMenu()
     m_chunkRenderer->clear();
     m_drops.clear();
     m_particles.clear();
+    m_leafParticles.clear();
+    m_treeFalls.clear();
     m_target.reset();
     m_state = GameState::MainMenu;
     m_walk->setCaptured(false);
@@ -332,14 +334,21 @@ void Game::updateDrops(F32 dt)
                      return world.isSolid(x, y, z) ? gameplay::Terrain::Solid
                                                    : gameplay::Terrain::Open;
                  });
-    m_particles.step(dt,
-                     [&world](F32 x, F32 y, F32 z)
-                     {
-                         return world.isSolid(
-                             static_cast<core::I32>(std::floor(x)),
+    const auto solidAt = [&world](F32 x, F32 y, F32 z)
+    {
+        return world.isSolid(static_cast<core::I32>(std::floor(x)),
                              static_cast<core::I32>(std::floor(y)),
                              static_cast<core::I32>(std::floor(z)));
-                     });
+    };
+    m_particles.step(dt, solidAt);
+    m_leafParticles.step(dt, solidAt);
+    updateLeaves(dt);
+    for (const gameplay::FallingTree& tree :
+         m_treeFalls.step(dt, [&world](core::I32 x, core::I32 y, core::I32 z)
+                          { return world.isSolid(x, y, z); }))
+    {
+        landTree(tree);
+    }
     if (!m_flying)
     {
         // Picked up by the middle of the body.
@@ -347,6 +356,147 @@ void Game::updateDrops(F32 dt)
         m_drops.collect(
             {feet[0], feet[1] + (m_player.eyeHeight() * 0.5), feet[2]},
             m_inventory);
+    }
+}
+
+void Game::updateLeaves(F32 dt)
+{
+    const world::BlockId leaves = m_blocks.find("leaves");
+    if (m_settings.leafParticleDistance <= 0 || leaves == world::kAir)
+    {
+        return;
+    }
+    // Every clump of leaves lets go of a leaf now and then.
+    constexpr F32 kLeavesPerSecond = 0.15F;
+    const F32 chance = kLeavesPerSecond * dt;
+    const auto uniform = [this](F32 low, F32 high)
+    {
+        return std::uniform_real_distribution<F32>(low, high)(m_debrisRandom);
+    };
+    m_world->forEachLeafSpot(
+        m_camera.position(), static_cast<F32>(m_settings.leafParticleDistance),
+        [&](const world::LeafSpot& spot)
+        {
+            if (uniform(0.0F, 1.0F) >= chance)
+            {
+                return;
+            }
+            const F32 r = spot.radius;
+            m_leafParticles.spawn(
+                {.position = {spot.centre.at(0) + (uniform(-r, r) * 0.8F),
+                              spot.centre.at(1) - (r * 0.6F),
+                              spot.centre.at(2) + (uniform(-r, r) * 0.8F)},
+                 .velocity = {uniform(-0.3F, 0.3F), uniform(-0.5F, 0.0F),
+                              uniform(-0.3F, 0.3F)},
+                 .spinAxis = {uniform(-1.0F, 1.0F), uniform(-1.0F, 1.0F),
+                              uniform(-1.0F, 1.0F)},
+                 .spinSpeed = uniform(1.0F, 4.0F),
+                 .size = 0.12F,
+                 .life = uniform(6.0F, 9.0F),
+                 .mesh = world::ChunkRenderer::debrisMesh(
+                     leaves, static_cast<core::U8>(m_debrisRandom() & 0xFFU)),
+                 .gravity = 0.1F,
+                 .drag = 1.5F,
+                 .flutter = 2.0F});
+        });
+}
+
+F32 Game::chopFactor(const gameplay::Cell& cell) const
+{
+    // A tree of this many blocks takes the block's own time to chop.
+    constexpr F32 kUsualHeight = 4.0F;
+    const world::World& world = *m_world;
+    if (!m_blocks.crown(world.block(cell.x, cell.y, cell.z)))
+    {
+        return 1.0F;
+    }
+    const auto trunk =
+        gameplay::findTrunk([&world](core::I32 x, core::I32 y, core::I32 z)
+                            { return world.block(x, y, z); }, cell);
+    return trunk ? static_cast<F32>(trunk->height) / kUsualHeight : 1.0F;
+}
+
+void Game::fellTree(const gameplay::Cell& cell)
+{
+    const world::World& world = *m_world;
+    const auto trunk =
+        gameplay::findTrunk([&world](core::I32 x, core::I32 y, core::I32 z)
+                            { return world.block(x, y, z); }, cell);
+    if (!trunk)
+    {
+        return;
+    }
+    for (int i = 0; i < trunk->height; ++i)
+    {
+        m_world->setBlock(trunk->x, trunk->bottomY + i, trunk->z, world::kAir);
+    }
+
+    // The crown it had standing: grown from the same seed.
+    world::TreeCrown crown = world::growCrown(
+        world::crownSeed(trunk->x, trunk->bottomY + trunk->height - 1,
+                         trunk->z),
+        {0.5F, 0.0F, 0.5F}, trunk->height, m_setup.crown);
+    const world::ChunkMeshData mesh =
+        world::meshTree(m_blocks, trunk->block, trunk->height, crown);
+
+    // It falls away from the player.
+    const bx::Vec3 eye = m_camera.position();
+    const core::U32 id = m_treeFalls.start(
+        *trunk, std::move(crown), (static_cast<F32>(trunk->x) + 0.5F) - eye.x,
+        (static_cast<F32>(trunk->z) + 0.5F) - eye.z);
+    m_chunkRenderer->uploadTree(id, mesh);
+    spawnDebris(trunk->block, {.x = trunk->x, .y = cell.y, .z = trunk->z});
+}
+
+void Game::landTree(const gameplay::FallingTree& tree)
+{
+    m_chunkRenderer->removeTree(tree.id);
+    const world::World& world = *m_world;
+    const auto uniform = [this](F32 low, F32 high)
+    {
+        return std::uniform_real_distribution<F32>(low, high)(m_debrisRandom);
+    };
+    const gameplay::TreeItems items{.log =
+                                        m_blocks.drop(tree.trunk.block, 0.0F),
+                                    .leaves = m_blocks.find("leaves"),
+                                    .stick = m_blocks.find("stick")};
+    for (const gameplay::FellDrop& drop : gameplay::fellDrops(
+             tree, items, [&world](core::I32 x, core::I32 y, core::I32 z)
+             { return world.isSolid(x, y, z); }, m_debrisRandom))
+    {
+        m_drops.spawnItem(
+            drop.block, drop.position,
+            {uniform(-0.6F, 0.6F), uniform(0.5F, 1.5F), uniform(-0.6F, 0.6F)});
+    }
+
+    // A shower of leaves where the crown hit the ground.
+    if (items.leaves == world::kAir)
+    {
+        return;
+    }
+    for (const world::LeafBlob& blob : tree.crown.blobs)
+    {
+        const std::array<F32, 3> at = tree.toWorld(blob.centre);
+        for (int i = 0; i < 3; ++i)
+        {
+            m_leafParticles.spawn(
+                {.position = {at.at(0) + uniform(-0.8F, 0.8F),
+                              at.at(1) + uniform(0.0F, 0.8F),
+                              at.at(2) + uniform(-0.8F, 0.8F)},
+                 .velocity = {uniform(-2.0F, 2.0F), uniform(1.0F, 3.0F),
+                              uniform(-2.0F, 2.0F)},
+                 .spinAxis = {uniform(-1.0F, 1.0F), uniform(-1.0F, 1.0F),
+                              uniform(-1.0F, 1.0F)},
+                 .spinSpeed = uniform(2.0F, 8.0F),
+                 .size = 0.14F,
+                 .life = uniform(1.5F, 3.0F),
+                 .mesh = world::ChunkRenderer::debrisMesh(
+                     items.leaves,
+                     static_cast<core::U8>(m_debrisRandom() & 0xFFU)),
+                 .gravity = 0.3F,
+                 .drag = 1.0F,
+                 .flutter = 3.0F});
+        }
     }
 }
 
@@ -501,6 +651,7 @@ void Game::updateEdit(F32 dt)
         {
             cell = gameplay::Cell{
                 .x = m_target->x, .y = m_target->y, .z = m_target->z};
+            *seconds *= chopFactor(*cell);
         }
     }
     const bool broke = m_breaking.update(
@@ -556,6 +707,12 @@ void Game::updateEdit(F32 dt)
 void Game::breakBlock(const gameplay::Cell& cell)
 {
     const world::BlockId broken = m_world->block(cell.x, cell.y, cell.z);
+    // A trunk takes the whole tree with it.
+    if (m_blocks.crown(broken))
+    {
+        fellTree(cell);
+        return;
+    }
     m_world->setBlock(cell.x, cell.y, cell.z, world::kAir);
     spawnDrop(broken, cell);
     spawnDebris(broken, cell);
@@ -610,6 +767,8 @@ void Game::generateWorld()
     m_breaking.reset();
     m_drops.clear();
     m_particles.clear();
+    m_leafParticles.clear();
+    m_treeFalls.clear();
 
     std::unique_ptr<world::WorldGenerator> generator;
     if (m_setup.kind == world::GeneratorKind::Flat)
@@ -820,8 +979,14 @@ void Game::onRender()
             m_chunkRenderer->drawCube(*m_renderer, drop.block, drop.position,
                                       drop.rotation, drop.scale);
         }
+        for (const gameplay::FallingTree& tree : m_treeFalls.trees())
+        {
+            m_chunkRenderer->drawTree(*m_renderer, tree.id, tree.model());
+        }
         m_particles.draw(*m_renderer, m_chunkRenderer->debrisMeshes(),
                          m_chunkRenderer->debrisMaterial());
+        m_leafParticles.draw(*m_renderer, m_chunkRenderer->debrisMeshes(),
+                             m_chunkRenderer->debrisMaterial());
     }
 
     bool generate = false;

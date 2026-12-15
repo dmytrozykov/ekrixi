@@ -45,6 +45,13 @@ public:
         core::F32 life = 1.0F;
         // Index into the meshes given to draw().
         core::U32 mesh = 0;
+        // Share of the usual gravity: a leaf is a fraction of it.
+        core::F32 gravity = 1.0F;
+        // Air resistance, per second: the speed shrinks by this share while
+        // it lasts, so a light particle settles at a slow fall.
+        core::F32 drag = 0.0F;
+        // Blocks per second squared of sideways sway, back and forth.
+        core::F32 flutter = 0.0F;
     };
 
     void spawn(const Spawn& spawn);
@@ -82,6 +89,9 @@ private:
         core::F32 age;
         core::F32 life;
         core::U32 mesh;
+        core::F32 gravity;
+        core::F32 drag;
+        core::F32 flutter;
     };
 
     // Oldest first.

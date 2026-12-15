@@ -40,6 +40,7 @@ add_library(ekrixi_gameplay STATIC
     src/gameplay/drop_world.cpp
     src/gameplay/health.cpp
     src/gameplay/inventory.cpp
+    src/gameplay/tree_fall.cpp
 )
 
 target_include_directories(ekrixi_gameplay PUBLIC include)

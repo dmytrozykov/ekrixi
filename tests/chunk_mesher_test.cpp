@@ -202,7 +202,7 @@ TEST_CASE("the top of a trunk grows a crown", "[mesher][crown]")
     Chunk chunk(ChunkPos{.x = 3, .y = 1, .z = -2});
     for (int y = 4; y < 9; ++y)
     {
-        chunk.set(7, y, 9, TestBlocks::kLog);
+        chunk.set(7, y, 9, TestBlocks::kTreeLog);
     }
 
     const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
@@ -221,7 +221,7 @@ TEST_CASE("the top of a trunk grows a crown", "[mesher][crown]")
     Chunk moved(ChunkPos{.x = 4, .y = 1, .z = -2});
     for (int y = 4; y < 9; ++y)
     {
-        moved.set(7, y, 9, TestBlocks::kLog);
+        moved.set(7, y, 9, TestBlocks::kTreeLog);
     }
     CHECK(meshChunk(moved, {}, blocks.registry).blobData != mesh.blobData);
 }
@@ -245,11 +245,11 @@ TEST_CASE("a trunk across a chunk border grows one crown, in the upper chunk",
     Chunk upper(ChunkPos{.x = 0, .y = 1, .z = 0});
     for (int y = kChunkSize - 3; y < kChunkSize; ++y)
     {
-        lower.set(2, y, 2, TestBlocks::kLog);
+        lower.set(2, y, 2, TestBlocks::kTreeLog);
     }
     for (int y = 0; y < 3; ++y)
     {
-        upper.set(2, y, 2, TestBlocks::kLog);
+        upper.set(2, y, 2, TestBlocks::kTreeLog);
     }
 
     ChunkNeighbours below;
@@ -279,9 +279,9 @@ TEST_CASE("only the top of a stack of logs grows a crown", "[mesher][crown]")
     Chunk chunk;
     for (int y = 0; y < 4; ++y)
     {
-        chunk.set(5, y, 5, TestBlocks::kLog);
+        chunk.set(5, y, 5, TestBlocks::kTreeLog);
     }
-    chunk.set(9, 3, 9, TestBlocks::kLog);
+    chunk.set(9, 3, 9, TestBlocks::kTreeLog);
     const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
     CHECK(mesh.crowns == 2);
 }
@@ -437,4 +437,74 @@ TEST_CASE("faces to draw merge into runs of quads", "[mesher][faces]")
         const QuadRuns runs = faceRuns(ones, 0b010101);
         CHECK(runs.size == 3);
     }
+}
+
+TEST_CASE("a stack of placed logs grows no crown", "[mesher][crown]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    for (int y = 0; y < 4; ++y)
+    {
+        chunk.set(5, y, 5, TestBlocks::kLog);
+    }
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    CHECK(mesh.hexRuns == 1);
+    CHECK(mesh.crowns == 0);
+    CHECK(mesh.branchData.empty());
+    CHECK(mesh.blobData.empty());
+}
+
+TEST_CASE("a tree on its own has the trunk and the crown it grew",
+          "[mesher][crown]")
+{
+    const TestBlocks blocks;
+    const TreeCrown crown =
+        growCrown(crownSeed(4, 20, 25), {0.5F, 0.0F, 0.5F}, 5, {});
+    const ChunkMeshData mesh =
+        meshTree(blocks.registry, TestBlocks::kTreeLog, 5, crown);
+    CHECK(mesh.hexRuns == 1);
+    CHECK(mesh.crowns == 1);
+    CHECK(mesh.blobData.size() == crown.blobs.size() * kBlobWords);
+    CHECK(mesh.branchData.size() == crown.branches.size() * kBranchWords);
+
+    // The same trunk standing in a chunk has the same crown, shifted to where
+    // it stands: the seed only depends on where the top of the trunk is.
+    Chunk chunk(ChunkPos{.x = 0, .y = 0, .z = 0});
+    for (int y = 16; y < 21; ++y)
+    {
+        chunk.set(4, y, 25, TestBlocks::kTreeLog);
+    }
+    const ChunkMeshData standing = meshChunk(chunk, {}, blocks.registry);
+    REQUIRE(standing.blobData.size() == mesh.blobData.size());
+    CHECK(standing.hexRuns == 1);
+    // First blob: the same radius, seed and layer; the centre moved by the
+    // position of the trunk (4, 16, 25).
+    CHECK(standing.blobData.at(1) == mesh.blobData.at(1));
+    CHECK(standing.blobData.at(2) == mesh.blobData.at(2));
+}
+
+TEST_CASE("the clumps of leaves of a mesh are found in world coordinates",
+          "[mesher][crown]")
+{
+    const TestBlocks blocks;
+    const ChunkPos at{.x = 2, .y = 1, .z = -3};
+    Chunk chunk(at);
+    for (int y = 4; y < 9; ++y)
+    {
+        chunk.set(7, y, 9, TestBlocks::kTreeLog);
+    }
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    const std::vector<LeafSpot> spots = leafSpots(mesh, at);
+    REQUIRE(spots.size() == mesh.blobData.size() / kBlobWords);
+    REQUIRE_FALSE(spots.empty());
+    for (const LeafSpot& spot : spots)
+    {
+        // Around the trunk at (2 * 32 + 7, 32 + 4.., -3 * 32 + 9).
+        CHECK(std::abs(spot.centre.at(0) - 71.5F) < kCrownReachSide + 0.5F);
+        CHECK(std::abs(spot.centre.at(2) - (-86.5F)) < kCrownReachSide + 0.5F);
+        CHECK(spot.centre.at(1) > 36.0F);
+        CHECK(spot.radius > 0.5F);
+        CHECK(spot.radius < 3.0F);
+    }
+    CHECK(leafSpots(ChunkMeshData{}, at).empty());
 }

@@ -12,6 +12,7 @@
 #include "render/frustum.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk.hpp"
+#include "world/chunk_mesher.hpp"
 #include "world/tree_crown.hpp"
 #include "world/world_generator.hpp"
 
@@ -121,6 +122,29 @@ public:
     // chunks dirty when the block is on a chunk border.
     void setBlock(core::I32 x, core::I32 y, core::I32 z, BlockId id);
 
+    // Calls `visit` for every clump of leaves of the loaded, meshed trees whose
+    // centre is within `range` blocks of `from`. Clumps appear once their
+    // chunk's mesh is taken in.
+    template <typename Visit>
+    void forEachLeafSpot(const bx::Vec3& from, core::F32 range,
+                         const Visit& visit) const
+    {
+        const core::F32 limit = range * range;
+        for (const auto& [position, spots] : m_leafSpots)
+        {
+            for (const LeafSpot& spot : spots)
+            {
+                const core::F32 dx = spot.centre.at(0) - from.x;
+                const core::F32 dy = spot.centre.at(1) - from.y;
+                const core::F32 dz = spot.centre.at(2) - from.z;
+                if ((dx * dx) + (dy * dy) + (dz * dz) <= limit)
+                {
+                    visit(spot);
+                }
+            }
+        }
+    }
+
     [[nodiscard]] int viewRadius() const { return m_config.viewRadius; }
 
     void setViewRadius(int radius);
@@ -184,6 +208,9 @@ private:
     // chunk was unloaded since (and maybe loaded again).
     std::unordered_map<ChunkPos, core::U64, ChunkPosHash> m_meshing;
     core::U64 m_nextTicket = 1;
+    // The clumps of leaves in each chunk's current mesh.
+    std::unordered_map<ChunkPos, std::vector<LeafSpot>, ChunkPosHash>
+        m_leafSpots;
     WorldStats m_stats;
     // Last member, so the workers are gone before anything else is destroyed.
     std::unique_ptr<Streaming> m_streaming;

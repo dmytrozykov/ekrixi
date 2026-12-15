@@ -19,6 +19,7 @@ add_executable(ekrixi_tests
     particle_system_test.cpp
     range_allocator_test.cpp
     tree_crown_test.cpp
+    tree_fall_test.cpp
 )
 
 # RangeAllocator is private to the renderer.
