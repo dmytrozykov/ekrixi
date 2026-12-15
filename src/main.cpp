@@ -57,18 +57,61 @@ struct Vertex
     F32 u, v;
 };
 
-constexpr std::array<Vertex, 4> kQuadVertices = {{
-    {.x = -1.0F, .y = 1.0F, .z = 0.0F, .u = 0.0F, .v = 0.0F},  // top-left
-    {.x = 1.0F, .y = 1.0F, .z = 0.0F, .u = 1.0F, .v = 0.0F},   // top-right
-    {.x = -1.0F, .y = -1.0F, .z = 0.0F, .u = 0.0F, .v = 1.0F}, // bottom-left
-    {.x = 1.0F, .y = -1.0F, .z = 0.0F, .u = 1.0F, .v = 1.0F},  // bottom-right
+// 4 vertices per face (own UVs), ordered top-left, top-right, bottom-left,
+// bottom-right as seen from outside.
+constexpr std::array<Vertex, 24> kCubeVertices = {{
+    // +Z
+    {.x = -1.0F, .y = 1.0F, .z = 1.0F, .u = 0.0F, .v = 0.0F},
+    {.x = 1.0F, .y = 1.0F, .z = 1.0F, .u = 1.0F, .v = 0.0F},
+    {.x = -1.0F, .y = -1.0F, .z = 1.0F, .u = 0.0F, .v = 1.0F},
+    {.x = 1.0F, .y = -1.0F, .z = 1.0F, .u = 1.0F, .v = 1.0F},
+    // -Z
+    {.x = 1.0F, .y = 1.0F, .z = -1.0F, .u = 0.0F, .v = 0.0F},
+    {.x = -1.0F, .y = 1.0F, .z = -1.0F, .u = 1.0F, .v = 0.0F},
+    {.x = 1.0F, .y = -1.0F, .z = -1.0F, .u = 0.0F, .v = 1.0F},
+    {.x = -1.0F, .y = -1.0F, .z = -1.0F, .u = 1.0F, .v = 1.0F},
+    // +X
+    {.x = 1.0F, .y = 1.0F, .z = 1.0F, .u = 0.0F, .v = 0.0F},
+    {.x = 1.0F, .y = 1.0F, .z = -1.0F, .u = 1.0F, .v = 0.0F},
+    {.x = 1.0F, .y = -1.0F, .z = 1.0F, .u = 0.0F, .v = 1.0F},
+    {.x = 1.0F, .y = -1.0F, .z = -1.0F, .u = 1.0F, .v = 1.0F},
+    // -X
+    {.x = -1.0F, .y = 1.0F, .z = -1.0F, .u = 0.0F, .v = 0.0F},
+    {.x = -1.0F, .y = 1.0F, .z = 1.0F, .u = 1.0F, .v = 0.0F},
+    {.x = -1.0F, .y = -1.0F, .z = -1.0F, .u = 0.0F, .v = 1.0F},
+    {.x = -1.0F, .y = -1.0F, .z = 1.0F, .u = 1.0F, .v = 1.0F},
+    // +Y
+    {.x = -1.0F, .y = 1.0F, .z = -1.0F, .u = 0.0F, .v = 0.0F},
+    {.x = 1.0F, .y = 1.0F, .z = -1.0F, .u = 1.0F, .v = 0.0F},
+    {.x = -1.0F, .y = 1.0F, .z = 1.0F, .u = 0.0F, .v = 1.0F},
+    {.x = 1.0F, .y = 1.0F, .z = 1.0F, .u = 1.0F, .v = 1.0F},
+    // -Y
+    {.x = -1.0F, .y = -1.0F, .z = 1.0F, .u = 0.0F, .v = 0.0F},
+    {.x = 1.0F, .y = -1.0F, .z = 1.0F, .u = 1.0F, .v = 0.0F},
+    {.x = -1.0F, .y = -1.0F, .z = -1.0F, .u = 0.0F, .v = 1.0F},
+    {.x = 1.0F, .y = -1.0F, .z = -1.0F, .u = 1.0F, .v = 1.0F},
 }};
 
-constexpr std::array<U16, 6> kQuadIndices = {0, 1, 2, 1, 3, 2};
+// Two triangles per face, same pattern as the old quad.
+constexpr std::array<U16, 36> makeCubeIndices()
+{
+    constexpr std::array<U16, 6> kFace = {0, 1, 2, 1, 3, 2};
+    std::array<U16, 36> indices{};
+    std::size_t out = 0;
+    for (U16 face = 0; face < 6; ++face)
+    {
+        for (const U16 corner : kFace)
+        {
+            indices.at(out++) = static_cast<U16>((face * 4U) + corner);
+        }
+    }
+    return indices;
+}
+
+constexpr std::array<U16, 36> kCubeIndices = makeCubeIndices();
 
 constexpr int kWidth = 1280;
 constexpr int kHeight = 720;
-constexpr U32 kResetFlags = BGFX_RESET_VSYNC;
 constexpr bgfx::ViewId kMainView = 0;
 
 void setViewSize(int width, int height)
@@ -88,6 +131,28 @@ void drawVersion()
         columns - static_cast<int>(std::string_view(kVersion).size()) - kMargin;
     bgfx::dbgTextPrintf(static_cast<U16>(std::max(x, 0)), 1, 0x0f, "%s",
                         kVersion);
+}
+
+// bgfx only exposes PCI ids, not marketing names.
+const char* gpuVendorName(U16 vendorId)
+{
+    switch (vendorId)
+    {
+    case BGFX_PCI_ID_AMD:
+        return "AMD";
+    case BGFX_PCI_ID_NVIDIA:
+        return "NVIDIA";
+    case BGFX_PCI_ID_INTEL:
+        return "Intel";
+    case BGFX_PCI_ID_APPLE:
+        return "Apple";
+    case BGFX_PCI_ID_MICROSOFT:
+        return "Microsoft";
+    case BGFX_PCI_ID_SOFTWARE_RASTERIZER:
+        return "Software";
+    default:
+        return "Unknown";
+    }
 }
 
 bgfx::TextureHandle createChekerTexture(U32 size, U32 cell)
@@ -122,11 +187,13 @@ int run(SDL_Window* window)
     int height = 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);
 
+    U32 resetFlags = BGFX_RESET_VSYNC;
+
     bgfx::Init init;
     init.type = bgfx::RendererType::Count;
     init.resolution.width = static_cast<U32>(width);
     init.resolution.height = static_cast<U32>(height);
-    init.resolution.reset = kResetFlags;
+    init.resolution.reset = resetFlags;
 
     if (!ekrixi::platform::fillPlatformData(window, init.platformData))
     {
@@ -154,9 +221,9 @@ int run(SDL_Window* window)
 
     // read directly from our static arrays
     const bgfx::VertexBufferHandle vbh = bgfx::createVertexBuffer(
-        bgfx::makeRef(kQuadVertices.data(), sizeof(kQuadVertices)), layout);
+        bgfx::makeRef(kCubeVertices.data(), sizeof(kCubeVertices)), layout);
     const bgfx::IndexBufferHandle ibh = bgfx::createIndexBuffer(
-        bgfx::makeRef(kQuadIndices.data(), sizeof(kQuadIndices)));
+        bgfx::makeRef(kCubeIndices.data(), sizeof(kCubeIndices)));
 
     const bgfx::UniformHandle sampler =
         bgfx::createUniform("s_texColor", bgfx::UniformType::Sampler);
@@ -185,6 +252,8 @@ int run(SDL_Window* window)
     const U64 startTicks = SDL_GetPerformanceCounter();
     const auto freq = static_cast<F64>(SDL_GetPerformanceFrequency());
 
+    F64 cpuMs = 0.0; // smoothed so the readout stays legible
+
     while (running)
     {
         SDL_Event event;
@@ -200,12 +269,19 @@ int run(SDL_Window* window)
                 {
                     running = false;
                 }
+                else if (event.key.key == SDLK_V && !event.key.repeat)
+                {
+                    resetFlags ^= BGFX_RESET_VSYNC;
+                    bgfx::reset(static_cast<U32>(width),
+                                static_cast<U32>(height), resetFlags);
+                    cpuMs = 0.0; // restart smoothing at the new frame rate
+                }
                 break;
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 width = event.window.data1;
                 height = event.window.data2;
                 bgfx::reset(static_cast<U32>(width), static_cast<U32>(height),
-                            kResetFlags);
+                            resetFlags);
                 setViewSize(width, height);
                 break;
             default:
@@ -229,7 +305,7 @@ int run(SDL_Window* window)
         bgfx::touch(kMainView);
 
         std::array<F32, 16> model{};
-        bx::mtxRotateY(model.data(), time);
+        bx::mtxRotateXY(model.data(), time * 0.7F, time);
         bgfx::setTransform(model.data());
         bgfx::setVertexBuffer(0, vbh);
         bgfx::setIndexBuffer(ibh);
@@ -238,8 +314,21 @@ int run(SDL_Window* window)
         bgfx::submit(0, program);
 
         bgfx::dbgTextClear();
-        bgfx::dbgTextPrintf(1, 1, 0x0f, "SDL3 + bgfx (%s)",
-                            bgfx::getRendererName(bgfx::getRendererType()));
+        const bgfx::Stats* stats = bgfx::getStats();
+        const F64 frameMs = 1000.0 * static_cast<F64>(stats->cpuTimeFrame) /
+                            static_cast<F64>(stats->cpuTimerFreq);
+        cpuMs = cpuMs == 0.0 ? frameMs : cpuMs + ((frameMs - cpuMs) * 0.05);
+
+        const bgfx::Caps* caps = bgfx::getCaps();
+        bgfx::dbgTextPrintf(1, 1, 0x0f, "API: %s",
+                            bgfx::getRendererName(caps->rendererType));
+        bgfx::dbgTextPrintf(1, 2, 0x0f, "GPU: %s (device 0x%04x)",
+                            gpuVendorName(caps->vendorId),
+                            static_cast<unsigned>(caps->deviceId));
+        bgfx::dbgTextPrintf(1, 5, 0x0f, "FPS: %.1f (%.2f ms) vsync %s [V]",
+                            cpuMs > 0.0 ? 1000.0 / cpuMs : 0.0, cpuMs,
+                            (resetFlags & BGFX_RESET_VSYNC) != 0U ? "on"
+                                                                  : "off");
         drawVersion();
 
         bgfx::frame();
@@ -259,6 +348,13 @@ int run(SDL_Window* window)
 
 int main(int /*argc*/, char** /*argv*/)
 {
+#ifdef __linux__
+    // Prefer X11 (XWayland): Wayland Vulkan surfaces lack the IMMEDIATE present
+    // mode, so vsync can't be turned off there. SDL_VIDEODRIVER still wins.
+    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "x11,wayland",
+                            SDL_HINT_DEFAULT);
+#endif
+
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
