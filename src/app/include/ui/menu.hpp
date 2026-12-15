@@ -9,8 +9,8 @@
 #include <SDL3/SDL.h>
 
 #include "settings.hpp"
-#include "world/world_setup.hpp"
 #include "ui/rml_system.hpp"
+#include "world/world_setup.hpp"
 
 namespace ekrixi::render
 {
@@ -70,6 +70,7 @@ public:
     void show(Screen screen);
 
     [[nodiscard]] Screen screen() const { return m_screen; }
+
     [[nodiscard]] bool visible() const { return m_screen != Screen::None; }
 
     // Leaves the settings screen for the menu that opened it and saves the

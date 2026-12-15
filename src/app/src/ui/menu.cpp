@@ -145,8 +145,7 @@ bool Menu::bindData(Rml::Context& context)
         [settings](const Rml::Variant& value)
         { settings->vsync = value.Get<bool>(); });
     model.BindFunc(
-        "screen_mode",
-        [settings](Rml::Variant& value)
+        "screen_mode", [settings](Rml::Variant& value)
         { value = static_cast<int>(settings->screenMode); },
         [settings](const Rml::Variant& value)
         {
@@ -155,15 +154,14 @@ bool Menu::bindData(Rml::Context& context)
             settings->screenMode = static_cast<ScreenMode>(mode);
         });
     model.BindFunc(
-        "resolution",
-        [settings](Rml::Variant& value)
+        "resolution", [settings](Rml::Variant& value)
         { value = resolutionLabel(settings->width, settings->height); },
         [settings](const Rml::Variant& value)
         {
             int width = 0;
             int height = 0;
-            if (std::sscanf(value.Get<Rml::String>().c_str(), "%d x %d",
-                            &width, &height) == 2)
+            if (std::sscanf(value.Get<Rml::String>().c_str(), "%d x %d", &width,
+                            &height) == 2)
             {
                 settings->width = std::clamp(width, Settings::kMinWindowSize,
                                              Settings::kMaxWindowSize);
@@ -174,12 +172,12 @@ bool Menu::bindData(Rml::Context& context)
     world::WorldSetup* setup = m_setup;
     model.BindFunc(
         "generator",
-        [setup](Rml::Variant& value)
-        { value = static_cast<int>(setup->kind); },
+        [setup](Rml::Variant& value) { value = static_cast<int>(setup->kind); },
         [setup](const Rml::Variant& value)
         {
-            const int kind = std::clamp(
-                value.Get<int>(), 0, static_cast<int>(world::GeneratorKind::Flat));
+            const int kind =
+                std::clamp(value.Get<int>(), 0,
+                           static_cast<int>(world::GeneratorKind::Flat));
             setup->kind = static_cast<world::GeneratorKind>(kind);
         });
     model.Bind("seed", &m_seedText);
@@ -188,34 +186,33 @@ bool Menu::bindData(Rml::Context& context)
     const auto choose = [this](Action action)
     {
         return [this, action](Rml::DataModelHandle, Rml::Event&,
-                              const Rml::VariantList&) { m_action = action; };
+                              const Rml::VariantList&)
+        {
+            m_action = action;
+        };
     };
     model.BindEventCallback("resume", choose(Action::Resume));
     model.BindEventCallback("main_menu", choose(Action::MainMenu));
     model.BindEventCallback("exit", choose(Action::Exit));
     model.BindEventCallback(
-        "open_settings",
-        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
-        { openSettings(); });
+        "open_settings", [this](Rml::DataModelHandle, Rml::Event&,
+                                const Rml::VariantList&) { openSettings(); });
     model.BindEventCallback(
-        "new_world",
-        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
-        { openNewWorld(); });
-    model.BindEventCallback(
-        "create",
-        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
-        { createWorld(); });
-    model.BindEventCallback(
-        "random_seed",
-        [this](Rml::DataModelHandle handle, Rml::Event&,
-               const Rml::VariantList&)
-        {
-            m_seedText = std::to_string(randomSeed());
-            handle.DirtyVariable("seed");
-        });
-    model.BindEventCallback(
-        "back", [this](Rml::DataModelHandle, Rml::Event&,
-                       const Rml::VariantList&) { back(); });
+        "new_world", [this](Rml::DataModelHandle, Rml::Event&,
+                            const Rml::VariantList&) { openNewWorld(); });
+    model.BindEventCallback("create",
+                            [this](Rml::DataModelHandle, Rml::Event&,
+                                   const Rml::VariantList&) { createWorld(); });
+    model.BindEventCallback("random_seed",
+                            [this](Rml::DataModelHandle handle, Rml::Event&,
+                                   const Rml::VariantList&)
+                            {
+                                m_seedText = std::to_string(randomSeed());
+                                handle.DirtyVariable("seed");
+                            });
+    model.BindEventCallback("back",
+                            [this](Rml::DataModelHandle, Rml::Event&,
+                                   const Rml::VariantList&) { back(); });
 
     m_model = model.GetModelHandle();
     return true;

@@ -15,9 +15,9 @@ enum class ScreenMode : std::uint8_t
     Fullscreen,
 };
 
-// Player-facing options. Owned by Game, which applies them each frame. The menu's
-// settings screen edits the ones a player is meant to change; the debug overlay's
-// Settings tab edits all of them, including the debug ones below.
+// Player-facing options. Owned by Game, which applies them each frame. The
+// menu's settings screen edits the ones a player is meant to change; the debug
+// overlay's Settings tab edits all of them, including the debug ones below.
 struct Settings
 {
     static constexpr int kMinRenderDistance = 2;

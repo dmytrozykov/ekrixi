@@ -161,9 +161,9 @@ void RmlRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry,
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
                    BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE,
                                          BGFX_STATE_BLEND_INV_SRC_ALPHA));
-    bgfx::setTexture(
-        0, bgfx::UniformHandle{m_sampler},
-        texture != 0 ? toBgfx(texture) : bgfx::TextureHandle{m_white});
+    bgfx::setTexture(0, bgfx::UniformHandle{m_sampler},
+                     texture != 0 ? toBgfx(texture)
+                                  : bgfx::TextureHandle{m_white});
     bgfx::setVertexBuffer(0, compiled->vertices);
     bgfx::setIndexBuffer(compiled->indices, 0, compiled->indexCount);
     bgfx::submit(kRmlView, bgfx::ProgramHandle{m_shader.m_program});

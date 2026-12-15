@@ -106,9 +106,9 @@ void Game::onEvent(const SDL_Event& event)
         const bool keyEvent = event.type == SDL_EVENT_KEY_DOWN ||
                               event.type == SDL_EVENT_KEY_UP ||
                               event.type == SDL_EVENT_TEXT_INPUT;
-        const bool isHotkey = event.type == SDL_EVENT_KEY_DOWN &&
-                              (event.key.key == SDLK_ESCAPE ||
-                               event.key.key == SDLK_F2);
+        const bool isHotkey =
+            event.type == SDL_EVENT_KEY_DOWN &&
+            (event.key.key == SDLK_ESCAPE || event.key.key == SDLK_F2);
         if (!(mouseEvent && io.WantCaptureMouse) &&
             !(keyEvent && io.WantCaptureKeyboard) && !isHotkey)
         {

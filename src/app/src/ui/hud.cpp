@@ -146,8 +146,9 @@ void placeOutline(const std::array<Rml::Element*, 12>& elements,
         element.SetProperty("left", std::to_string(a.pos.x) + "px");
         element.SetProperty("top", std::to_string(a.pos.y - 1.0F) + "px");
         element.SetProperty("width", std::to_string(std::hypot(dx, dy)) + "px");
-        element.SetProperty(
-            "transform", "rotate(" + std::to_string(std::atan2(dy, dx)) + "rad)");
+        element.SetProperty("transform",
+                            "rotate(" + std::to_string(std::atan2(dy, dx)) +
+                                "rad)");
     }
 }
 
