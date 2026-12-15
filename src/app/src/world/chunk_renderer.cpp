@@ -88,6 +88,11 @@ void ChunkRenderer::remove(const ChunkPos& position)
     m_meshes.erase(position);
 }
 
+void ChunkRenderer::clear()
+{
+    m_meshes.clear();
+}
+
 std::size_t ChunkRenderer::draw(render::Renderer& renderer,
                                 const render::Frustum& frustum) const
 {

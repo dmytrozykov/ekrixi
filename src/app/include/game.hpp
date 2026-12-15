@@ -11,6 +11,7 @@
 #include "world/block_registry.hpp"
 #include "world/chunk_renderer.hpp"
 #include "world/world.hpp"
+#include "world/world_setup.hpp"
 
 namespace ekrixi
 {
@@ -29,6 +30,9 @@ protected:
     void onShutdown() override;
 
 private:
+    // Replaces the world with a new one from m_setup and puts the camera back
+    // above its spawn.
+    void generateWorld();
     // The camera must see as far as the world is loaded.
     void updateClipPlanes();
     // One refresh of the display the window is on.
@@ -41,6 +45,8 @@ private:
 
     Settings m_settings;
     world::BlockRegistry m_blocks;
+    world::WorldSetup m_setup;
+    // Null until the player generates one from the World tab.
     std::unique_ptr<world::World> m_world;
     debug::FrameTimings m_timings;
     render::Camera m_camera;

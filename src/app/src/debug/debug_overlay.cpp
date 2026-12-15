@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <optional>
 #include <span>
 
 #include <bx/math.h>
@@ -10,6 +12,7 @@
 #include "render/render.hpp"
 #include "settings.hpp"
 #include "world/world.hpp"
+#include "world/world_setup.hpp"
 
 namespace ekrixi::debug
 {
@@ -90,12 +93,112 @@ void legendEntry(const Segment& segment, core::F64 budgetMs)
                 budgetMs > 0.0 ? 100.0 * segment.ms / budgetMs : 0.0);
 }
 
+// A slider for a floating point value.
+void slider(const char* label, core::F64& value, core::F64 min, core::F64 max,
+            const char* format = "%.1f")
+{
+    ImGui::SliderScalar(label, ImGuiDataType_Double, &value, &min, &max,
+                        format);
+}
+
+void wavelength(const char* label, core::F64& value)
+{
+    slider(label, value, 8.0, 4000.0, "%.0f blocks");
+}
+
+void octaves(const char* label, int& value)
+{
+    ImGui::SliderInt(label, &value, 1, 8);
+}
+
 } // namespace
 
-void DebugOverlay::draw(render::Renderer& renderer,
-                        const render::Camera& camera, world::World& world,
-                        Settings& settings, const FrameTimings& timings)
+bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
 {
+    using world::GeneratorKind;
+    constexpr std::array<const char*, 2> kNames = {"Basic (hills and oceans)",
+                                                   "Flat"};
+    int kind = static_cast<int>(setup.kind);
+    if (ImGui::Combo("Generator", &kind, kNames.data(),
+                     static_cast<int>(kNames.size())))
+    {
+        setup.kind = static_cast<GeneratorKind>(kind);
+    }
+
+    if (setup.kind == GeneratorKind::Basic)
+    {
+        // Seeds are shown in decimal and can be any 64-bit number.
+        ImGui::InputScalar("Seed", ImGuiDataType_U64, &setup.seed);
+        ImGui::SameLine();
+        if (ImGui::Button("Random"))
+        {
+            setup.seed = (static_cast<core::U64>(std::rand()) << 32U) ^
+                         static_cast<core::U64>(std::rand());
+        }
+
+        world::BasicGeneratorParams& p = setup.basic;
+        if (ImGui::CollapsingHeader("Terrain"))
+        {
+            ImGui::SliderInt("Sea level", &p.seaLevel, 1, 200);
+            slider("Hill height", p.hillAmplitude, 0.0, 200.0);
+            slider("Mountain height", p.mountainAmplitude, 0.0, 600.0);
+            wavelength("Hill size", p.terrainWavelength);
+            octaves("Hill detail", p.terrainOctaves);
+        }
+        if (ImGui::CollapsingHeader("Continents"))
+        {
+            slider("Elevation swing", p.continentScale, 0.0, 300.0);
+            slider("Land bias", p.landBias, -60.0, 100.0);
+            wavelength("Continent size", p.continentWavelength);
+            wavelength("Roughness size", p.roughnessWavelength);
+        }
+        if (ImGui::CollapsingHeader("Erosion"))
+        {
+            slider("Depth", p.erosionDepth, 0.0, 60.0);
+            slider("Dry erosion", p.minErosion, 0.0, 1.0, "%.2f");
+            slider("Wet erosion", p.maxErosion, 0.0, 1.0, "%.2f");
+            wavelength("Gully size", p.erosionWavelength);
+            octaves("Gully detail", p.erosionOctaves);
+            wavelength("Rain size", p.precipitationWavelength);
+        }
+        if (ImGui::CollapsingHeader("Overhangs"))
+        {
+            slider("On plains", p.minOverhang, 0.0, 10.0, "%.2f");
+            slider("On mountains", p.maxOverhang, 0.0, 10.0, "%.2f");
+        }
+        if (ImGui::CollapsingHeader("Surface"))
+        {
+            slider("Dirt depth", p.dirtDepth, 0.0, 10.0);
+            slider("Sand", p.sandThreshold, -1.0, 1.0, "%.2f");
+            slider("Gravel", p.gravelThreshold, -1.0, 1.0, "%.2f");
+        }
+        if (ImGui::Button("Reset values"))
+        {
+            setup.basic = world::BasicGeneratorParams{};
+        }
+    }
+    else
+    {
+        ImGui::SliderInt("Stone layer", &setup.flatStone, 0, 200, "%d blocks");
+        ImGui::SliderInt("Dirt layer", &setup.flatDirt, 0, 20, "%d blocks");
+    }
+
+    ImGui::Separator();
+    const bool generate = ImGui::Button(hasWorld ? "Regenerate" : "Generate");
+    if (!hasWorld)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("No world yet");
+    }
+    return generate;
+}
+
+bool DebugOverlay::draw(render::Renderer& renderer,
+                        const render::Camera& camera, world::World* world,
+                        Settings& settings, world::WorldSetup& setup,
+                        const FrameTimings& timings)
+{
+    bool generate = false;
     // Restart smoothing when vsync changes, as the frame rate jumps.
     if (renderer.vsync() != m_lastVsync)
     {
@@ -111,7 +214,7 @@ void DebugOverlay::draw(render::Renderer& renderer,
     // scans and unloading. bgfx renders on this thread, and with vsync on its
     // frame time includes waiting for the display, which isn't work: it only
     // counts when vsync is off.
-    const world::WorldStats& ws = world.stats();
+    const world::WorldStats ws = world != nullptr ? world->stats() : world::WorldStats{};
     const std::array<Segment, 6> segments = {{
         {.label = "Update", .ms = timings.updateMs, .color = rgb(90, 140, 230)},
         {.label = "World: gen", .ms = ws.generateMs, .color = rgb(80, 190, 90)},
@@ -149,7 +252,7 @@ void DebugOverlay::draw(render::Renderer& renderer,
     if (!ImGui::Begin("Debug", nullptr, kFlags))
     {
         ImGui::End();
-        return;
+        return false;
     }
 
     const render::RendererInfo info = renderer.info();
@@ -161,7 +264,7 @@ void DebugOverlay::draw(render::Renderer& renderer,
     if (!ImGui::BeginTabBar("##tabs"))
     {
         ImGui::End();
-        return;
+        return false;
     }
     if (ImGui::BeginTabItem("Stats"))
     {
@@ -217,9 +320,13 @@ void DebugOverlay::draw(render::Renderer& renderer,
         ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),
                     bx::toDeg(camera.pitch()));
 
-        if (const auto terrain = world.generator().probe(
-                static_cast<core::I32>(std::floor(pos.x)),
-                static_cast<core::I32>(std::floor(pos.z))))
+        const auto terrain =
+            world != nullptr
+                ? world->generator().probe(
+                      static_cast<core::I32>(std::floor(pos.x)),
+                      static_cast<core::I32>(std::floor(pos.z)))
+                : std::nullopt;
+        if (terrain)
         {
             ImGui::Text("Terrain: height %.1f (base %.1f), rain %.2f, "
                         "erosion %.1f",
@@ -235,13 +342,25 @@ void DebugOverlay::draw(render::Renderer& renderer,
                     ws.pendingMeshes);
         ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
                     ws.meshedChunks);
-        auto streamBudget = static_cast<float>(world.streamBudgetMs());
-        if (ImGui::SliderFloat("Stream budget", &streamBudget,
-                               kMinStreamBudgetMs, kMaxStreamBudgetMs,
-                               "%.1f ms"))
+        if (world != nullptr)
         {
-            world.setStreamBudgetMs(streamBudget);
+            auto streamBudget = static_cast<float>(world->streamBudgetMs());
+            if (ImGui::SliderFloat("Stream budget", &streamBudget,
+                                   kMinStreamBudgetMs, kMaxStreamBudgetMs,
+                                   "%.1f ms"))
+            {
+                world->setStreamBudgetMs(streamBudget);
+            }
         }
+        else
+        {
+            ImGui::TextDisabled("No world: see the World tab");
+        }
+        ImGui::EndTabItem();
+    }
+    if (ImGui::BeginTabItem("World"))
+    {
+        generate = worldTab(setup, world != nullptr);
         ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("Settings"))
@@ -261,6 +380,7 @@ void DebugOverlay::draw(render::Renderer& renderer,
     ImGui::Separator();
     ImGui::TextDisabled("[RMB] look  WASD/QE move  Shift fast");
     ImGui::End();
+    return generate;
 }
 
 } // namespace ekrixi::debug

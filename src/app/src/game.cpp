@@ -1,10 +1,12 @@
 #include "game.hpp"
 
 #include <algorithm>
+#include <vector>
 
 #include <bx/math.h>
 
 #include "world/basic_generator.hpp"
+#include "world/flat_generator.hpp"
 
 namespace ekrixi
 {
@@ -50,17 +52,11 @@ bool Game::onInit()
         return false;
     }
 
-    m_world = std::make_unique<world::World>(
-        m_blocks, world::BasicGenerator::standard(m_blocks),
-        world::WorldConfig{.viewRadius = m_settings.renderDistance});
-
-    // Start above the surface (at least above the sea), looking slightly down.
-    const auto terrain = m_world->generator().probe(0, 0);
-    const F64 ground = terrain ? terrain->height : 64.0;
-    m_camera.setPosition(
-        {0.0F, static_cast<F32>(std::max(ground, 64.0) + 20.0), 0.0F});
-    m_camera.rotate(0.0F, -0.3F);
     m_controller = std::make_unique<controls::FreeFlyController>(window());
+#if !EKRIXI_DEBUG_OVERLAY
+    // Without the overlay there is no World tab to ask for a world from.
+    generateWorld();
+#endif
     updateFrameBudget();
     return true;
 }
@@ -126,6 +122,42 @@ void Game::onUpdate(F32 dt)
     m_timings.updateMs = msSince(start);
 }
 
+void Game::generateWorld()
+{
+    // The old world's meshes live in the renderer, which it doesn't clear.
+    m_world.reset();
+    m_chunkRenderer->clear();
+
+    std::unique_ptr<world::WorldGenerator> generator;
+    if (m_setup.kind == world::GeneratorKind::Flat)
+    {
+        generator = std::make_unique<world::FlatGenerator>(
+            std::vector<world::FlatLayer>{
+                {.block = m_blocks.find("stone"),
+                 .thickness = m_setup.flatStone},
+                {.block = m_blocks.find("dirt"), .thickness = m_setup.flatDirt},
+                {.block = m_blocks.find("grass"), .thickness = 1}});
+    }
+    else
+    {
+        world::BasicGeneratorParams params = m_setup.basic;
+        params.seed = m_setup.seed;
+        generator = std::make_unique<world::BasicGenerator>(
+            params, world::BasicBlocks::fromRegistry(m_blocks));
+    }
+    m_world = std::make_unique<world::World>(
+        m_blocks, std::move(generator),
+        world::WorldConfig{.viewRadius = m_settings.renderDistance});
+
+    // Start above the surface (at least above the sea), looking slightly down.
+    const auto terrain = m_world->generator().probe(0, 0);
+    const F64 ground = terrain ? terrain->height : 64.0;
+    m_camera = render::Camera();
+    m_camera.setPosition(
+        {0.0F, static_cast<F32>(std::max(ground, 64.0) + 20.0), 0.0F});
+    m_camera.rotate(0.0F, -0.3F);
+}
+
 void Game::updateClipPlanes()
 {
     // Far enough for the loaded radius, with room for the diagonal and height.
@@ -137,7 +169,6 @@ void Game::updateClipPlanes()
 void Game::onRender()
 {
     const core::U64 start = SDL_GetPerformanceCounter();
-    m_world->setViewRadius(m_settings.renderDistance);
     updateClipPlanes();
     m_renderer->beginFrame(m_camera);
 
@@ -147,19 +178,31 @@ void Game::onRender()
         m_settings.frustumCulling
             ? render::Frustum::fromCamera(m_camera, m_renderer->aspect())
             : render::Frustum();
-    m_world->update(m_camera.position(), frustum, *m_chunkRenderer);
-    m_timings.worldMs = msSince(worldStart);
+    m_timings.worldMs = 0.0;
+    if (m_world)
+    {
+        m_world->setViewRadius(m_settings.renderDistance);
+        m_world->update(m_camera.position(), frustum, *m_chunkRenderer);
+        m_timings.worldMs = msSince(worldStart);
+        m_world->setDrawnMeshes(m_chunkRenderer->draw(*m_renderer, frustum));
+    }
 
-    m_world->setDrawnMeshes(m_chunkRenderer->draw(*m_renderer, frustum));
-
+    bool generate = false;
 #if EKRIXI_DEBUG_OVERLAY
-    m_debugOverlay.draw(*m_renderer, m_camera, *m_world, m_settings, m_timings);
+    generate = m_debugOverlay.draw(*m_renderer, m_camera, m_world.get(),
+                                   m_settings, m_setup, m_timings);
 #endif
 
     // Everything but the world, up to handing the frame to bgfx; bgfx's own
     // submit is in its stats, and the wait for vsync is not work.
     m_timings.renderMs = msSince(start) - m_timings.worldMs;
     m_renderer->endFrame();
+
+    // After the frame is submitted, so nothing it drew is freed.
+    if (generate)
+    {
+        generateWorld();
+    }
 }
 
 void Game::onShutdown()

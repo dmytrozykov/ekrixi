@@ -20,6 +20,7 @@ struct Settings;
 namespace ekrixi::world
 {
 class World;
+struct WorldSetup;
 } // namespace ekrixi::world
 
 namespace ekrixi::debug
@@ -38,8 +39,9 @@ struct FrameTimings
 };
 
 // A collapsible ImGui window with renderer info, frame time and frame budget,
-// camera and world streaming stats on a Stats tab, and the game Settings on
-// another, plus the renderer toggles.
+// camera and world streaming stats on a Stats tab, the game Settings on
+// another, plus the renderer toggles, and a World tab to choose a generator and
+// generate a world (none exists until then).
 // Only built when EKRIXI_DEBUG_OVERLAY is ON (the ship preset turns it off), so
 // callers guard their use of it with
 // `#if EKRIXI_DEBUG_OVERLAY`.
@@ -48,11 +50,18 @@ class DebugOverlay
 public:
     // Submits the window; call between Renderer::beginFrame() and endFrame().
     // `timings.renderMs` is the previous frame's, as this one isn't built yet.
-    void draw(render::Renderer& renderer, const render::Camera& camera,
-              world::World& world, Settings& settings,
-              const FrameTimings& timings);
+    // `world` is null until one is generated. The World tab edits `setup`;
+    // returns true on the frame its Generate button is pressed.
+    [[nodiscard]] bool draw(render::Renderer& renderer,
+                            const render::Camera& camera, world::World* world,
+                            Settings& settings, world::WorldSetup& setup,
+                            const FrameTimings& timings);
 
 private:
+    // The World tab's contents; true when Generate is pressed.
+    static bool worldTab(world::WorldSetup& setup, bool hasWorld);
+
+
     static constexpr std::size_t kHistorySize = 240;
 
     core::F64 m_cpuMs = 0.0; // smoothed so the readout stays legible

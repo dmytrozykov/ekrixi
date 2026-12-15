@@ -39,6 +39,9 @@ public:
 
     void remove(const ChunkPos& position);
 
+    // Drops every chunk mesh.
+    void clear();
+
     // Submits the chunk meshes inside `frustum` to the renderer's current
     // frame. Returns how many were submitted.
     std::size_t draw(render::Renderer& renderer,
