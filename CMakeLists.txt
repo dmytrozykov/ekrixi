@@ -9,21 +9,28 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(SDL3 CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 include(Shaders)
 include(Textures)
+include(Data)
 
 add_executable(ekrixi
     src/main.cpp
-    src/assets/texture_cache.cpp
     src/controls/free_fly_controller.cpp
     src/controls/input_state.cpp
+    src/render/block_textures.cpp
     src/render/camera.cpp
+    src/render/chunk_mesh.cpp
+    src/world/block_registry.cpp
+    src/world/chunk.cpp
+    src/world/chunk_mesher.cpp
 )
 
 ekrixi_compile_shaders(ekrixi SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders)
 ekrixi_compile_textures(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
+ekrixi_copy_data(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     target_sources(ekrixi PRIVATE src/platform/native_window_win32.cpp)
@@ -44,6 +51,7 @@ target_link_libraries(ekrixi PRIVATE
     bgfx::bx
     bgfx::bgfx
     bgfx::bimg
+    nlohmann_json::nlohmann_json
 )
 
 if(MSVC)

@@ -10,6 +10,7 @@
       "host": true,
       "features": [ "tools" ]
     },
+    "nlohmann-json",
     "sdl3"
   ]
 }

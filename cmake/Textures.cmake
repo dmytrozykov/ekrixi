@@ -1,8 +1,10 @@
 # ekrixi_compile_textures(<target> ASSET_DIR <dir>)
 #
-# Converts every <dir>/textures/**/*.png to a mipmapped, BC7-compressed KTX with
-# bgfx's texturec, written to <build>/assets/textures/**/<name>.ktx (next to the
-# executable, which is where AssetPaths resolves them at runtime).
+# Converts every <dir>/textures/**/*.png to a mipmapped KTX with bgfx's
+# texturec, written to <build>/assets/textures/**/<name>.ktx (next to the
+# executable, which is where AssetPaths resolves them at runtime). Textures are
+# BC7-compressed, except those under textures/blocks/, which stay uncompressed
+# RGBA8 so they stay crisp and can be stacked into one texture array.
 # Requires find_package(bgfx) with the "tools" feature (provides bgfx_compile_texture).
 function(ekrixi_compile_textures TARGET)
     cmake_parse_arguments(ARG "" "ASSET_DIR" "" ${ARGN})
@@ -21,13 +23,22 @@ function(ekrixi_compile_textures TARGET)
         set(out ${CMAKE_BINARY_DIR}/assets/${rel})
         get_filename_component(out_dir ${out} DIRECTORY)
         file(MAKE_DIRECTORY ${out_dir})
-        bgfx_compile_texture(
-            FILE ${src}
-            OUTPUT ${out}
-            FORMAT BC7
-            MIPS
-            QUALITY highest
-        )
+        if(rel MATCHES "^textures/blocks/")
+            bgfx_compile_texture(
+                FILE ${src}
+                OUTPUT ${out}
+                FORMAT RGBA8
+                MIPS
+            )
+        else()
+            bgfx_compile_texture(
+                FILE ${src}
+                OUTPUT ${out}
+                FORMAT BC7
+                MIPS
+                QUALITY highest
+            )
+        endif()
         list(APPEND outputs ${out})
     endforeach()
 
