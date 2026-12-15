@@ -55,6 +55,12 @@ public:
         return id < m_opaque.size() && m_opaque[id];
     }
 
+    // See-through blocks that are drawn (water), as opposed to air.
+    [[nodiscard]] bool isTranslucent(BlockId id) const
+    {
+        return id != kAir && !isOpaque(id);
+    }
+
     // Texture names in layer order: textureNames()[i] is layer i + 1.
     [[nodiscard]] const std::vector<std::string>& textureNames() const
     {

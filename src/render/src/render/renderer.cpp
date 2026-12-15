@@ -168,6 +168,9 @@ bool Renderer::init(const RendererDesc& desc)
 
     bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
                        desc.clearColor.toRgba(), 1.0F, 0);
+    // Draws are submitted in the order they must be blended in (opaque first,
+    // then translucent back to front); bgfx must not re-sort them.
+    bgfx::setViewMode(kMainView, bgfx::ViewMode::Sequential);
     bgfx::setViewRect(kMainView, 0, 0, static_cast<U16>(m_width),
                       static_cast<U16>(m_height));
     return true;
@@ -181,6 +184,12 @@ void Renderer::resize(int width, int height)
                 m_resetFlags);
     bgfx::setViewRect(kMainView, 0, 0, static_cast<U16>(width),
                       static_cast<U16>(height));
+}
+
+void Renderer::setClearColor(const Color& color)
+{
+    bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
+                       color.toRgba(), 1.0F, 0);
 }
 
 void Renderer::setVsync(bool enabled)

@@ -91,6 +91,9 @@ public:
     // Call when the window's size in pixels changes.
     void resize(int width, int height);
 
+    // The colour the screen is cleared to every frame.
+    void setClearColor(const Color& color);
+
     void setVsync(bool enabled);
     [[nodiscard]] bool vsync() const;
 

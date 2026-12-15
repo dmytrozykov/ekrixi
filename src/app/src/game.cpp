@@ -1,6 +1,7 @@
 #include "game.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 #include <bx/math.h>
@@ -179,6 +180,44 @@ void Game::updateClipPlanes()
     m_camera.setClipPlanes(m_settings.nearClip, farClip);
 }
 
+void Game::updateWater()
+{
+    constexpr render::Color kSky = render::Color::fromRgba(0x87ceebff);
+    // Must match WATER_DEEP_COLOR in shaders/water_fog.sh (0.02, 0.12, 0.30).
+    constexpr render::Color kDeepWater = render::Color::fromRgba(0x051f4cff);
+
+    const bx::Vec3 eye = m_camera.position();
+    bool submerged = false;
+    if (m_world)
+    {
+        const world::BlockId water = m_blocks.find("water");
+        const auto bx = static_cast<core::I32>(std::floor(eye.x));
+        const auto by = static_cast<core::I32>(std::floor(eye.y));
+        const auto bz = static_cast<core::I32>(std::floor(eye.z));
+        submerged = water != world::kAir && m_world->block(bx, by, bz) == water;
+        // The top water block's surface is drawn a little below its top.
+        if (submerged && m_world->block(bx, by + 1, bz) != water)
+        {
+            submerged = eye.y < static_cast<F32>(by + 1) -
+                                    world::ChunkRenderer::kWaterSurfaceDrop;
+        }
+    }
+
+    // The sea is the only water the generator makes, and it fills up to the
+    // sea level. Below that level but out of the water (a cave), nothing is
+    // seen through water, so there is nothing to tint.
+    F32 level = world::ChunkRenderer::kNoWater;
+    if (m_setup.kind == world::GeneratorKind::Basic &&
+        (submerged || eye.y >= static_cast<F32>(m_setup.basic.seaLevel) -
+                        world::ChunkRenderer::kWaterSurfaceDrop))
+    {
+        level = static_cast<F32>(m_setup.basic.seaLevel) -
+                world::ChunkRenderer::kWaterSurfaceDrop;
+    }
+    m_chunkRenderer->setWater({.level = level, .camera = eye});
+    m_renderer->setClearColor(submerged ? kDeepWater : kSky);
+}
+
 void Game::applyScreenSettings()
 {
     SDL_Window* win = window();
@@ -218,6 +257,7 @@ void Game::onRender()
 {
     const core::U64 start = SDL_GetPerformanceCounter();
     updateClipPlanes();
+    updateWater();
     m_renderer->beginFrame(m_camera);
 
     const core::U64 worldStart = SDL_GetPerformanceCounter();
@@ -232,7 +272,8 @@ void Game::onRender()
         m_world->setViewRadius(m_settings.renderDistance);
         m_world->update(m_camera.position(), frustum, *m_chunkRenderer);
         m_timings.worldMs = msSince(worldStart);
-        m_world->setDrawnMeshes(m_chunkRenderer->draw(*m_renderer, frustum));
+        m_world->setDrawnMeshes(m_chunkRenderer->draw(*m_renderer, frustum,
+                                                     m_camera.position()));
     }
 
     bool generate = false;

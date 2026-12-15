@@ -35,6 +35,22 @@ public:
     // can't run pulled draws.
     bool init(const render::Renderer& renderer, const BlockRegistry& registry);
 
+    // Where the water is, for the tint of everything seen through it.
+    struct WaterView
+    {
+        // Y of the water surface; water fills everything below it. A very low
+        // value means no water.
+        core::F32 level = kNoWater;
+        bx::Vec3 camera{0.0F, 0.0F, 0.0F};
+    };
+    static constexpr core::F32 kNoWater = -1.0e9F;
+    // How far water is drawn below the top of its block. Keep in step with
+    // CHUNK_Y_OFFSET in shaders/vs_water.sc.
+    static constexpr core::F32 kWaterSurfaceDrop = 0.125F;
+
+    // Call once a frame before draw().
+    void setWater(const WaterView& water);
+
     // Replaces the GPU quads of the chunk at `position`. An empty mesh
     // removes them.
     void upload(const ChunkPos& position, const ChunkMeshData& data);
@@ -45,9 +61,11 @@ public:
     void clear();
 
     // Submits the chunk meshes inside `frustum` to the renderer's current
-    // frame. Returns how many were submitted.
-    std::size_t draw(render::Renderer& renderer,
-                     const render::Frustum& frustum) const;
+    // frame: all the opaque quads, then the water of the chunks farthest from
+    // `viewer` first, so it blends correctly. Returns how many chunks were
+    // submitted.
+    std::size_t draw(render::Renderer& renderer, const render::Frustum& frustum,
+                     const bx::Vec3& viewer) const;
 
     [[nodiscard]] std::size_t meshCount() const { return m_meshes.size(); }
 
@@ -55,10 +73,18 @@ private:
     // Declared so that, destroyed in reverse order, the material goes before
     // the shader and texture it refers to, and the quads before their pool.
     render::Shader m_shader;
+    render::Shader m_waterShader;
     render::Texture m_textures;
     render::Material m_material;
+    render::Material m_waterMaterial;
     render::BufferPool m_pool;
-    std::unordered_map<ChunkPos, render::PooledBuffer, ChunkPosHash> m_meshes;
+
+    struct ChunkMesh
+    {
+        render::PooledBuffer opaque;
+        render::PooledBuffer translucent;
+    };
+    std::unordered_map<ChunkPos, ChunkMesh, ChunkPosHash> m_meshes;
 };
 
 } // namespace ekrixi::world

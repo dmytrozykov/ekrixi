@@ -35,6 +35,9 @@ private:
     void generateWorld();
     // The camera must see as far as the world is loaded.
     void updateClipPlanes();
+    // Tells the chunk renderer where the water is and clears to the water
+    // colour while the camera is in it.
+    void updateWater();
     // One refresh of the display the window is on.
     void updateFrameBudget();
     // Applies screen mode and resolution changes to the window.

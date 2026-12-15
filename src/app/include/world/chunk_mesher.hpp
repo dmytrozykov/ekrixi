@@ -46,9 +46,11 @@ struct ChunkMeshData
 {
     // kQuadWords words per quad.
     std::vector<core::U32> quadData;
+    // The same for translucent blocks (water), drawn in a later pass.
+    std::vector<core::U32> translucentQuadData;
     // Block faces that are seen, before greedy merging.
     core::U32 visibleFaces = 0;
-    // Quads emitted after greedy merging.
+    // Quads emitted after greedy merging, of both lists.
     core::U32 quads = 0;
 };
 

@@ -173,16 +173,18 @@ struct QuadSpec
 // for 32 blocks.
 static_assert(kChunkSize == 32, "quad fields hold 5 bits of block coordinate");
 
-void emitQuad(ChunkMeshData& mesh, const QuadSpec& quad)
+void emitQuad(ChunkMeshData& mesh, const QuadSpec& quad, bool translucent)
 {
     const auto field = [](int value, unsigned shift)
     { return static_cast<U32>(value) << shift; };
 
-    mesh.quadData.push_back(
+    std::vector<U32>& out =
+        translucent ? mesh.translucentQuadData : mesh.quadData;
+    out.push_back(
         field(quad.col, 0) | field(quad.row, 5) | field(quad.slice, 10) |
         field(quad.width - 1, 15) | field(quad.height - 1, 20) |
         field(static_cast<int>(quad.face), 25));
-    mesh.quadData.push_back(quad.layer);
+    out.push_back(quad.layer);
     ++mesh.quads;
 }
 
@@ -290,13 +292,24 @@ private:
                 mask(slice, r) &= ~span;
             }
 
-            emitQuad(*m_mesh, {.face = m_face,
-                               .slice = slice,
-                               .col = col,
-                               .row = row,
-                               .width = width,
-                               .height = height,
-                               .layer = layer});
+            // Opaque and translucent blocks never share a layer, so a merged
+            // quad is all one kind.
+            std::array<int, 3> pos{};
+            pos.at(static_cast<std::size_t>(m_axes.n)) = slice;
+            pos.at(static_cast<std::size_t>(m_axes.u)) = col;
+            pos.at(static_cast<std::size_t>(m_axes.v)) = row;
+            const bool translucent = m_registry->isTranslucent(
+                m_chunk->get(pos.at(0), pos.at(1), pos.at(2)));
+
+            emitQuad(*m_mesh,
+                     {.face = m_face,
+                      .slice = slice,
+                      .col = col,
+                      .row = row,
+                      .width = width,
+                      .height = height,
+                      .layer = layer},
+                     translucent);
         }
     }
 
