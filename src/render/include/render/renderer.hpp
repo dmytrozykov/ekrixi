@@ -125,6 +125,12 @@ public:
     void drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
                     const Material& material, const Mat4& transform);
 
+    // The same for `items` items of `buffer` from item `firstItem` on. The
+    // range must lie inside the buffer; does nothing when it has no items.
+    void drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
+                    const Material& material, const Mat4& transform,
+                    core::U32 firstItem, core::U32 items);
+
     // Whether the device can run pulled draws: shaders that read storage
     // buffers and take their vertices from gl_VertexID.
     [[nodiscard]] static bool supportsPulling();

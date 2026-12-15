@@ -58,6 +58,10 @@ public:
     // How leaves are drawn from now on; takes effect at the next draw().
     void setLeafStyle(LeafStyle style) { m_leafStyle = style; }
 
+    // Whether draw() skips the opaque quads that face away from the viewer
+    // of each chunk (see facesSeenFrom). Takes effect at the next draw().
+    void setFaceCulling(bool enabled) { m_faceCulling = enabled; }
+
     [[nodiscard]] LeafStyle leafStyle() const { return m_leafStyle; }
 
     // Replaces the GPU quads of the chunk at `position`. An empty mesh
@@ -150,10 +154,13 @@ private:
     render::Material m_debrisMaterial;
     render::BufferPool m_pool;
     LeafStyle m_leafStyle = LeafStyle::Texture;
+    bool m_faceCulling = true;
 
     struct ChunkMesh
     {
         render::PooledBuffer opaque;
+        // Quads of `opaque` per Face, see ChunkMeshData::faceQuads.
+        std::array<core::U32, kFaceCount> faceQuads{};
         render::PooledBuffer translucent;
         // Hexagonal blocks (kHexWords words per run).
         render::PooledBuffer hex;

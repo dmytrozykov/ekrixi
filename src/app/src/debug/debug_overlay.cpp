@@ -518,6 +518,7 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         ImGui::SliderFloat("Far clip##camera", &settings.farClip, 100.0F,
                            100000.0F, "%.0f");
         ImGui::Checkbox("Frustum culling", &settings.frustumCulling);
+        ImGui::Checkbox("Face culling", &settings.faceCulling);
         ImGui::EndTabItem();
     }
     ImGui::EndTabBar();

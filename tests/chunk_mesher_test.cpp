@@ -8,6 +8,7 @@
 
 using ekrixi::test::TestBlocks;
 using namespace ekrixi::world;
+namespace core = ekrixi::core;
 
 TEST_CASE("an empty chunk has no mesh", "[mesher]")
 {
@@ -323,4 +324,117 @@ TEST_CASE("a prop looks the same each time its chunk is meshed",
     Chunk other(ChunkPos{.x = 4, .y = 1, .z = -2});
     other.set(4, 4, 4, TestBlocks::kTallGrass);
     CHECK(meshChunk(other, {}, blocks.registry).propData != first.propData);
+}
+
+TEST_CASE("opaque quads are counted per face", "[mesher][faces]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(5, 5, 5, TestBlocks::kStone);
+
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    for (const core::U32 quads : mesh.faceQuads)
+    {
+        CHECK(quads == 1);
+    }
+}
+
+TEST_CASE("water is not counted in the opaque faces", "[mesher][faces]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(5, 5, 5, TestBlocks::kWater);
+
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    CHECK_FALSE(mesh.translucentQuadData.empty());
+    for (const core::U32 quads : mesh.faceQuads)
+    {
+        CHECK(quads == 0);
+    }
+}
+
+TEST_CASE("the quads of a face are contiguous in face order", "[mesher][faces]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(5, 5, 5, TestBlocks::kStone);
+    chunk.set(9, 5, 5, TestBlocks::kStone);
+
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    core::U32 quad = 0;
+    for (std::size_t face = 0; face < mesh.faceQuads.size(); ++face)
+    {
+        for (core::U32 i = 0; i < mesh.faceQuads.at(face); ++i, ++quad)
+        {
+            const core::U32 word = mesh.quadData.at(quad * kQuadWords);
+            CHECK(((word >> 25) & 7U) == face);
+        }
+    }
+    CHECK(quad * kQuadWords == mesh.quadData.size());
+}
+
+TEST_CASE("a viewer sees the faces that point towards it", "[mesher][faces]")
+{
+    constexpr auto bit = [](Face face)
+    {
+        return static_cast<core::U8>(1U << static_cast<unsigned>(face));
+    };
+    const ChunkPos origin{0, 0, 0};
+
+    // Far along +X, +Y and +Z: only the positive faces.
+    CHECK(facesSeenFrom(origin, 500.0F, 500.0F, 500.0F) ==
+          (bit(Face::PosX) | bit(Face::PosY) | bit(Face::PosZ)));
+    // Far along -X, -Y and -Z: only the negative faces.
+    CHECK(facesSeenFrom(origin, -500.0F, -500.0F, -500.0F) ==
+          (bit(Face::NegX) | bit(Face::NegY) | bit(Face::NegZ)));
+    // Inside: all of them.
+    CHECK(facesSeenFrom(origin, 16.0F, 16.0F, 16.0F) == 0x3F);
+    // On the boundary plane the face is kept.
+    CHECK((facesSeenFrom(origin, 0.0F, 16.0F, 16.0F) & bit(Face::PosX)) != 0);
+    CHECK((facesSeenFrom(origin, 32.0F, 16.0F, 16.0F) & bit(Face::NegX)) != 0);
+    // Chunk position is taken into account.
+    CHECK(facesSeenFrom({2, 0, 0}, 16.0F, 16.0F, 16.0F) ==
+          (0x3F & ~bit(Face::PosX)));
+}
+
+TEST_CASE("faces to draw merge into runs of quads", "[mesher][faces]")
+{
+    // Quads per face: +X 2, -X 3, +Y 0, -Y 4, +Z 5, -Z 6.
+    const std::array<core::U32, kFaceCount> quads = {2, 3, 0, 4, 5, 6};
+
+    SECTION("everything is one run")
+    {
+        const QuadRuns runs = faceRuns(quads, 0x3F);
+        REQUIRE(runs.size == 1);
+        CHECK(runs.runs.at(0).first == 0);
+        CHECK(runs.runs.at(0).count == 20);
+    }
+    SECTION("nothing is no run")
+    {
+        CHECK(faceRuns(quads, 0).size == 0);
+    }
+    SECTION("alternate faces give separate runs")
+    {
+        // +X, +Y (empty), +Z: +X at 0, +Z at 9.
+        const QuadRuns runs = faceRuns(quads, 0b010101);
+        REQUIRE(runs.size == 2);
+        CHECK(runs.runs.at(0).first == 0);
+        CHECK(runs.runs.at(0).count == 2);
+        CHECK(runs.runs.at(1).first == 9);
+        CHECK(runs.runs.at(1).count == 5);
+    }
+    SECTION("an empty face between two seen ones does not split them")
+    {
+        // -X and -Y with the empty +Y between them are one run.
+        const QuadRuns runs = faceRuns(quads, 0b001010);
+        REQUIRE(runs.size == 1);
+        CHECK(runs.runs.at(0).first == 2);
+        CHECK(runs.runs.at(0).count == 7);
+    }
+    SECTION("at most three runs")
+    {
+        const std::array<core::U32, kFaceCount> ones = {1, 1, 1, 1, 1, 1};
+        const QuadRuns runs = faceRuns(ones, 0b010101);
+        CHECK(runs.size == 3);
+    }
 }

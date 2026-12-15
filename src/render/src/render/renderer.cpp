@@ -1,6 +1,7 @@
 #include "render/renderer.hpp"
 
 #include <array>
+#include <cassert>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -376,19 +377,34 @@ void Renderer::drawMesh(const Mesh& mesh, const Material& material,
 void Renderer::drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
                           const Material& material, const Mat4& transform)
 {
-    if (buffer.empty() || layout.wordsPerItem == 0 || !canDraw(material))
+    if (layout.wordsPerItem == 0)
     {
         return;
     }
+    drawPulled(buffer, layout, material, transform, 0,
+               buffer.m_count / layout.wordsPerItem);
+}
+
+void Renderer::drawPulled(const PooledBuffer& buffer, const PullLayout& layout,
+                          const Material& material, const Mat4& transform,
+                          U32 firstItem, U32 items)
+{
+    if (buffer.empty() || layout.wordsPerItem == 0 || items == 0 ||
+        !canDraw(material))
+    {
+        return;
+    }
+    assert((static_cast<U64>(firstItem) + items) * layout.wordsPerItem <=
+           buffer.m_count);
 
     beginDraw(material, nullptr, transform);
     // Offsets stay exact as floats while the page is under 2^24 words.
-    const std::array<F32, 4> pull = {static_cast<F32>(buffer.m_first),
-                                     m_wireframe ? 1.0F : 0.0F, 0.0F, 0.0F};
+    const std::array<F32, 4> pull = {
+        static_cast<F32>(buffer.m_first + (firstItem * layout.wordsPerItem)),
+        m_wireframe ? 1.0F : 0.0F, 0.0F, 0.0F};
     bgfx::setUniform(bgfx::UniformHandle{m_pullUniform}, pull.data());
     bgfx::setBuffer(kPullStage, bgfx::DynamicIndexBufferHandle{buffer.m_buffer},
                     bgfx::Access::Read);
-    const U32 items = buffer.m_count / layout.wordsPerItem;
     bgfx::setVertexCount(
         items * (m_wireframe ? layout.lineVertices : layout.triangleVertices));
 }

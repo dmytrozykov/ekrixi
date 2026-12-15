@@ -51,6 +51,9 @@ struct Settings
     // Debug: false draws and streams every chunk in range, ignoring the view
     // direction. Not saved.
     bool frustumCulling = true;
+    // Debug: false draws the faces of a chunk that point away from the camera
+    // too. Not saved.
+    bool faceCulling = true;
 
     // Debug: true flies a free camera through the world instead of walking.
     // Not saved.

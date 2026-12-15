@@ -191,6 +191,10 @@ void emitQuad(ChunkMeshData& mesh, const QuadSpec& quad, bool translucent)
                   field(quad.height - 1, 20) |
                   field(static_cast<int>(quad.face), 25));
     out.push_back(quad.layer);
+    if (!translucent)
+    {
+        ++mesh.faceQuads.at(static_cast<std::size_t>(quad.face));
+    }
     ++mesh.quads;
 }
 
@@ -526,6 +530,57 @@ void findProps(const Chunk& chunk, const BlockRegistry& registry,
 }
 
 } // namespace
+
+core::U8 facesSeenFrom(const ChunkPos& position, core::F32 x, core::F32 y,
+                       core::F32 z)
+{
+    const std::array<core::F32, 3> viewer = {x, y, z};
+    const std::array<core::I32, 3> cell = {position.x, position.y, position.z};
+    core::U8 seen = 0;
+    for (std::size_t axis = 0; axis < 3; ++axis)
+    {
+        const auto low = static_cast<core::F32>(cell.at(axis) * kChunkSize);
+        const core::F32 high = low + static_cast<core::F32>(kChunkSize);
+        // Face order is +axis, -axis for each axis, see Face.
+        if (viewer.at(axis) >= low)
+        {
+            seen |= static_cast<core::U8>(1U << (axis * 2));
+        }
+        if (viewer.at(axis) <= high)
+        {
+            seen |= static_cast<core::U8>(1U << (axis * 2 + 1));
+        }
+    }
+    return seen;
+}
+
+QuadRuns faceRuns(const std::array<core::U32, kFaceCount>& faceQuads,
+                  core::U8 seen)
+{
+    QuadRuns result;
+    core::U32 offset = 0;
+    for (std::size_t face = 0; face < faceQuads.size(); ++face)
+    {
+        const core::U32 count = faceQuads.at(face);
+        if (((seen >> face) & 1U) != 0 && count != 0)
+        {
+            if (result.size != 0 &&
+                result.runs.at(result.size - 1).first +
+                        result.runs.at(result.size - 1).count ==
+                    offset)
+            {
+                result.runs.at(result.size - 1).count += count;
+            }
+            else
+            {
+                result.runs.at(result.size++) = {.first = offset,
+                                                 .count = count};
+            }
+        }
+        offset += count;
+    }
+    return result;
+}
 
 ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
                         const BlockRegistry& registry,

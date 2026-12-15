@@ -19,6 +19,8 @@ namespace
 
 using core::F32;
 using core::I32;
+using core::U32;
+using core::U8;
 
 // Must match the chunk shader: a quad record is kQuadWords words, and the
 // shader makes 6 vertices out of it (12 edge ends in the wireframe view).
@@ -586,6 +588,7 @@ void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
     }
 
     ChunkMesh& mesh = m_meshes[position];
+    mesh.faceQuads = data.faceQuads;
     if (!m_pool.upload(mesh.opaque, data.quadData) ||
         !m_pool.upload(mesh.translucent, data.translucentQuadData) ||
         !m_pool.upload(mesh.hex, data.hexData) ||
@@ -619,6 +622,7 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
         const ChunkMesh* mesh;
         render::Mat4 model;
         F32 distance; // squared, from the viewer to the chunk's centre
+        U8 seen;      // faces of the chunk the viewer can see, see Face
     };
 
     std::vector<Visible> visible;
@@ -648,9 +652,10 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
         const F32 dx = min.x + half - viewer.x;
         const F32 dy = min.y + half - viewer.y;
         const F32 dz = min.z + half - viewer.z;
-        visible.push_back({&mesh,
-                           render::Mat4::translation(min.x, min.y, min.z),
-                           (dx * dx) + (dy * dy) + (dz * dz)});
+        visible.push_back(
+            {&mesh, render::Mat4::translation(min.x, min.y, min.z),
+             (dx * dx) + (dy * dy) + (dz * dz),
+             facesSeenFrom(position, viewer.x, viewer.y, viewer.z)});
     }
 
     // Nearest first, so the depth test rejects what is behind. Drawing one
@@ -669,7 +674,22 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
         }
     };
 
-    drawAll(&ChunkMesh::opaque, kQuadLayout, m_material);
+    for (const Visible& chunk : visible)
+    {
+        if (!m_faceCulling)
+        {
+            renderer.drawPulled(chunk.mesh->opaque, kQuadLayout, m_material,
+                                chunk.model);
+            continue;
+        }
+        const QuadRuns runs = faceRuns(chunk.mesh->faceQuads, chunk.seen);
+        for (U32 i = 0; i < runs.size; ++i)
+        {
+            renderer.drawPulled(chunk.mesh->opaque, kQuadLayout, m_material,
+                                chunk.model, runs.runs.at(i).first,
+                                runs.runs.at(i).count);
+        }
+    }
     drawAll(&ChunkMesh::hex, kHexLayout, m_hexMaterial);
     drawAll(&ChunkMesh::props, kPropLayout, m_propMaterial);
     drawAll(&ChunkMesh::branches, kBranchLayout, m_branchMaterial);

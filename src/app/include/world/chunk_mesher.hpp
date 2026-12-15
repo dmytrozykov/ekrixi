@@ -76,8 +76,11 @@ struct ChunkNeighbours
 
 struct ChunkMeshData
 {
-    // kQuadWords words per quad.
+    // kQuadWords words per quad. The quads of one face direction are
+    // contiguous, in Face order: faceQuads says how many each has.
     std::vector<core::U32> quadData;
+    // Quads of quadData per Face.
+    std::array<core::U32, kFaceCount> faceQuads{};
     // The same for translucent blocks (water), drawn in a later pass.
     std::vector<core::U32> translucentQuadData;
     // kHexWords words per vertical run of a hexagonal block, drawn in the
@@ -100,6 +103,31 @@ struct ChunkMeshData
     // Quads emitted after greedy merging, of both lists.
     core::U32 quads = 0;
 };
+
+// The faces of the chunk at `position` that a viewer at (x, y, z) can see from
+// outside it: bit `Face` is set unless the viewer is behind that face's plane,
+// where it faces away. The viewer standing on a plane, or inside the chunk,
+// sees both faces of that axis.
+[[nodiscard]] core::U8 facesSeenFrom(const ChunkPos& position, core::F32 x,
+                                     core::F32 y, core::F32 z);
+
+// A stretch of consecutive quads of a chunk's quadData.
+struct QuadRun
+{
+    core::U32 first = 0;
+    core::U32 count = 0;
+};
+
+// The quads to draw to show the faces in `seen` (bit per Face, see
+// facesSeenFrom), merged into as few runs as the layout allows: at most three.
+struct QuadRuns
+{
+    std::array<QuadRun, kFaceCount / 2> runs{};
+    core::U32 size = 0;
+};
+
+[[nodiscard]] QuadRuns
+faceRuns(const std::array<core::U32, kFaceCount>& faceQuads, core::U8 seen);
 
 // Builds the mesh of one chunk on the CPU (no bgfx calls, safe on any thread):
 //

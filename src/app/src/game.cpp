@@ -792,6 +792,7 @@ void Game::onRender()
     updateClipPlanes();
     updateWater();
     m_chunkRenderer->setLeafStyle(m_settings.leafStyle);
+    m_chunkRenderer->setFaceCulling(m_settings.faceCulling);
     m_renderer->beginFrame(m_camera);
 
     const core::U64 worldStart = SDL_GetPerformanceCounter();
