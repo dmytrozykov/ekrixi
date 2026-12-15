@@ -3,6 +3,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,6 +13,13 @@
 
 namespace ekrixi::world
 {
+
+// One kind of item and how many of it a recipe takes.
+struct Ingredient
+{
+    BlockId item = kAir;
+    core::U8 count = 1;
+};
 
 // The set of block types, loaded from data files so content can be added
 // without touching C++. Every <name>.json in the directory is one block:
@@ -41,7 +49,16 @@ namespace ekrixi::world
 //     (default: itself, always);
 //   "needs_support": true: it goes when the block under it does;
 //   "sprite": true: as an item in the world it is a thick flat picture of its
-//     icon, not a cube.
+//     icon, not a cube;
+//   "material": "wood", "stone", "soil" or "plant": what the block is made of,
+//     which tools work on it;
+//   "tool": {"material": <material>, "speed": <factor>}: as the held item,
+//     breaks blocks of that material <factor> times faster, and makes ones
+//     that can't be broken by hand (trunks) breakable;
+//   "max_stack": most of the item in one inventory slot (default 64);
+//   "recipe": {<item name>: <count>, ...}: what crafting one of it takes;
+//   "drops": {..., "tool_chance": 0..1}: the chance used instead of "chance"
+//     when the held tool matches the block's material.
 //
 // Face keys, most specific first: east (+X), west (-X), top (+Y), bottom (-Y),
 // north (+Z), south (-Z), then "side" (the four horizontal faces), then "all".
@@ -150,16 +167,49 @@ public:
         return id < m_traits.size() ? m_traits[id].breakSeconds : 1.0F;
     }
 
-    // What breaking `id` gives, if `roll` (0..1) is below its chance; kAir
-    // otherwise.
-    [[nodiscard]] BlockId drop(BlockId id, core::F32 roll) const
+    // Seconds breaking `block` takes with `held` in hand; nothing if it can't
+    // be broken that way (a trunk without an axe).
+    [[nodiscard]] std::optional<core::F32> breakSeconds(BlockId block,
+                                                        BlockId held) const
+    {
+        const bool tool = toolFits(block, held);
+        if (!tool && !isHandBreakable(block))
+        {
+            return std::nullopt;
+        }
+        return tool ? breakSeconds(block) / m_traits.at(held).toolSpeed
+                    : breakSeconds(block);
+    }
+
+    // What breaking `id` with `held` in hand gives, if `roll` (0..1) is below
+    // its chance; kAir otherwise.
+    [[nodiscard]] BlockId drop(BlockId id, core::F32 roll,
+                               BlockId held = kAir) const
     {
         if (id >= m_traits.size())
         {
             return kAir;
         }
         const Traits& traits = m_traits[id];
-        return roll < traits.dropChance ? traits.dropItem : kAir;
+        const core::F32 chance =
+            toolFits(id, held) && traits.toolDropChance >= 0
+                ? traits.toolDropChance
+                : traits.dropChance;
+        return roll < chance ? traits.dropItem : kAir;
+    }
+
+    // Most of `id` one inventory slot holds.
+    [[nodiscard]] core::U8 maxStack(BlockId id) const
+    {
+        return id < m_traits.size() ? m_traits[id].maxStack : core::U8{64};
+    }
+
+    // What crafting one of `id` takes; empty if it can't be crafted.
+    [[nodiscard]] std::span<const Ingredient> recipe(BlockId id) const
+    {
+        return id < m_traits.size()
+                   ? std::span<const Ingredient>(m_traits[id].recipe)
+                   : std::span<const Ingredient>();
     }
 
     // The box the block fills in its cell, for the outline: min then max, in
@@ -216,7 +266,30 @@ private:
         core::F32 breakSeconds = 1.0F;
         BlockId dropItem = kAir;
         core::F32 dropChance = 1.0F;
+        core::F32 toolDropChance = -1.0F; // negative: same as dropChance
+        std::string material;             // empty: none
+        std::string toolMaterial;         // empty: not a tool
+        core::F32 toolSpeed = 1.0F;
+        core::U8 maxStack = 64;
+        std::vector<Ingredient> recipe;
     };
+
+    static Traits airTraits()
+    {
+        Traits traits;
+        traits.placeable = false;
+        traits.replaceable = true;
+        traits.dropChance = 0.0F;
+        return traits;
+    }
+
+    // Whether `held` is a tool for the material of `block`.
+    [[nodiscard]] bool toolFits(BlockId block, BlockId held) const
+    {
+        return block < m_traits.size() && held < m_traits.size() &&
+               !m_traits[block].material.empty() &&
+               m_traits[block].material == m_traits[held].toolMaterial;
+    }
 
     core::U16 internTexture(const std::string& name);
 
@@ -230,8 +303,7 @@ private:
     // Indexed by BlockId.
     std::vector<BlockShape> m_shape{BlockShape::Cube};
     // Indexed by BlockId.
-    std::vector<Traits> m_traits{
-        Traits{.placeable = false, .replaceable = true, .dropChance = 0.0F}};
+    std::vector<Traits> m_traits{airTraits()};
     // Indexed by BlockId.
     std::vector<bool> m_handBreakable{false};
     // Indexed by BlockId.

@@ -63,6 +63,8 @@ bool Game::onInit()
     // Blocks come from assets/blocks/*.json; their textures are stacked into
     // one array that the chunk shader indexes by layer.
     m_blocks.load("assets/blocks");
+    m_inventory = gameplay::Inventory([this](world::BlockId id)
+                                      { return m_blocks.maxStack(id); });
 
     m_chunkRenderer = std::make_unique<world::ChunkRenderer>();
     if (!m_chunkRenderer->init(m_blocks))
@@ -486,20 +488,23 @@ void Game::updateEdit(F32 dt)
     m_editCooldown = std::max(0.0F, m_editCooldown - dt);
     const bool breakHeld =
         in.isMouseButtonDown(SDL_BUTTON_LEFT) && m_editCooldown <= 0.0F;
-    // Some blocks (trunks) can't be broken by hand: aiming at one is like
-    // aiming at nothing, so no cracks show and no progress builds.
+    // Some blocks (trunks) can't be broken without the right tool: aiming at
+    // one is like aiming at nothing, so no cracks show and no progress builds.
+    const world::BlockId held = m_inventory.current().block;
     std::optional<gameplay::Cell> cell;
-    if (m_target && m_blocks.isHandBreakable(
-                        m_world->block(m_target->x, m_target->y, m_target->z)))
+    std::optional<F32> seconds;
+    if (m_target)
     {
-        cell = gameplay::Cell{
-            .x = m_target->x, .y = m_target->y, .z = m_target->z};
+        seconds = m_blocks.breakSeconds(
+            m_world->block(m_target->x, m_target->y, m_target->z), held);
+        if (seconds)
+        {
+            cell = gameplay::Cell{
+                .x = m_target->x, .y = m_target->y, .z = m_target->z};
+        }
     }
-    const world::BlockId aimed =
-        cell ? m_world->block(cell->x, cell->y, cell->z) : world::kAir;
-    const bool broke = m_breaking.update(dt, cell, breakHeld,
-                                         cell ? m_blocks.breakSeconds(aimed)
-                                              : gameplay::kBreakSeconds);
+    const bool broke = m_breaking.update(
+        dt, cell, breakHeld, seconds.value_or(gameplay::kBreakSeconds));
     if (broke && cell)
     {
         breakBlock(*cell);
@@ -568,7 +573,8 @@ void Game::breakBlock(const gameplay::Cell& cell)
 void Game::spawnDrop(world::BlockId block, const gameplay::Cell& cell)
 {
     const world::BlockId item = m_blocks.drop(
-        block, std::uniform_real_distribution<F32>(0.0F, 1.0F)(m_debrisRandom));
+        block, std::uniform_real_distribution<F32>(0.0F, 1.0F)(m_debrisRandom),
+        m_inventory.current().block);
     if (item != world::kAir)
     {
         m_drops.spawnBreak(item, cell);
@@ -599,7 +605,7 @@ void Game::generateWorld()
     m_world.reset();
     m_chunkRenderer->clear();
     m_hud.setInventoryOpen(false);
-    m_inventory = {};
+    m_inventory.clear();
     m_health.reset();
     m_breaking.reset();
     m_drops.clear();

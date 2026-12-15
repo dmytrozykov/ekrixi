@@ -6,8 +6,10 @@
   "break_seconds": 0.05,
   "drops": {
     "item": "string",
-    "chance": 0.12
+    "chance": 0.12,
+    "tool_chance": 0.5
   },
+  "material": "plant",
   "textures": {
     "all": "grass_top"
   }

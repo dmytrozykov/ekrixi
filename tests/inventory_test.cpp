@@ -143,3 +143,80 @@ TEST_CASE("version changes with every edit", "[inventory]")
     inv.takeOne(0);
     CHECK(inv.version() != v1);
 }
+
+namespace
+{
+constexpr ekrixi::world::BlockId kTool = 3;
+
+// Tools hold one to a slot; everything else the usual 64.
+Inventory withTools()
+{
+    return Inventory(
+        [](ekrixi::world::BlockId block)
+        { return static_cast<ekrixi::core::U8>(block == kTool ? 1 : 64); });
+}
+} // namespace
+
+TEST_CASE("a stack limit of one gives each item its own slot", "[inventory]")
+{
+    Inventory inv = withTools();
+    CHECK(inv.add(kTool, 3) == 0);
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        CHECK(inv.slot(i).count == 1);
+    }
+    CHECK(inv.slot(3).empty());
+    inv.add(kDirt, 70);
+    CHECK(inv.slot(3).count == 64);
+    CHECK(inv.slot(4).count == 6);
+}
+
+TEST_CASE("a full bag takes no more tools", "[inventory]")
+{
+    Inventory inv = withTools();
+    CHECK(inv.add(kTool, Inventory::kSlots) == 0);
+    CHECK_FALSE(inv.canAccept(kTool));
+    CHECK(inv.add(kTool, 1) == 1);
+}
+
+TEST_CASE("move does not merge past the stack limit", "[inventory]")
+{
+    Inventory inv = withTools();
+    inv.add(kTool, 2);
+    inv.move(0, 1);
+    CHECK(inv.slot(0).count == 1);
+    CHECK(inv.slot(1).count == 1);
+}
+
+TEST_CASE("count and remove work across slots", "[inventory]")
+{
+    Inventory inv;
+    inv.add(kDirt, 70); // 64 + 6
+    inv.add(kStone, 2);
+    CHECK(inv.count(kDirt) == 70);
+    CHECK(inv.count(kStone) == 2);
+    CHECK(inv.count(9) == 0);
+
+    CHECK_FALSE(inv.remove(kDirt, 71));
+    CHECK(inv.count(kDirt) == 70);
+
+    CHECK(inv.remove(kDirt, 10)); // the last slot goes first
+    CHECK(inv.slot(0).count == 60);
+    CHECK(inv.slot(1).empty());
+    CHECK(inv.slot(1).block == 0);
+    CHECK(inv.count(kDirt) == 60);
+}
+
+TEST_CASE("clear empties the bag and keeps the stack limit", "[inventory]")
+{
+    Inventory inv = withTools();
+    inv.add(kTool, 2);
+    inv.select(3);
+    const auto before = inv.version();
+    inv.clear();
+    CHECK(inv.slot(0).empty());
+    CHECK(inv.selected() == 0);
+    CHECK(inv.version() != before);
+    inv.add(kTool, 2);
+    CHECK(inv.slot(0).count == 1);
+}

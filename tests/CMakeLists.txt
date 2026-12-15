@@ -6,6 +6,7 @@ add_executable(ekrixi_tests
     block_registry_test.cpp
     break_progress_test.cpp
     camera_bob_test.cpp
+    crafting_test.cpp
     chunk_mesher_test.cpp
     drop_world_test.cpp
     chunk_test.cpp

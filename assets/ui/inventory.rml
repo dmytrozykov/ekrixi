@@ -23,7 +23,7 @@
             background-color: #00000070;
         }
 
-        .panel
+        .main
         {
             padding: 1.5vh;
             background-color: #1c1c1ce6;
@@ -32,8 +32,18 @@
 
         h1
         {
+            display: block;
             font-size: 18px;
             margin: 0px 0px 1vh 0px;
+            text-align: center;
+        }
+
+        h2
+        {
+            display: block;
+            font-size: 15px;
+            margin: 0px 0px 1vh 0px;
+            text-align: center;
         }
 
         .slot
@@ -47,62 +57,186 @@
             flex-direction: row;
         }
 
-        .gap
+        .mid
         {
-            height: 1.5vh;
+            justify-content: center;
+        }
+
+        /* The craftable items on top, the recipe and the bag below. */
+        .lower
+        {
+            display: flex;
+            flex-direction: row;
+            align-items: stretch;
+            margin-top: 1.5vh;
+        }
+
+        .sub
+        {
+            box-sizing: border-box;
+            padding: 1.2vh;
+            background-color: #00000050;
+            border: 2px #000000a0;
+        }
+
+        .craft
+        {
+            width: 30vh;
+            min-width: 230px;
+            margin-right: 1.5vh;
+        }
+
+        /* Space above the row that follows; empty spacer divs collapse. */
+        .sep
+        {
+            margin-top: 2.5vh;
+        }
+
+        /* The items to pick from and what the recipe takes: slots that are
+           not dragged. */
+        .slot.pick,
+        .slot.need,
+        .slot.result
+        {
+            drag: none;
+        }
+
+        .slot.pick.ready
+        {
+            border: 2px #78c878e6;
+        }
+
+        .slot.pick.selected
+        {
+            border: 4px #ffffffe6;
+        }
+
+        .slot.need.ok
+        {
+            border: 2px #78c878e6;
+        }
+
+        .slot.need.lack
+        {
+            border: 2px #c84040e6;
+        }
+
+        .slot.need.lack span.count
+        {
+            color: #ff8080;
+        }
+
+        .slot.result
+        {
+            border: 2px #646464dc;
+        }
+
+        .slot.result img
+        {
+            image-color: #ffffff60;
+        }
+
+        .slot.result.ready
+        {
+            border: 4px #78c878e6;
+        }
+
+        .slot.result.ready img
+        {
+            image-color: #ffffff;
+        }
+
+        .slot.result.ready:hover
+        {
+            background-color: #3f5a3fe8;
+        }
+
+        .note
+        {
+            display: block;
+            margin-top: 0.8vh;
+            font-size: 12px;
+            text-align: center;
+            color: #ffffffa0;
+        }
+
+        /* Name of the item under the mouse; placed per frame. */
+        #tooltip
+        {
+            display: none;
+            position: absolute;
+            left: 0px;
+            top: 0px;
+            pointer-events: none;
+            padding: 3px 8px;
+            background-color: #101010f0;
+            border: 2px #000000c8;
+            color: #ffffff;
         }
     </style>
 </head>
 <body>
     <div class="screen">
-        <div class="panel">
-            <h1>Inventory</h1>
-            <div class="row">
-                <div class="slot" id="inv9" slot="9"><img id="invicon9"/><span class="count" id="invcount9"></span></div>
-                <div class="slot" id="inv10" slot="10"><img id="invicon10"/><span class="count" id="invcount10"></span></div>
-                <div class="slot" id="inv11" slot="11"><img id="invicon11"/><span class="count" id="invcount11"></span></div>
-                <div class="slot" id="inv12" slot="12"><img id="invicon12"/><span class="count" id="invcount12"></span></div>
-                <div class="slot" id="inv13" slot="13"><img id="invicon13"/><span class="count" id="invcount13"></span></div>
-                <div class="slot" id="inv14" slot="14"><img id="invicon14"/><span class="count" id="invcount14"></span></div>
-                <div class="slot" id="inv15" slot="15"><img id="invicon15"/><span class="count" id="invcount15"></span></div>
-                <div class="slot" id="inv16" slot="16"><img id="invicon16"/><span class="count" id="invcount16"></span></div>
-                <div class="slot" id="inv17" slot="17"><img id="invicon17"/><span class="count" id="invcount17"></span></div>
-            </div>
-            <div class="row">
-                <div class="slot" id="inv18" slot="18"><img id="invicon18"/><span class="count" id="invcount18"></span></div>
-                <div class="slot" id="inv19" slot="19"><img id="invicon19"/><span class="count" id="invcount19"></span></div>
-                <div class="slot" id="inv20" slot="20"><img id="invicon20"/><span class="count" id="invcount20"></span></div>
-                <div class="slot" id="inv21" slot="21"><img id="invicon21"/><span class="count" id="invcount21"></span></div>
-                <div class="slot" id="inv22" slot="22"><img id="invicon22"/><span class="count" id="invcount22"></span></div>
-                <div class="slot" id="inv23" slot="23"><img id="invicon23"/><span class="count" id="invcount23"></span></div>
-                <div class="slot" id="inv24" slot="24"><img id="invicon24"/><span class="count" id="invcount24"></span></div>
-                <div class="slot" id="inv25" slot="25"><img id="invicon25"/><span class="count" id="invcount25"></span></div>
-                <div class="slot" id="inv26" slot="26"><img id="invicon26"/><span class="count" id="invcount26"></span></div>
-            </div>
-            <div class="row">
-                <div class="slot" id="inv27" slot="27"><img id="invicon27"/><span class="count" id="invcount27"></span></div>
-                <div class="slot" id="inv28" slot="28"><img id="invicon28"/><span class="count" id="invcount28"></span></div>
-                <div class="slot" id="inv29" slot="29"><img id="invicon29"/><span class="count" id="invcount29"></span></div>
-                <div class="slot" id="inv30" slot="30"><img id="invicon30"/><span class="count" id="invcount30"></span></div>
-                <div class="slot" id="inv31" slot="31"><img id="invicon31"/><span class="count" id="invcount31"></span></div>
-                <div class="slot" id="inv32" slot="32"><img id="invicon32"/><span class="count" id="invcount32"></span></div>
-                <div class="slot" id="inv33" slot="33"><img id="invicon33"/><span class="count" id="invcount33"></span></div>
-                <div class="slot" id="inv34" slot="34"><img id="invicon34"/><span class="count" id="invcount34"></span></div>
-                <div class="slot" id="inv35" slot="35"><img id="invicon35"/><span class="count" id="invcount35"></span></div>
-            </div>
-            <div class="gap"></div>
-            <div class="row">
-                <div class="slot" id="inv0" slot="0"><img id="invicon0"/><span class="count" id="invcount0"></span></div>
-                <div class="slot" id="inv1" slot="1"><img id="invicon1"/><span class="count" id="invcount1"></span></div>
-                <div class="slot" id="inv2" slot="2"><img id="invicon2"/><span class="count" id="invcount2"></span></div>
-                <div class="slot" id="inv3" slot="3"><img id="invicon3"/><span class="count" id="invcount3"></span></div>
-                <div class="slot" id="inv4" slot="4"><img id="invicon4"/><span class="count" id="invcount4"></span></div>
-                <div class="slot" id="inv5" slot="5"><img id="invicon5"/><span class="count" id="invcount5"></span></div>
-                <div class="slot" id="inv6" slot="6"><img id="invicon6"/><span class="count" id="invcount6"></span></div>
-                <div class="slot" id="inv7" slot="7"><img id="invicon7"/><span class="count" id="invcount7"></span></div>
-                <div class="slot" id="inv8" slot="8"><img id="invicon8"/><span class="count" id="invcount8"></span></div>
+        <div class="main">
+            <h1>Crafting</h1>
+            <div class="row mid" id="recipe-list"></div>
+            <div class="lower">
+                <div class="sub craft">
+                    <h2 id="craft-title"></h2>
+                    <div class="row mid" id="needs"></div>
+                    <div class="row mid sep" id="result-box"></div>
+                    <div class="note">Click the item to craft it</div>
+                </div>
+                <div class="sub">
+                    <h2>Inventory</h2>
+                    <div class="row">
+                        <div class="slot" id="inv9" slot="9"><img id="invicon9"/><span class="count" id="invcount9"></span></div>
+                        <div class="slot" id="inv10" slot="10"><img id="invicon10"/><span class="count" id="invcount10"></span></div>
+                        <div class="slot" id="inv11" slot="11"><img id="invicon11"/><span class="count" id="invcount11"></span></div>
+                        <div class="slot" id="inv12" slot="12"><img id="invicon12"/><span class="count" id="invcount12"></span></div>
+                        <div class="slot" id="inv13" slot="13"><img id="invicon13"/><span class="count" id="invcount13"></span></div>
+                        <div class="slot" id="inv14" slot="14"><img id="invicon14"/><span class="count" id="invcount14"></span></div>
+                        <div class="slot" id="inv15" slot="15"><img id="invicon15"/><span class="count" id="invcount15"></span></div>
+                        <div class="slot" id="inv16" slot="16"><img id="invicon16"/><span class="count" id="invcount16"></span></div>
+                        <div class="slot" id="inv17" slot="17"><img id="invicon17"/><span class="count" id="invcount17"></span></div>
+                    </div>
+                    <div class="row">
+                        <div class="slot" id="inv18" slot="18"><img id="invicon18"/><span class="count" id="invcount18"></span></div>
+                        <div class="slot" id="inv19" slot="19"><img id="invicon19"/><span class="count" id="invcount19"></span></div>
+                        <div class="slot" id="inv20" slot="20"><img id="invicon20"/><span class="count" id="invcount20"></span></div>
+                        <div class="slot" id="inv21" slot="21"><img id="invicon21"/><span class="count" id="invcount21"></span></div>
+                        <div class="slot" id="inv22" slot="22"><img id="invicon22"/><span class="count" id="invcount22"></span></div>
+                        <div class="slot" id="inv23" slot="23"><img id="invicon23"/><span class="count" id="invcount23"></span></div>
+                        <div class="slot" id="inv24" slot="24"><img id="invicon24"/><span class="count" id="invcount24"></span></div>
+                        <div class="slot" id="inv25" slot="25"><img id="invicon25"/><span class="count" id="invcount25"></span></div>
+                        <div class="slot" id="inv26" slot="26"><img id="invicon26"/><span class="count" id="invcount26"></span></div>
+                    </div>
+                    <div class="row">
+                        <div class="slot" id="inv27" slot="27"><img id="invicon27"/><span class="count" id="invcount27"></span></div>
+                        <div class="slot" id="inv28" slot="28"><img id="invicon28"/><span class="count" id="invcount28"></span></div>
+                        <div class="slot" id="inv29" slot="29"><img id="invicon29"/><span class="count" id="invcount29"></span></div>
+                        <div class="slot" id="inv30" slot="30"><img id="invicon30"/><span class="count" id="invcount30"></span></div>
+                        <div class="slot" id="inv31" slot="31"><img id="invicon31"/><span class="count" id="invcount31"></span></div>
+                        <div class="slot" id="inv32" slot="32"><img id="invicon32"/><span class="count" id="invcount32"></span></div>
+                        <div class="slot" id="inv33" slot="33"><img id="invicon33"/><span class="count" id="invcount33"></span></div>
+                        <div class="slot" id="inv34" slot="34"><img id="invicon34"/><span class="count" id="invcount34"></span></div>
+                        <div class="slot" id="inv35" slot="35"><img id="invicon35"/><span class="count" id="invcount35"></span></div>
+                    </div>
+                    <div class="row sep">
+                        <div class="slot" id="inv0" slot="0"><img id="invicon0"/><span class="count" id="invcount0"></span></div>
+                        <div class="slot" id="inv1" slot="1"><img id="invicon1"/><span class="count" id="invcount1"></span></div>
+                        <div class="slot" id="inv2" slot="2"><img id="invicon2"/><span class="count" id="invcount2"></span></div>
+                        <div class="slot" id="inv3" slot="3"><img id="invicon3"/><span class="count" id="invcount3"></span></div>
+                        <div class="slot" id="inv4" slot="4"><img id="invicon4"/><span class="count" id="invcount4"></span></div>
+                        <div class="slot" id="inv5" slot="5"><img id="invicon5"/><span class="count" id="invcount5"></span></div>
+                        <div class="slot" id="inv6" slot="6"><img id="invicon6"/><span class="count" id="invcount6"></span></div>
+                        <div class="slot" id="inv7" slot="7"><img id="invicon7"/><span class="count" id="invcount7"></span></div>
+                        <div class="slot" id="inv8" slot="8"><img id="invicon8"/><span class="count" id="invcount8"></span></div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
+    <div id="tooltip"></div>
 </body>
 </rml>

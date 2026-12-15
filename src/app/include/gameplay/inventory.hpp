@@ -3,6 +3,8 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
+#include <utility>
 
 #include "core/core.hpp"
 #include "world/block.hpp"
@@ -23,6 +25,13 @@ struct ItemStack
 class Inventory
 {
 public:
+    // Most of a block one slot holds; kMaxStack for every block by default.
+    using StackLimit = std::function<core::U8(world::BlockId)>;
+
+    Inventory() = default;
+
+    explicit Inventory(StackLimit limit) : m_limit(std::move(limit)) {}
+
     static constexpr std::size_t kHotbar = 9;
     static constexpr std::size_t kSlots = 36;
     static constexpr core::U8 kMaxStack = 64;
@@ -34,11 +43,21 @@ public:
     // Whether at least one more of `block` fits.
     [[nodiscard]] bool canAccept(world::BlockId block) const;
 
+    // How many of `block` are carried in all.
+    [[nodiscard]] core::U32 count(world::BlockId block) const;
+
+    // Takes `count` of `block` out, from the last slots first. Does nothing and
+    // returns false if there are fewer than that.
+    bool remove(world::BlockId block, core::U32 count);
+
+    // Empties every slot; the stack limit stays.
+    void clear();
+
     // Takes one block out of `slot`; false if it is empty or out of range.
     bool takeOne(std::size_t slot);
 
     // Drag and drop: an empty target takes the stack, the same block merges
-    // up to kMaxStack (the rest stays in `from`), another block swaps.
+    // up to the stack limit (the rest stays in `from`), another block swaps.
     void move(std::size_t from, std::size_t to);
 
     // Empty for an out-of-range slot.
@@ -58,6 +77,9 @@ public:
     [[nodiscard]] core::U32 version() const { return m_version; }
 
 private:
+    [[nodiscard]] core::U8 limit(world::BlockId block) const;
+
+    StackLimit m_limit;
     std::array<ItemStack, kSlots> m_slots{};
     std::size_t m_selected = 0;
     core::U32 m_version = 0;

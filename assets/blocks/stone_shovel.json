@@ -1,0 +1,17 @@
+{
+  "label": "Stone shovel",
+  "icon": "stone_shovel",
+  "placeable": false,
+  "sprite": true,
+  "max_stack": 1,
+  "tool": {
+    "material": "soil",
+    "speed": 3
+  },
+  "recipe": {
+    "stick": 2, "string": 1, "pebble": 1
+  },
+  "textures": {
+    "all": "stone_shovel"
+  }
+}

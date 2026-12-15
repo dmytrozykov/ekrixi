@@ -6,6 +6,11 @@
 namespace ekrixi::gameplay
 {
 
+core::U8 Inventory::limit(world::BlockId block) const
+{
+    return m_limit ? std::max<core::U8>(1, m_limit(block)) : kMaxStack;
+}
+
 core::U32 Inventory::add(world::BlockId block, core::U32 count)
 {
     if (block == world::kAir)
@@ -26,7 +31,8 @@ core::U32 Inventory::add(world::BlockId block, core::U32 count)
             {
                 continue;
             }
-            const auto room = static_cast<core::U32>(kMaxStack - stack.count);
+            const auto room =
+                static_cast<core::U32>(std::max(0, limit(block) - stack.count));
             const core::U32 put = std::min(room, count);
             if (put == 0)
             {
@@ -45,12 +51,56 @@ bool Inventory::canAccept(world::BlockId block) const
 {
     return block != world::kAir &&
            std::ranges::any_of(m_slots,
-                               [block](const ItemStack& stack)
+                               [this, block](const ItemStack& stack)
                                {
                                    return stack.empty() ||
                                           (stack.block == block &&
-                                           stack.count < kMaxStack);
+                                           stack.count < limit(block));
                                });
+}
+
+core::U32 Inventory::count(world::BlockId block) const
+{
+    core::U32 total = 0;
+    for (const ItemStack& stack : m_slots)
+    {
+        if (!stack.empty() && stack.block == block)
+        {
+            total += stack.count;
+        }
+    }
+    return total;
+}
+
+bool Inventory::remove(world::BlockId block, core::U32 count)
+{
+    if (this->count(block) < count)
+    {
+        return false;
+    }
+    for (auto it = m_slots.rbegin(); it != m_slots.rend() && count > 0; ++it)
+    {
+        if (it->empty() || it->block != block)
+        {
+            continue;
+        }
+        const core::U32 taken = std::min<core::U32>(count, it->count);
+        it->count = static_cast<core::U8>(it->count - taken);
+        if (it->empty())
+        {
+            *it = {};
+        }
+        count -= taken;
+    }
+    ++m_version;
+    return true;
+}
+
+void Inventory::clear()
+{
+    m_slots = {};
+    m_selected = 0;
+    ++m_version;
 }
 
 bool Inventory::takeOne(std::size_t slot)
@@ -85,7 +135,8 @@ void Inventory::move(std::size_t from, std::size_t to)
     else if (target.block == source.block)
     {
         const auto moved = static_cast<core::U8>(
-            std::min<int>(kMaxStack - target.count, source.count));
+            std::max(0, std::min<int>(limit(target.block) - target.count,
+                                      source.count)));
         target.count = static_cast<core::U8>(target.count + moved);
         source.count = static_cast<core::U8>(source.count - moved);
         if (source.empty())

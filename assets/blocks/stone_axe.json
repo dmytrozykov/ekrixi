@@ -1,0 +1,17 @@
+{
+  "label": "Stone axe",
+  "icon": "stone_axe",
+  "placeable": false,
+  "sprite": true,
+  "max_stack": 1,
+  "tool": {
+    "material": "wood",
+    "speed": 3
+  },
+  "recipe": {
+    "stick": 1, "string": 1, "pebble": 2
+  },
+  "textures": {
+    "all": "stone_axe"
+  }
+}

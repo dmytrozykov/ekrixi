@@ -171,6 +171,7 @@ std::size_t BlockRegistry::load(const std::string& relDir)
     std::size_t loaded = 0;
     const std::size_t firstNew = m_blocks.size();
     std::vector<std::string> dropNames;
+    std::vector<std::vector<std::pair<std::string, core::U8>>> recipeNames;
     for (const std::string& file : files)
     {
         std::string path = dir;
@@ -261,6 +262,37 @@ std::size_t BlockRegistry::load(const std::string& relDir)
         {
             traits.breakSeconds = seconds->get<core::F32>();
         }
+        traits.material = readString(json, "material").value_or("");
+        if (const auto tool = json.find("tool");
+            tool != json.end() && tool->is_object())
+        {
+            traits.toolMaterial = readString(*tool, "material").value_or("");
+            const auto speed = tool->find("speed");
+            if (speed != tool->end() && speed->is_number())
+            {
+                traits.toolSpeed = std::max(0.01F, speed->get<core::F32>());
+            }
+        }
+        if (const auto stack = json.find("max_stack");
+            stack != json.end() && stack->is_number_integer())
+        {
+            traits.maxStack =
+                static_cast<core::U8>(std::clamp(stack->get<int>(), 1, 255));
+        }
+        recipeNames.emplace_back();
+        if (const auto recipe = json.find("recipe");
+            recipe != json.end() && recipe->is_object())
+        {
+            for (const auto& [item, amount] : recipe->items())
+            {
+                if (amount.is_number_integer())
+                {
+                    recipeNames.back().emplace_back(
+                        item, static_cast<core::U8>(
+                                  std::clamp(amount.get<int>(), 1, 255)));
+                }
+            }
+        }
         const auto drops = json.find("drops");
         if (drops != json.end() && drops->is_object())
         {
@@ -269,6 +301,11 @@ std::size_t BlockRegistry::load(const std::string& relDir)
             traits.dropChance = chance != drops->end() && chance->is_number()
                                     ? chance->get<core::F32>()
                                     : 1.0F;
+            const auto toolChance = drops->find("tool_chance");
+            if (toolChance != drops->end() && toolChance->is_number())
+            {
+                traits.toolDropChance = toolChance->get<core::F32>();
+            }
         }
         else
         {
@@ -283,6 +320,19 @@ std::size_t BlockRegistry::load(const std::string& relDir)
     for (std::size_t i = 0; i < dropNames.size(); ++i)
     {
         m_traits.at(firstNew + i).dropItem = find(dropNames.at(i));
+        for (const auto& [item, amount] : recipeNames.at(i))
+        {
+            const BlockId id = find(item);
+            if (id == kAir)
+            {
+                SDL_Log("Recipe of %s names unknown item %s",
+                        m_blocks.at(firstNew + i).name.c_str(), item.c_str());
+                m_traits.at(firstNew + i).recipe.clear();
+                break;
+            }
+            m_traits.at(firstNew + i)
+                .recipe.push_back({.item = id, .count = amount});
+        }
     }
 
     SDL_Log("Loaded %zu blocks, %zu textures", loaded, m_textureNames.size());

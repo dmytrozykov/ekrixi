@@ -5,11 +5,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/EventListener.h>
 #include <SDL3/SDL.h>
 
+#include "gameplay/crafting.hpp"
 #include "gameplay/health.hpp"
 #include "gameplay/inventory.hpp"
 #include "render/camera.hpp"
@@ -25,7 +27,8 @@ namespace ekrixi::ui
 {
 
 // What is drawn over the world while playing: a crosshair, the outline of the
-// block looked at, the hotbar and the health bar over it. An RmlUi document
+// block looked at, the hotbar and the health bar over it. The hotbar names the
+// held item for a moment whenever it changes. An RmlUi document
 // (assets/ui/hud.rml) in a context of its own, so Menu must be initialised
 // first (it sets RmlUi up and shuts it down, which also frees the context).
 // Draw it between Renderer::beginFrame() and endFrame(), before the menu.
@@ -48,7 +51,8 @@ public:
     void resize();
 
     // Shows or hides the inventory screen (assets/ui/inventory.rml), which
-    // replaces the hotbar while it is open.
+    // replaces the hotbar while it is open. It has the bag, the hotbar, a list
+    // of recipes to click and, over the slot under the mouse, the item's name.
     void setInventoryOpen(bool open);
 
     [[nodiscard]] bool inventoryOpen() const { return m_inventoryOpen; }
@@ -85,6 +89,29 @@ private:
         gameplay::Inventory* inventory = nullptr;
     };
 
+    // Remembers where the mouse is and whether a stack is being dragged, for
+    // the tooltip.
+    class HoverListener final : public Rml::EventListener
+    {
+    public:
+        void ProcessEvent(Rml::Event& event) override;
+
+        int x = 0;
+        int y = 0;
+        bool dragging = false;
+    };
+
+    // Clicking a recipe's slot selects it; clicking the result crafts it.
+    class CraftListener final : public Rml::EventListener
+    {
+    public:
+        void ProcessEvent(Rml::Event& event) override;
+
+        gameplay::Inventory* inventory = nullptr;
+        const std::vector<gameplay::Recipe>* recipes = nullptr;
+        std::size_t* selected = nullptr;
+    };
+
     // Looks up the elements of slot `index` of document `document`, whose ids
     // are `prefix` + index (and "icon" / "count" variants).
     static SlotView findSlot(Rml::ElementDocument& document,
@@ -94,6 +121,19 @@ private:
     // Shows what the inventory holds in `view`.
     void showStack(const SlotView& view, const gameplay::ItemStack& stack);
     void refreshSlots();
+
+    // Picture of `block` for an <img> src; empty if it has none.
+    [[nodiscard]] std::string iconSource(world::BlockId block) const;
+
+    // Fills the row of craftable items of the inventory screen, a slot each.
+    void buildRecipes();
+    // Shows the selected recipe: its name, what it takes (and how much of that
+    // is held) and the result, and marks which recipes can be crafted.
+    void refreshRecipes();
+    // Shows the name of the item under the mouse next to it.
+    void updateTooltip();
+    // Names the held item above the hotbar, fading out after a moment.
+    void updateItemName();
 
     SDL_Window* m_window = nullptr;
     const world::BlockRegistry* m_registry = nullptr;
@@ -116,6 +156,24 @@ private:
     bool m_flashing = false;
     bool m_inventoryOpen = false;
     DropListener m_dropListener;
+    HoverListener m_hoverListener;
+    CraftListener m_craftListener;
+    std::vector<gameplay::Recipe> m_recipes;
+    std::vector<Rml::Element*> m_recipeSlots;
+    Rml::Element* m_craftTitle = nullptr;
+    Rml::Element* m_needs = nullptr;
+    Rml::Element* m_resultBox = nullptr;
+    std::size_t m_selectedRecipe = 0;
+    // The recipe last shown; empty before the first draw.
+    std::optional<std::size_t> m_shownRecipe;
+    Rml::Element* m_tooltip = nullptr;
+    std::string m_shownTooltip;
+    Rml::Element* m_itemName = nullptr;
+    // The slot and item last named above the hotbar, and when that was.
+    std::size_t m_namedSlot = static_cast<std::size_t>(-1);
+    world::BlockId m_namedBlock = world::kAir;
+    core::U64 m_nameStart = 0;
+    bool m_nameShowing = false;
     std::array<SlotView, gameplay::Inventory::kHotbar> m_hotbarSlots{};
     std::array<SlotView, gameplay::Inventory::kSlots> m_gridSlots{};
     std::array<Rml::Element*, kEdges> m_edges{};

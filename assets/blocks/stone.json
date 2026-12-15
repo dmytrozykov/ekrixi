@@ -1,4 +1,6 @@
 {
+  "material": "stone",
+  "break_seconds": 2.5,
   "textures": {
     "all": "stone"
   }

@@ -198,10 +198,12 @@ bool Hud::init(SDL_Window* window, render::Renderer& renderer,
     m_healthFill = m_document->GetElementById("health-fill");
     m_healthBar = m_document->GetElementById("health");
     m_healthFlash = m_document->GetElementById("health-flash");
+    m_itemName = m_document->GetElementById("item-name");
     Rml::Element* outline = m_document->GetElementById("outline");
     if (m_crosshair == nullptr || outline == nullptr || m_hotbar == nullptr ||
         m_hint == nullptr || m_healthFill == nullptr ||
-        m_healthBar == nullptr || m_healthFlash == nullptr)
+        m_healthBar == nullptr || m_healthFlash == nullptr ||
+        m_itemName == nullptr)
     {
         SDL_Log("assets/ui/hud.rml lacks the crosshair, outline, hotbar or "
                 "health bar");
@@ -236,6 +238,27 @@ bool Hud::init(SDL_Window* window, render::Renderer& renderer,
         }
         view.frame->AddEventListener("dragdrop", &m_dropListener);
     }
+
+    m_tooltip = m_inventoryDocument->GetElementById("tooltip");
+    m_craftTitle = m_inventoryDocument->GetElementById("craft-title");
+    m_needs = m_inventoryDocument->GetElementById("needs");
+    m_resultBox = m_inventoryDocument->GetElementById("result-box");
+    if (m_tooltip == nullptr || m_craftTitle == nullptr || m_needs == nullptr ||
+        m_resultBox == nullptr ||
+        m_inventoryDocument->GetElementById("recipe-list") == nullptr)
+    {
+        SDL_Log("assets/ui/inventory.rml lacks the tooltip or crafting parts");
+        return false;
+    }
+    m_inventoryDocument->AddEventListener("mousemove", &m_hoverListener);
+    m_inventoryDocument->AddEventListener("dragstart", &m_hoverListener);
+    m_inventoryDocument->AddEventListener("dragend", &m_hoverListener);
+    m_craftListener.inventory = &inventory;
+    m_recipes = gameplay::recipes(registry);
+    m_craftListener.recipes = &m_recipes;
+    m_craftListener.selected = &m_selectedRecipe;
+    m_inventoryDocument->AddEventListener("click", &m_craftListener);
+    buildRecipes();
     // Hidden until opened.
     return true;
 }
@@ -274,6 +297,208 @@ void Hud::DropListener::ProcessEvent(Rml::Event& event)
     }
 }
 
+void Hud::HoverListener::ProcessEvent(Rml::Event& event)
+{
+    if (event == "mousemove")
+    {
+        x = event.GetParameter<int>("mouse_x", x);
+        y = event.GetParameter<int>("mouse_y", y);
+    }
+    else if (event == "dragstart")
+    {
+        dragging = true;
+    }
+    else if (event == "dragend")
+    {
+        dragging = false;
+    }
+}
+
+void Hud::CraftListener::ProcessEvent(Rml::Event& event)
+{
+    if (event != "click" || inventory == nullptr || recipes == nullptr ||
+        selected == nullptr)
+    {
+        return;
+    }
+    // The click lands on something inside the slot.
+    const Rml::Element* element = event.GetTargetElement();
+    while (element != nullptr && !element->HasAttribute("recipe") &&
+           !element->HasAttribute("craft"))
+    {
+        element = element->GetParentNode();
+    }
+    if (element == nullptr)
+    {
+        return;
+    }
+    const int index = element->GetAttribute<int>("recipe", -1);
+    if (index >= 0 && static_cast<std::size_t>(index) < recipes->size())
+    {
+        *selected = static_cast<std::size_t>(index);
+    }
+    else if (element->HasAttribute("craft") && *selected < recipes->size())
+    {
+        gameplay::craft(*inventory, recipes->at(*selected));
+    }
+}
+
+std::string Hud::iconSource(world::BlockId block) const
+{
+    const core::U16 layer = m_registry->iconLayer(block);
+    if (layer == world::BlockRegistry::kMissingLayer)
+    {
+        return {};
+    }
+    // A rooted path; RmlRenderer::LoadTexture reads the .ktx.
+    return "/assets/textures/blocks/" +
+           m_registry->textureNames().at(layer - 1U) + ".ktx";
+}
+
+void Hud::buildRecipes()
+{
+    std::string rml;
+    for (std::size_t i = 0; i < m_recipes.size(); ++i)
+    {
+        const world::BlockId result = m_recipes.at(i).result;
+        rml += R"(<div class="slot pick" recipe=")" + std::to_string(i) +
+               R"(" tip=")" +
+               Rml::StringUtilities::EncodeRml(m_registry->label(result)) +
+               R"("><img src=")" + iconSource(result) + R"("/></div>)";
+    }
+    Rml::Element* list = m_inventoryDocument->GetElementById("recipe-list");
+    list->SetInnerRML(rml);
+    m_recipeSlots.clear();
+    for (int i = 0; i < list->GetNumChildren(); ++i)
+    {
+        m_recipeSlots.push_back(list->GetChild(i));
+    }
+}
+
+void Hud::refreshRecipes()
+{
+    m_shownRecipe = m_selectedRecipe;
+    for (std::size_t i = 0; i < m_recipeSlots.size() && i < m_recipes.size();
+         ++i)
+    {
+        m_recipeSlots.at(i)->SetClass("selected", i == m_selectedRecipe);
+        m_recipeSlots.at(i)->SetClass(
+            "ready", gameplay::canCraft(*m_inventory, m_recipes.at(i)));
+    }
+    if (m_selectedRecipe >= m_recipes.size())
+    {
+        m_craftTitle->SetInnerRML("");
+        m_needs->SetInnerRML("");
+        m_resultBox->SetInnerRML("");
+        return;
+    }
+    const gameplay::Recipe& recipe = m_recipes.at(m_selectedRecipe);
+    const std::string title =
+        Rml::StringUtilities::EncodeRml(m_registry->label(recipe.result));
+    m_craftTitle->SetInnerRML(title);
+
+    // What it takes, as slots like the bag's: held / needed, red when short.
+    std::string needs;
+    for (const world::Ingredient& need : recipe.ingredients)
+    {
+        const core::U32 held = m_inventory->count(need.item);
+        needs += std::string(R"(<div class="slot need )") +
+                 (held >= need.count ? "ok" : "lack") + R"(" tip=")" +
+                 Rml::StringUtilities::EncodeRml(m_registry->label(need.item)) +
+                 R"("><img src=")" + iconSource(need.item) +
+                 R"("/><span class="count">)" + std::to_string(held) + "/" +
+                 std::to_string(need.count) + "</span></div>";
+    }
+    m_needs->SetInnerRML(needs);
+
+    m_resultBox->SetInnerRML(
+        std::string(R"(<div class="slot result )") +
+        (gameplay::canCraft(*m_inventory, recipe) ? "ready" : "") +
+        R"(" craft="1" tip=")" + title + R"("><img src=")" +
+        iconSource(recipe.result) + R"("/></div>)");
+}
+
+void Hud::updateTooltip()
+{
+    std::string label;
+    if (m_inventoryOpen && !m_hoverListener.dragging)
+    {
+        const Rml::Element* element = m_context->GetHoverElement();
+        while (element != nullptr && !element->HasAttribute("slot") &&
+               !element->HasAttribute("tip"))
+        {
+            element = element->GetParentNode();
+        }
+        const int slot =
+            element != nullptr ? element->GetAttribute<int>("slot", -1) : -1;
+        if (element != nullptr && element->HasAttribute("tip"))
+        {
+            label = Rml::StringUtilities::DecodeRml(
+                element->GetAttribute<Rml::String>("tip", ""));
+        }
+        else if (slot >= 0)
+        {
+            const gameplay::ItemStack stack =
+                m_inventory->slot(static_cast<std::size_t>(slot));
+            if (!stack.empty())
+            {
+                label = m_registry->label(stack.block);
+            }
+        }
+    }
+    if (label.empty())
+    {
+        m_tooltip->SetProperty("display", "none");
+        return;
+    }
+    if (label != m_shownTooltip)
+    {
+        m_shownTooltip = label;
+        m_tooltip->SetInnerRML(Rml::StringUtilities::EncodeRml(label));
+    }
+    constexpr int kOffset = 16; // clear of the pointer
+    m_tooltip->SetProperty("left",
+                           std::to_string(m_hoverListener.x + kOffset) + "px");
+    m_tooltip->SetProperty("top",
+                           std::to_string(m_hoverListener.y + kOffset) + "px");
+    m_tooltip->SetProperty("display", "block");
+}
+
+void Hud::updateItemName()
+{
+    constexpr F32 kShowMs = 1500.0F;
+    constexpr F32 kFadeMs = 500.0F;
+    const std::size_t slot = m_inventory->selected();
+    const world::BlockId block = m_inventory->current().block;
+    if (slot != m_namedSlot || block != m_namedBlock)
+    {
+        m_namedSlot = slot;
+        m_namedBlock = block;
+        m_nameShowing = block != world::kAir;
+        if (m_nameShowing)
+        {
+            m_itemName->SetInnerRML(
+                Rml::StringUtilities::EncodeRml(m_registry->label(block)));
+            m_nameStart = SDL_GetTicks();
+        }
+    }
+    F32 alpha = 0.0F;
+    if (m_nameShowing)
+    {
+        const F32 elapsed = static_cast<F32>(SDL_GetTicks() - m_nameStart);
+        alpha = std::clamp((kShowMs + kFadeMs - elapsed) / kFadeMs, 0.0F, 1.0F);
+        m_nameShowing = alpha > 0.0F;
+    }
+    m_itemName->SetProperty("display", m_nameShowing ? "inline-block" : "none");
+    std::array<char, 16> color{};
+    std::snprintf(color.data(), color.size(), "#ffffff%02x",
+                  static_cast<unsigned>(alpha * 255.0F));
+    m_itemName->SetProperty("color", color.data());
+    std::snprintf(color.data(), color.size(), "#000000%02x",
+                  static_cast<unsigned>(alpha * 160.0F));
+    m_itemName->SetProperty("background-color", color.data());
+}
+
 void Hud::showStack(const SlotView& view, const gameplay::ItemStack& stack)
 {
     if (view.count != nullptr)
@@ -292,15 +517,12 @@ void Hud::showStack(const SlotView& view, const gameplay::ItemStack& stack)
     {
         return;
     }
-    const core::U16 layer = m_registry->iconLayer(stack.block);
-    if (layer == world::BlockRegistry::kMissingLayer)
+    const std::string src = iconSource(stack.block);
+    if (src.empty())
     {
         return;
     }
-    // A rooted path; RmlRenderer::LoadTexture reads the .ktx.
-    view.icon->SetAttribute(
-        "src", "/assets/textures/blocks/" +
-                   m_registry->textureNames().at(layer - 1U) + ".ktx");
+    view.icon->SetAttribute("src", src);
     view.icon->SetProperty("display", "block");
 }
 
@@ -314,6 +536,7 @@ void Hud::refreshSlots()
     {
         showStack(m_gridSlots.at(i), m_inventory->slot(i));
     }
+    refreshRecipes();
 }
 
 void Hud::reset()
@@ -334,6 +557,21 @@ void Hud::reset()
     m_registry = nullptr;
     m_inventory = nullptr;
     m_inventoryOpen = false;
+    m_hoverListener = {};
+    m_craftListener = {};
+    m_recipes.clear();
+    m_recipeSlots.clear();
+    m_craftTitle = nullptr;
+    m_needs = nullptr;
+    m_resultBox = nullptr;
+    m_selectedRecipe = 0;
+    m_shownRecipe.reset();
+    m_tooltip = nullptr;
+    m_shownTooltip.clear();
+    m_itemName = nullptr;
+    m_namedSlot = static_cast<std::size_t>(-1);
+    m_namedBlock = world::kAir;
+    m_nameShowing = false;
     m_shownVersion.reset();
     m_hotbarSlots = {};
     m_gridSlots = {};
@@ -417,9 +655,15 @@ void Hud::draw(render::Renderer& renderer,
         m_hotbarSlots.at(i).frame->SetClass("selected", selected);
         m_gridSlots.at(i).frame->SetClass("selected", selected);
     }
+    updateItemName();
+    updateTooltip();
     // The inventory screen has the hotbar in it.
     m_hotbar->SetProperty("display", m_inventoryOpen ? "none" : "flex");
 
+    if (m_shownRecipe != m_selectedRecipe)
+    {
+        refreshRecipes();
+    }
     if (m_shownVersion != m_inventory->version())
     {
         refreshSlots();

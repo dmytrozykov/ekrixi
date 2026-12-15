@@ -24,7 +24,7 @@ std::string textureOf(const BlockRegistry& registry, ekrixi::world::BlockId id,
 TEST_CASE("block ids follow file name order", "[registry]")
 {
     const TestBlocks blocks;
-    CHECK(blocks.registry.blockCount() == 9);
+    CHECK(blocks.registry.blockCount() == 11);
     CHECK(blocks.registry.find("dirt") == TestBlocks::kDirt);
     CHECK(blocks.registry.find("water") == TestBlocks::kWater);
     CHECK(blocks.registry.name(TestBlocks::kStone) == "stone");
@@ -138,4 +138,50 @@ TEST_CASE("break time and drops come from the block file", "[registry]")
     // Tall grass drops string when the roll is under the chance.
     CHECK(registry.drop(TestBlocks::kTallGrass, 0.05F) == TestBlocks::kString);
     CHECK(registry.drop(TestBlocks::kTallGrass, 0.5F) == kAir);
+}
+
+TEST_CASE("the right tool speeds breaking and unlocks unbreakable blocks",
+          "[registry]")
+{
+    const TestBlocks blocks;
+    const auto& registry = blocks.registry;
+    // A trunk takes an axe.
+    CHECK_FALSE(registry.breakSeconds(TestBlocks::kLog, kAir).has_value());
+    CHECK_FALSE(registry.breakSeconds(TestBlocks::kLog, TestBlocks::kStoneKnife)
+                    .has_value());
+    CHECK(registry.breakSeconds(TestBlocks::kLog, TestBlocks::kStoneAxe) ==
+          1.0F);
+    // Other blocks break by hand, and the wrong tool changes nothing.
+    CHECK(registry.breakSeconds(TestBlocks::kStone, kAir) == 1.0F);
+    CHECK(registry.breakSeconds(TestBlocks::kStone, TestBlocks::kStoneAxe) ==
+          1.0F);
+    CHECK(registry.breakSeconds(TestBlocks::kTallGrass, kAir) == 0.05F);
+}
+
+TEST_CASE("a matching tool changes the drop chance", "[registry]")
+{
+    const TestBlocks blocks;
+    const auto& registry = blocks.registry;
+    CHECK(registry.drop(TestBlocks::kTallGrass, 0.3F) == kAir);
+    CHECK(registry.drop(TestBlocks::kTallGrass, 0.3F, TestBlocks::kStoneAxe) ==
+          kAir);
+    CHECK(registry.drop(TestBlocks::kTallGrass, 0.3F,
+                        TestBlocks::kStoneKnife) == TestBlocks::kString);
+    CHECK(registry.drop(TestBlocks::kTallGrass, 0.7F,
+                        TestBlocks::kStoneKnife) == kAir);
+}
+
+TEST_CASE("stack limits and recipes come from the block file", "[registry]")
+{
+    const TestBlocks blocks;
+    const auto& registry = blocks.registry;
+    CHECK(registry.maxStack(TestBlocks::kStone) == 64);
+    CHECK(registry.maxStack(TestBlocks::kStoneAxe) == 1);
+    CHECK(registry.recipe(TestBlocks::kStone).empty());
+    const auto recipe = registry.recipe(TestBlocks::kStoneAxe);
+    REQUIRE(recipe.size() == 2);
+    CHECK(recipe[0].item == TestBlocks::kPebble);
+    CHECK(recipe[0].count == 2);
+    CHECK(recipe[1].item == TestBlocks::kString);
+    CHECK(recipe[1].count == 1);
 }
