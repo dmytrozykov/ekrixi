@@ -459,12 +459,18 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         ImGui::SliderInt("Render distance", &settings.renderDistance,
                          Settings::kMinRenderDistance,
                          Settings::kMaxRenderDistance, "%d chunks");
-        ImGui::SliderInt("Falling leaves", &settings.leafParticleDistance, 0,
-                         Settings::kMaxLeafParticleDistance, "%d blocks");
+        constexpr std::array<const char*, 3> kQualities = {"Low", "Medium",
+                                                           "High"};
+        int particles = static_cast<int>(settings.particleQuality);
+        if (ImGui::Combo("Particles", &particles, kQualities.data(),
+                         static_cast<int>(kQualities.size())))
+        {
+            settings.particleQuality = static_cast<ParticleQuality>(particles);
+        }
         ImGui::Checkbox("VSync [V]", &settings.vsync);
-        constexpr std::array<const char*, 2> kLeafStyles = {"Texture", "Mesh"};
+        constexpr std::array<const char*, 2> kLeafStyles = {"Low", "High"};
         int leafStyle = static_cast<int>(settings.leafStyle);
-        if (ImGui::Combo("Leaves", &leafStyle, kLeafStyles.data(),
+        if (ImGui::Combo("Geometry detail", &leafStyle, kLeafStyles.data(),
                          static_cast<int>(kLeafStyles.size())))
         {
             settings.leafStyle = static_cast<world::LeafStyle>(leafStyle);

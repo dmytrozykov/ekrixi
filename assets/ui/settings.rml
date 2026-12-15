@@ -26,11 +26,13 @@
                 </div>
 
                 <div class="row">
-                    <label>Falling leaves distance</label>
+                    <label>Particles</label>
                     <div class="control">
-                        <input type="range" class="range" data-value="leaf_particle_distance"
-                               min="0" max="96" step="4"/>
-                        <span class="value">{{ leaf_particle_distance }}</span>
+                        <select data-value="particle_quality">
+                            <option value="0">Low</option>
+                            <option value="1">Medium</option>
+                            <option value="2">High</option>
+                        </select>
                     </div>
                 </div>
 
@@ -42,11 +44,11 @@
                 </div>
 
                 <div class="row">
-                    <label>Leaves</label>
+                    <label>Geometry detail</label>
                     <div class="control">
                         <select data-value="leaf_style">
-                            <option value="0">Texture</option>
-                            <option value="1">Mesh</option>
+                            <option value="0">Low</option>
+                            <option value="1">High</option>
                         </select>
                     </div>
                 </div>

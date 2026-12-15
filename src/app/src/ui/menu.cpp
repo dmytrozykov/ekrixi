@@ -37,7 +37,7 @@ bool changed(const Settings& a, const Settings& b)
     return a.renderDistance != b.renderDistance || a.vsync != b.vsync ||
            a.screenMode != b.screenMode || a.width != b.width ||
            a.height != b.height || a.leafStyle != b.leafStyle ||
-           a.leafParticleDistance != b.leafParticleDistance;
+           a.particleQuality != b.particleQuality;
 }
 
 } // namespace
@@ -142,12 +142,13 @@ bool Menu::bindData(Rml::Context& context)
                            Settings::kMaxRenderDistance);
         });
     model.BindFunc(
-        "leaf_particle_distance", [settings](Rml::Variant& value)
-        { value = settings->leafParticleDistance; },
+        "particle_quality", [settings](Rml::Variant& value)
+        { value = static_cast<int>(settings->particleQuality); },
         [settings](const Rml::Variant& value)
         {
-            settings->leafParticleDistance = std::clamp(
-                value.Get<int>(), 0, Settings::kMaxLeafParticleDistance);
+            const int quality = std::clamp(
+                value.Get<int>(), 0, static_cast<int>(ParticleQuality::High));
+            settings->particleQuality = static_cast<ParticleQuality>(quality);
         });
     model.BindFunc(
         "vsync", [settings](Rml::Variant& value) { value = settings->vsync; },
@@ -420,7 +421,7 @@ void Menu::resetGraphics()
     m_settings->renderDistance = defaults.renderDistance;
     m_settings->vsync = defaults.vsync;
     m_settings->leafStyle = defaults.leafStyle;
-    m_settings->leafParticleDistance = defaults.leafParticleDistance;
+    m_settings->particleQuality = defaults.particleQuality;
     m_settings->screenMode = defaults.screenMode;
     m_settings->width = defaults.width;
     m_settings->height = defaults.height;
@@ -480,8 +481,9 @@ void Menu::render(render::Renderer& renderer)
     // The debug overlay can change what the settings screen shows.
     if (m_screen == Screen::Settings && changed(m_seen, *m_settings))
     {
-        for (const char* name : {"render_distance", "leaf_particle_distance",
-                                 "vsync", "screen_mode", "resolution"})
+        for (const char* name :
+             {"render_distance", "particle_quality", "leaf_style", "vsync",
+              "screen_mode", "resolution"})
         {
             m_model.DirtyVariable(name);
         }

@@ -362,7 +362,8 @@ void Game::updateDrops(F32 dt)
 void Game::updateLeaves(F32 dt)
 {
     const world::BlockId leaves = m_blocks.find("leaves");
-    if (m_settings.leafParticleDistance <= 0 || leaves == world::kAir)
+    const int distance = leafParticleDistance(m_settings.particleQuality);
+    if (distance <= 0 || leaves == world::kAir)
     {
         return;
     }
@@ -374,7 +375,7 @@ void Game::updateLeaves(F32 dt)
         return std::uniform_real_distribution<F32>(low, high)(m_debrisRandom);
     };
     m_world->forEachLeafSpot(
-        m_camera.position(), static_cast<F32>(m_settings.leafParticleDistance),
+        m_camera.position(), static_cast<F32>(distance),
         [&](const world::LeafSpot& spot)
         {
             if (uniform(0.0F, 1.0F) >= chance)
@@ -470,7 +471,8 @@ void Game::landTree(const gameplay::FallingTree& tree)
     }
 
     // A shower of leaves where the crown hit the ground.
-    if (items.leaves == world::kAir)
+    if (items.leaves == world::kAir ||
+        m_settings.particleQuality == ParticleQuality::Low)
     {
         return;
     }
@@ -502,13 +504,26 @@ void Game::landTree(const gameplay::FallingTree& tree)
 
 void Game::spawnDebris(world::BlockId block, const gameplay::Cell& cell)
 {
-    constexpr int kPieces = 6;
-    constexpr F32 kSize = 0.2F;
+    int pieces = 6;
+    F32 size = 0.2F;
+    switch (m_settings.particleQuality)
+    {
+    case ParticleQuality::Low:
+        break;
+    case ParticleQuality::Medium:
+        pieces = 12;
+        size = 0.14F;
+        break;
+    case ParticleQuality::High:
+        pieces = 20;
+        size = 0.1F;
+        break;
+    }
     const auto uniform = [this](F32 low, F32 high)
     {
         return std::uniform_real_distribution<F32>(low, high)(m_debrisRandom);
     };
-    for (int i = 0; i < kPieces; ++i)
+    for (int i = 0; i < pieces; ++i)
     {
         m_particles.spawn(
             {.position =
@@ -520,7 +535,7 @@ void Game::spawnDebris(world::BlockId block, const gameplay::Cell& cell)
              .spinAxis = {uniform(-1.0F, 1.0F), uniform(-1.0F, 1.0F),
                           uniform(-1.0F, 1.0F)},
              .spinSpeed = uniform(4.0F, 12.0F),
-             .size = kSize,
+             .size = size,
              .life = uniform(0.8F, 1.4F),
              .mesh = world::ChunkRenderer::debrisMesh(
                  block, static_cast<core::U8>(m_debrisRandom() & 0xFFU))});

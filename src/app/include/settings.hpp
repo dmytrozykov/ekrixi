@@ -18,6 +18,23 @@ enum class ScreenMode : std::uint8_t
     Fullscreen,
 };
 
+// Low: a few big pieces of debris, no leaves. Medium: more, smaller pieces and
+// leaves near the player. High: even more pieces and leaves from further away.
+enum class ParticleQuality : std::uint8_t
+{
+    Low,
+    Medium,
+    High,
+};
+
+// How far from the player, in blocks, leaves drift down from trees; 0 for none.
+[[nodiscard]] constexpr int leafParticleDistance(ParticleQuality quality)
+{
+    return quality == ParticleQuality::Low      ? 0
+           : quality == ParticleQuality::Medium ? 32
+                                                : 64;
+}
+
 // Player-facing options. Owned by Game, which applies them each frame. The
 // menu's settings screen edits the ones a player is meant to change; the debug
 // overlay's Settings tab edits all of them, including the debug ones below.
@@ -32,10 +49,9 @@ struct Settings
     // Columns around the viewer that are loaded and drawn, in chunks.
     int renderDistance = 8;
 
-    // How far from the player, in blocks, leaves drift down from trees; 0
-    // turns them off.
-    static constexpr int kMaxLeafParticleDistance = 96;
-    int leafParticleDistance = 32;
+    // How many particles breaking blocks throw up, and whether leaves drift
+    // down from trees (and from how far).
+    ParticleQuality particleQuality = ParticleQuality::Low;
 
     // Screen display settings.
     ScreenMode screenMode = ScreenMode::Windowed;
@@ -44,7 +60,8 @@ struct Settings
 
     bool vsync = true;
 
-    // How tree leaves are drawn: a textured ball, or individual leaves.
+    // Geometry detail of tree leaves: Texture (low) is a textured ball, Mesh
+    // (high) is individual leaves.
     world::LeafStyle leafStyle = world::LeafStyle::Texture;
 
     // Camera clip planes (near and far).
