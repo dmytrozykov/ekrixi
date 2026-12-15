@@ -4,6 +4,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/EventListener.h>
@@ -57,11 +58,12 @@ public:
     bool processEvent(const SDL_Event& event);
 
     // `target` is the block looked at, if any, and `exposed` which of its faces
-    // no opaque block covers. `aspect` is the window's.
+    // no opaque block covers. `aspect` is the window's. `hint` is shown under
+    // the crosshair ("[RMB] Pick up Stone"); nothing when it is empty.
     void draw(render::Renderer& renderer,
               const std::optional<world::RayHit>& target,
               const world::FaceMask& exposed, const render::Camera& camera,
-              core::F32 aspect, bool crosshair);
+              core::F32 aspect, bool crosshair, std::string_view hint = {});
 
 private:
     static constexpr std::size_t kEdges = 12;
@@ -104,9 +106,11 @@ private:
     Rml::ElementDocument* m_inventoryDocument = nullptr;
     Rml::Element* m_crosshair = nullptr;
     Rml::Element* m_hotbar = nullptr;
+    Rml::Element* m_hint = nullptr;
     Rml::Element* m_healthBar = nullptr;
     Rml::Element* m_healthFill = nullptr;
     Rml::Element* m_healthFlash = nullptr;
+    std::string m_shownHint;
     int m_lastHealth = -1;      // health at the last draw; -1 before
     core::U64 m_flashStart = 0; // SDL_GetTicks() when health last dropped
     bool m_flashing = false;

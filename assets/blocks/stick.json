@@ -1,0 +1,12 @@
+{
+  "shape": "stick",
+  "label": "Stick",
+  "icon": "stick",
+  "pickup": true,
+  "placeable": false,
+  "needs_support": true,
+  "hand_breakable": false,
+  "textures": {
+    "all": "log_side"
+  }
+}

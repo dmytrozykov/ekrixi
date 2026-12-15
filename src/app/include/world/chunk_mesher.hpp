@@ -48,6 +48,20 @@ constexpr core::U32 kQuadWords = 2;
 //   word 2   bits  0..15  layer of the bottom cap
 constexpr core::U32 kHexWords = 3;
 
+// Props (pebbles, sticks, tall grass, see isProp) are one record of kPropWords
+// words each, expanded by shaders/vs_prop.sc into a small shape standing in the
+// cell. Keep the two in step.
+//
+//   word 0   bits  0..4   x of the cell
+//            bits  5..9   y
+//            bits 10..14  z
+//            bits 15..16  kind: 0 pebble, 1 stick, 2 grass
+//            bits 17..31  variant: random bits that shape this one, from the
+//                         position of the cell so a chunk meshed again looks
+//                         the same
+//   word 1   bits  0..15  layer of its texture (the block's east texture)
+constexpr core::U32 kPropWords = 2;
+
 // The chunks that touch this one, indexed by Face (byFace[PosX] is the chunk
 // at +X). nullptr means "nothing loaded there", which is treated as air so the
 // faces along that border are drawn.
@@ -71,6 +85,10 @@ struct ChunkMeshData
     std::vector<core::U32> hexData;
     // Runs in hexData.
     core::U32 hexRuns = 0;
+    // kPropWords words per prop, drawn in the opaque pass.
+    std::vector<core::U32> propData;
+    // Props in propData.
+    core::U32 props = 0;
     // The branches and leaf blobs that grow from the top of tree trunks:
     // kBranchWords and kBlobWords words per record, see tree_crown.hpp.
     std::vector<core::U32> branchData;
@@ -100,7 +118,7 @@ struct ChunkMeshData
 // by up to kCrownReachSide and kCrownReachUp blocks.
 //
 // Blocks that aren't cubes never produce quads and don't hide the faces of
-// their neighbours; they produce hexData instead.
+// their neighbours; they produce hexData (trunks) or propData (props) instead.
 //
 // The quads wind so that the front face is clockwise seen from outside, so
 // render with BGFX_STATE_CULL_CCW.

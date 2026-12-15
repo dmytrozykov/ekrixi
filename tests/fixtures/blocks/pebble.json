@@ -1,0 +1,12 @@
+{
+  "shape": "pebble",
+  "label": "Stone",
+  "icon": "pebble",
+  "pickup": true,
+  "placeable": false,
+  "needs_support": true,
+  "break_seconds": 0.1,
+  "textures": {
+    "all": "stone"
+  }
+}

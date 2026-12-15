@@ -125,6 +125,7 @@ private:
     render::Shader m_shader;
     render::Shader m_waterShader;
     render::Shader m_hexShader;
+    render::Shader m_propShader;
     render::Shader m_branchShader;
     render::Shader m_leavesShader;
     render::Shader m_leafCoreShader;
@@ -135,6 +136,7 @@ private:
     render::Material m_material;
     render::Material m_waterMaterial;
     render::Material m_hexMaterial;
+    render::Material m_propMaterial;
     render::Material m_branchMaterial;
     render::Material m_leavesMaterial;
     render::Material m_leafCoreMaterial;
@@ -150,6 +152,8 @@ private:
         render::PooledBuffer translucent;
         // Hexagonal blocks (kHexWords words per run).
         render::PooledBuffer hex;
+        // Pebbles, sticks and tall grass (kPropWords words per prop).
+        render::PooledBuffer props;
         // Branches and leaf blobs of tree crowns (kBranchWords and kBlobWords
         // words per record). Their crowns can reach out of the chunk.
         render::PooledBuffer branches;

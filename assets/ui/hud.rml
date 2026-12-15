@@ -52,6 +52,24 @@
             transform-origin: 0px 50%;
         }
 
+        /* The prompt under the crosshair, e.g. "[RMB] Pick up Stone". */
+        #hint-line
+        {
+            position: absolute;
+            left: 0px;
+            top: 56%;
+            width: 100%;
+            text-align: center;
+        }
+
+        #hint
+        {
+            display: none;
+            padding: 4px 10px;
+            background-color: #000000a0;
+            color: #ffffff;
+        }
+
         #hotbar
         {
             position: absolute;
@@ -116,6 +134,7 @@
         <div class="arm" id="arm-bottom"></div>
     </div>
     <div id="outline"></div>
+    <div id="hint-line"><span id="hint"></span></div>
     <div id="hotbar">
         <div id="health"><div id="health-fill"></div><div id="health-flash"></div></div>
         <div id="slots">

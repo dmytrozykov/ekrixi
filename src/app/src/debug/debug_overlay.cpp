@@ -215,6 +215,13 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
             ImGui::SliderInt("Max tree height", &p.treeMaxHeight, 1, 20);
             ImGui::SliderInt("Tree spacing", &p.treeCell, 3, 16);
         }
+        if (ImGui::CollapsingHeader("Ground cover"))
+        {
+            slider("Pebble chance", p.pebbleChance, 0.0, 0.2, "%.3f");
+            slider("Stick chance", p.stickChance, 0.0, 0.5, "%.3f");
+            slider("Stick radius", p.stickRadius, 1.0, 7.0, "%.1f blocks");
+            slider("Tall grass chance", p.grassChance, 0.0, 1.0, "%.2f");
+        }
         if (ImGui::CollapsingHeader("Branches and leaves"))
         {
             world::TreeCrownParams& c = setup.crown;

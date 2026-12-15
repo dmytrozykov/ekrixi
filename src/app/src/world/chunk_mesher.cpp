@@ -477,6 +477,54 @@ void findHexRuns(const Chunk& chunk, const ChunkNeighbours& neighbours,
     }
 }
 
+// ---- Props ----------------------------------------------------------------
+
+constexpr core::U64 kPropSalt = 0x9A5E1D3C7B4F2E68ULL;
+
+core::U32 propKind(BlockShape shape)
+{
+    switch (shape)
+    {
+    case BlockShape::Stick:
+        return 1U;
+    case BlockShape::Grass:
+        return 2U;
+    default:
+        return 0U;
+    }
+}
+
+void findProps(const Chunk& chunk, const BlockRegistry& registry,
+               ChunkMeshData& mesh)
+{
+    const ChunkPos& at = chunk.position();
+    for (int y = 0; y < kN; ++y)
+    {
+        for (int z = 0; z < kN; ++z)
+        {
+            for (int x = 0; x < kN; ++x)
+            {
+                const BlockId block = chunk.get(x, y, z);
+                if (!registry.isProp(block))
+                {
+                    continue;
+                }
+                const core::U64 hash = hashColumn(
+                    mix64(static_cast<core::U64>(at.y * kN + y) ^ kPropSalt),
+                    (at.x * kN) + x, (at.z * kN) + z);
+                const auto variant = static_cast<U32>(hash >> 40U) & 0x7FFFU;
+                mesh.propData.push_back(
+                    static_cast<U32>(x) | (static_cast<U32>(y) << 5U) |
+                    (static_cast<U32>(z) << 10U) |
+                    (propKind(registry.shape(block)) << 15U) |
+                    (variant << 17U));
+                mesh.propData.push_back(registry.faceLayer(block, Face::PosX));
+                ++mesh.props;
+            }
+        }
+    }
+}
+
 } // namespace
 
 ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
@@ -512,6 +560,10 @@ ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
         registry.shape(chunk.get(0, 0, 0)) == BlockShape::HexPrism)
     {
         findHexRuns(chunk, neighbours, registry, crown, mesh);
+    }
+    if (!chunk.isUniform() || registry.isProp(chunk.get(0, 0, 0)))
+    {
+        findProps(chunk, registry, mesh);
     }
     return mesh;
 }

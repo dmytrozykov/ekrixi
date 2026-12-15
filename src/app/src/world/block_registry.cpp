@@ -79,7 +79,61 @@ crownTextures(const Json& block)
     return std::pair{bark->get<std::string>(), leaves->get<std::string>()};
 }
 
+BlockShape parseShape(const std::string& name)
+{
+    if (name == "hex")
+    {
+        return BlockShape::HexPrism;
+    }
+    if (name == "pebble")
+    {
+        return BlockShape::Pebble;
+    }
+    if (name == "stick")
+    {
+        return BlockShape::Stick;
+    }
+    if (name == "grass")
+    {
+        return BlockShape::Grass;
+    }
+    return BlockShape::Cube;
+}
+
+std::optional<std::string> readString(const Json& json, const char* key)
+{
+    const auto it = json.find(key);
+    if (it == json.end() || !it->is_string())
+    {
+        return std::nullopt;
+    }
+    return it->get<std::string>();
+}
+
+bool readBool(const Json& json, const char* key, bool fallback)
+{
+    const auto it = json.find(key);
+    return it != json.end() && it->is_boolean() ? it->get<bool>() : fallback;
+}
+
 } // namespace
+
+BlockRegistry::Bounds BlockRegistry::bounds(BlockId id) const
+{
+    switch (shape(id))
+    {
+    case BlockShape::Pebble:
+        return {.min = {0.2F, 0.0F, 0.2F}, .max = {0.8F, 0.25F, 0.8F}};
+    case BlockShape::Stick:
+        return {.min = {0.05F, 0.0F, 0.05F}, .max = {0.95F, 0.12F, 0.95F}};
+    case BlockShape::Grass:
+        return {.min = {0.15F, 0.0F, 0.15F}, .max = {0.85F, 0.9F, 0.85F}};
+    case BlockShape::Cube:
+    case BlockShape::HexPrism:
+        break;
+    }
+    return {};
+}
 
 U16 BlockRegistry::internTexture(const std::string& name)
 {
@@ -115,6 +169,8 @@ std::size_t BlockRegistry::load(const std::string& relDir)
     std::ranges::sort(files);
 
     std::size_t loaded = 0;
+    const std::size_t firstNew = m_blocks.size();
+    std::vector<std::string> dropNames;
     for (const std::string& file : files)
     {
         std::string path = dir;
@@ -163,11 +219,14 @@ std::size_t BlockRegistry::load(const std::string& relDir)
         }
 
         const auto shapeName = json.find("shape");
-        const bool hex = shapeName != json.end() && shapeName->is_string() &&
-                         shapeName->get<std::string>() == "hex";
-        m_hex.push_back(hex);
+        const BlockShape shape =
+            shapeName != json.end() && shapeName->is_string()
+                ? parseShape(shapeName->get<std::string>())
+                : BlockShape::Cube;
+        m_shape.push_back(shape);
+        const bool cube = shape == BlockShape::Cube;
         const auto opaque = json.find("opaque");
-        m_opaque.push_back(!hex &&
+        m_opaque.push_back(cube &&
                            (opaque == json.end() || !opaque->is_boolean() ||
                             opaque->get<bool>()));
         const auto breakable = json.find("hand_breakable");
@@ -181,10 +240,48 @@ std::size_t BlockRegistry::load(const std::string& relDir)
                              .leaves = internTexture(crownNames->second)})
                        : std::nullopt);
         const auto solid = json.find("solid");
-        m_solid.push_back(solid == json.end() || !solid->is_boolean() ||
-                          solid->get<bool>());
+        const bool solidByDefault = !world::isProp(shape);
+        m_solid.push_back(solid == json.end() || !solid->is_boolean()
+                              ? solidByDefault
+                              : solid->get<bool>());
+
+        Traits traits;
+        traits.label = readString(json, "label").value_or(block.name);
+        if (const auto icon = readString(json, "icon"))
+        {
+            traits.icon = internTexture(*icon);
+        }
+        traits.pickup = readBool(json, "pickup", false);
+        traits.placeable = readBool(json, "placeable", true);
+        traits.replaceable = readBool(json, "replaceable", false);
+        traits.needsSupport = readBool(json, "needs_support", false);
+        const auto seconds = json.find("break_seconds");
+        if (seconds != json.end() && seconds->is_number())
+        {
+            traits.breakSeconds = seconds->get<core::F32>();
+        }
+        const auto drops = json.find("drops");
+        if (drops != json.end() && drops->is_object())
+        {
+            dropNames.push_back(readString(*drops, "item").value_or(""));
+            const auto chance = drops->find("chance");
+            traits.dropChance = chance != drops->end() && chance->is_number()
+                                    ? chance->get<core::F32>()
+                                    : 1.0F;
+        }
+        else
+        {
+            dropNames.emplace_back(block.name);
+        }
+        m_traits.push_back(std::move(traits));
         m_blocks.push_back(std::move(block));
         ++loaded;
+    }
+
+    // Drops name other blocks, which are all known now.
+    for (std::size_t i = 0; i < dropNames.size(); ++i)
+    {
+        m_traits.at(firstNew + i).dropItem = find(dropNames.at(i));
     }
 
     SDL_Log("Loaded %zu blocks, %zu textures", loaded, m_textureNames.size());

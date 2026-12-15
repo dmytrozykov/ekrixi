@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <bx/math.h>
@@ -438,6 +439,7 @@ void Game::updateWalk(F32 dt)
 void Game::updateEdit(F32 dt)
 {
     m_target.reset();
+    m_hint.clear();
     if (!m_walk->captured())
     {
         m_breaking.reset();
@@ -468,6 +470,17 @@ void Game::updateEdit(F32 dt)
                                                   m_target->y + n.at(1),
                                                   m_target->z + n.at(2)));
         }
+        if (m_blocks.isProp(m_target->block))
+        {
+            m_targetExposed.fill(true);
+        }
+        if (m_blocks.isPickup(m_target->block))
+        {
+            const std::string& label = m_blocks.label(m_target->block);
+            m_hint = m_inventory.canAccept(m_target->block)
+                         ? "[RMB] Pick up " + label
+                         : label + " (inventory full)";
+        }
     }
 
     m_editCooldown = std::max(0.0F, m_editCooldown - dt);
@@ -482,13 +495,14 @@ void Game::updateEdit(F32 dt)
         cell = gameplay::Cell{
             .x = m_target->x, .y = m_target->y, .z = m_target->z};
     }
-    const bool broke = m_breaking.update(dt, cell, breakHeld);
+    const world::BlockId aimed =
+        cell ? m_world->block(cell->x, cell->y, cell->z) : world::kAir;
+    const bool broke = m_breaking.update(dt, cell, breakHeld,
+                                         cell ? m_blocks.breakSeconds(aimed)
+                                              : gameplay::kBreakSeconds);
     if (broke && cell)
     {
-        const world::BlockId broken = m_world->block(cell->x, cell->y, cell->z);
-        m_world->setBlock(cell->x, cell->y, cell->z, world::kAir);
-        m_drops.spawnBreak(broken, *cell);
-        spawnDebris(broken, *cell);
+        breakBlock(*cell);
         return;
     }
 
@@ -501,20 +515,63 @@ void Game::updateEdit(F32 dt)
     }
 
     const world::RayHit& hit = *m_target;
+    const world::BlockId targeted = m_world->block(hit.x, hit.y, hit.z);
+    // Small things on the ground go straight into the bag.
+    if (m_blocks.isPickup(targeted))
+    {
+        if (m_inventory.canAccept(targeted))
+        {
+            m_inventory.add(targeted, 1);
+            m_world->setBlock(hit.x, hit.y, hit.z, world::kAir);
+            m_editCooldown = kEditRepeat;
+        }
+        return;
+    }
+
     const world::BlockId block = m_inventory.current().block;
-    const std::array<int, 3> step = world::offset(hit.face);
+    // Aiming at tall grass (or the like) puts the block in its cell.
+    const std::array<int, 3> step = m_blocks.isReplaceable(targeted)
+                                        ? std::array<int, 3>{0, 0, 0}
+                                        : world::offset(hit.face);
     const core::I32 px = hit.x + step.at(0);
     const core::I32 py = hit.y + step.at(1);
     const core::I32 pz = hit.z + step.at(2);
     const world::BlockId there = m_world->block(px, py, pz);
     const bool replaceable =
-        there == world::kAir || m_blocks.isTranslucent(there);
-    if (block != world::kAir && replaceable &&
+        m_blocks.isReplaceable(there) || m_blocks.isTranslucent(there);
+    if (block != world::kAir && m_blocks.isPlaceable(block) && replaceable &&
         !(m_blocks.isSolid(block) && m_player.intersectsCell(px, py, pz)))
     {
         m_world->setBlock(px, py, pz, block);
         m_inventory.takeOne(m_inventory.selected());
         m_editCooldown = kEditRepeat;
+    }
+}
+
+void Game::breakBlock(const gameplay::Cell& cell)
+{
+    const world::BlockId broken = m_world->block(cell.x, cell.y, cell.z);
+    m_world->setBlock(cell.x, cell.y, cell.z, world::kAir);
+    spawnDrop(broken, cell);
+    spawnDebris(broken, cell);
+
+    // A pebble or tuft on top of it has nothing to stand on now.
+    const gameplay::Cell above{.x = cell.x, .y = cell.y + 1, .z = cell.z};
+    const world::BlockId onTop = m_world->block(above.x, above.y, above.z);
+    if (m_blocks.needsSupport(onTop))
+    {
+        m_world->setBlock(above.x, above.y, above.z, world::kAir);
+        spawnDrop(onTop, above);
+    }
+}
+
+void Game::spawnDrop(world::BlockId block, const gameplay::Cell& cell)
+{
+    const world::BlockId item = m_blocks.drop(
+        block, std::uniform_real_distribution<F32>(0.0F, 1.0F)(m_debrisRandom));
+    if (item != world::kAir)
+    {
+        m_drops.spawnBreak(item, cell);
     }
 }
 
@@ -773,7 +830,8 @@ void Game::onRender()
     if (m_world && m_state == GameState::Playing)
     {
         m_hud.draw(*m_renderer, m_target, m_targetExposed, m_camera,
-                   m_renderer->aspect(), !m_flying && m_walk->captured());
+                   m_renderer->aspect(), !m_flying && m_walk->captured(),
+                   m_hint);
     }
     m_menu.render(*m_renderer);
 

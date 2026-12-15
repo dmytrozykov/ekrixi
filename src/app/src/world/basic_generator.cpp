@@ -64,7 +64,10 @@ BasicBlocks BasicBlocks::fromRegistry(const BlockRegistry& registry)
             .sand = registry.find("sand"),
             .gravel = registry.find("gravel"),
             .water = registry.find("water"),
-            .log = registry.find("log")};
+            .log = registry.find("log"),
+            .pebble = registry.find("pebble"),
+            .stick = registry.find("stick"),
+            .tallGrass = registry.find("tall_grass")};
 }
 
 BasicGenerator::BasicGenerator(const BasicGeneratorParams& params,
@@ -93,7 +96,10 @@ BasicGenerator::BasicGenerator(const BasicGeneratorParams& params,
              params.dirtWavelength),
       m_erosionSeed(subSeed(params.seed, 11)),
       m_jitterSeed(subSeed(params.seed, 12)),
-      m_treeSeed(subSeed(params.seed, 13))
+      m_treeSeed(subSeed(params.seed, 13)),
+      m_coverSeed(subSeed(params.seed, 14)),
+      m_meadow(subSeed(params.seed, 15), params.meadowOctaves,
+               params.meadowWavelength)
 {
 }
 
@@ -377,6 +383,7 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
 
             layerSurface(blocks, x0, z0, bx, bz);
             placeTree(blocks, x0, z0, bx, bz);
+            placeGroundCover(blocks, x0, z0, bx, bz);
         }
     }
     return blocks;
@@ -532,6 +539,88 @@ void BasicGenerator::placeTree(std::vector<BlockId>& blocks, I32 x0, I32 z0,
     for (int y = top + 1; y <= top + height; ++y)
     {
         blocks.at(blockIndex(bx, y, bz)) = m_blocks.log;
+    }
+}
+
+bool BasicGenerator::nearTrunk(I32 wx, I32 wz) const
+{
+    const BasicGeneratorParams& p = m_params;
+    if (p.treeCell < 2)
+    {
+        return false;
+    }
+    const auto reach = static_cast<I32>(std::ceil(p.stickRadius));
+    for (I32 cellZ = floorDiv(wz - reach, p.treeCell);
+         cellZ <= floorDiv(wz + reach, p.treeCell); ++cellZ)
+    {
+        for (I32 cellX = floorDiv(wx - reach, p.treeCell);
+             cellX <= floorDiv(wx + reach, p.treeCell); ++cellX)
+        {
+            const std::optional<Trunk> trunk = trunkInSquare(cellX, cellZ);
+            if (!trunk || (trunk->x == wx && trunk->z == wz))
+            {
+                continue;
+            }
+            const F64 dx = static_cast<F64>(trunk->x - wx);
+            const F64 dz = static_cast<F64>(trunk->z - wz);
+            if ((dx * dx) + (dz * dz) <= p.stickRadius * p.stickRadius)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void BasicGenerator::placeGroundCover(std::vector<BlockId>& blocks, I32 x0,
+                                      I32 z0, int bx, int bz) const
+{
+    const BasicGeneratorParams& p = m_params;
+    int top = kTerrainHeight - 1;
+    while (top >= 0 && blocks.at(blockIndex(bx, top, bz)) == kAir)
+    {
+        --top;
+    }
+    if (top < 0 || top + 1 >= kTerrainHeight)
+    {
+        return;
+    }
+    const BlockId ground = blocks.at(blockIndex(bx, top, bz));
+    const bool onGrass = ground == m_blocks.grass;
+    const bool bare = onGrass || ground == m_blocks.dirt ||
+                      ground == m_blocks.sand || ground == m_blocks.gravel ||
+                      ground == m_blocks.stone;
+    if (!bare)
+    {
+        return;
+    }
+
+    const I32 wx = x0 + bx;
+    const I32 wz = z0 + bz;
+    const U64 hash = hashColumn(m_coverSeed, wx, wz);
+    BlockId prop = kAir;
+    if (onGrass && m_blocks.stick != kAir && hashUnit(hash) < p.stickChance &&
+        nearTrunk(wx, wz))
+    {
+        prop = m_blocks.stick;
+    }
+    else if (m_blocks.pebble != kAir && hashUnit(mix64(hash)) < p.pebbleChance)
+    {
+        prop = m_blocks.pebble;
+    }
+    else if (onGrass && m_blocks.tallGrass != kAir)
+    {
+        const F64 meadow =
+            clamp01(0.5 + (1.2 * m_meadow.sample(static_cast<F64>(wx),
+                                                 static_cast<F64>(wz))));
+        if (hashUnit(mix64(mix64(hash))) < p.grassChance * meadow)
+        {
+            prop = m_blocks.tallGrass;
+        }
+    }
+    if (prop != kAir)
+    {
+        blocks.at(blockIndex(bx, top + 1, bz)) = prop;
     }
 }
 

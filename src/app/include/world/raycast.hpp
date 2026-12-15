@@ -21,6 +21,8 @@ struct RayHit
     // The face of the block the ray entered through; the block next to it
     // (offset(face) from x, y, z) is where a new block goes.
     Face face = Face::PosY;
+    // The block hit.
+    BlockId block = kAir;
 };
 
 // Per face (indexed by Face).

@@ -68,7 +68,8 @@ Projected project(const std::array<F32, 16>& viewProj, const Vec2& screen,
 // Whether `face` of the block can be seen: it faces the camera and no opaque
 // block covers it.
 bool faceVisible(const world::RayHit& hit, const world::FaceMask& exposed,
-                 const bx::Vec3& eye, world::Face face)
+                 const world::BlockRegistry::Bounds& box, const bx::Vec3& eye,
+                 world::Face face)
 {
     const std::array<F32, 3> cell = {static_cast<F32>(hit.x),
                                      static_cast<F32>(hit.y),
@@ -76,14 +77,15 @@ bool faceVisible(const world::RayHit& hit, const world::FaceMask& exposed,
     const std::array<F32, 3> pos = {eye.x, eye.y, eye.z};
     const auto axis = static_cast<std::size_t>(world::axis(face));
     const bool facing = world::isPositive(face)
-                            ? pos.at(axis) > cell.at(axis) + 1.0F
-                            : pos.at(axis) < cell.at(axis);
+                            ? pos.at(axis) > cell.at(axis) + box.max.at(axis)
+                            : pos.at(axis) < cell.at(axis) + box.min.at(axis);
     return facing && exposed.at(static_cast<std::size_t>(face));
 }
 
 // An edge is drawn when one of the two faces that meet there is visible.
 bool edgeVisible(const world::RayHit& hit, const world::FaceMask& exposed,
-                 const bx::Vec3& eye, const std::array<int, 2>& edge)
+                 const world::BlockRegistry::Bounds& box, const bx::Vec3& eye,
+                 const std::array<int, 2>& edge)
 {
     const auto a = static_cast<unsigned>(edge.at(0));
     const auto b = static_cast<unsigned>(edge.at(1));
@@ -97,7 +99,7 @@ bool edgeVisible(const world::RayHit& hit, const world::FaceMask& exposed,
         const bool positive = (a & (1U << axis)) != 0U;
         const auto face =
             static_cast<world::Face>((axis * 2U) + (positive ? 0U : 1U));
-        if (faceVisible(hit, exposed, eye, face))
+        if (faceVisible(hit, exposed, box, eye, face))
         {
             return true;
         }
@@ -105,10 +107,11 @@ bool edgeVisible(const world::RayHit& hit, const world::FaceMask& exposed,
     return false;
 }
 
-// Lays the 12 edge elements along the visible edges of the block looked at;
-// the others are hidden.
+// Lays the 12 edge elements along the visible edges of the box `box` fills in
+// the block looked at; the others are hidden.
 void placeOutline(const std::array<Rml::Element*, 12>& elements,
                   const world::RayHit& hit, const world::FaceMask& exposed,
+                  const world::BlockRegistry::Bounds& box,
                   const render::Camera& camera, F32 aspect, const Vec2& screen)
 {
     std::array<F32, 16> view{};
@@ -123,12 +126,15 @@ void placeOutline(const std::array<Rml::Element*, 12>& elements,
     std::array<Projected, 8> corners{};
     for (std::size_t i = 0; i < corners.size(); ++i)
     {
-        const F32 cx = static_cast<F32>(hit.x) +
-                       (((i & 1U) != 0U) ? 1.0F + kGrow : -kGrow);
-        const F32 cy = static_cast<F32>(hit.y) +
-                       (((i & 2U) != 0U) ? 1.0F + kGrow : -kGrow);
-        const F32 cz = static_cast<F32>(hit.z) +
-                       (((i & 4U) != 0U) ? 1.0F + kGrow : -kGrow);
+        const F32 cx =
+            static_cast<F32>(hit.x) +
+            (((i & 1U) != 0U) ? box.max.at(0) + kGrow : box.min.at(0) - kGrow);
+        const F32 cy =
+            static_cast<F32>(hit.y) +
+            (((i & 2U) != 0U) ? box.max.at(1) + kGrow : box.min.at(1) - kGrow);
+        const F32 cz =
+            static_cast<F32>(hit.z) +
+            (((i & 4U) != 0U) ? box.max.at(2) + kGrow : box.min.at(2) - kGrow);
         corners.at(i) = project(viewProj, screen, cx, cy, cz);
     }
     for (std::size_t i = 0; i < kCubeEdges.size(); ++i)
@@ -138,7 +144,7 @@ void placeOutline(const std::array<Rml::Element*, 12>& elements,
         const Projected& a = corners.at(static_cast<std::size_t>(edge.at(0)));
         const Projected& b = corners.at(static_cast<std::size_t>(edge.at(1)));
         if (!(a.visible && b.visible &&
-              edgeVisible(hit, exposed, camera.position(), edge)))
+              edgeVisible(hit, exposed, box, camera.position(), edge)))
         {
             element.SetProperty("display", "none");
             continue;
@@ -188,13 +194,14 @@ bool Hud::init(SDL_Window* window, render::Renderer& renderer,
 
     m_crosshair = m_document->GetElementById("crosshair");
     m_hotbar = m_document->GetElementById("hotbar");
+    m_hint = m_document->GetElementById("hint");
     m_healthFill = m_document->GetElementById("health-fill");
     m_healthBar = m_document->GetElementById("health");
     m_healthFlash = m_document->GetElementById("health-flash");
     Rml::Element* outline = m_document->GetElementById("outline");
     if (m_crosshair == nullptr || outline == nullptr || m_hotbar == nullptr ||
-        m_healthFill == nullptr || m_healthBar == nullptr ||
-        m_healthFlash == nullptr)
+        m_hint == nullptr || m_healthFill == nullptr ||
+        m_healthBar == nullptr || m_healthFlash == nullptr)
     {
         SDL_Log("assets/ui/hud.rml lacks the crosshair, outline, hotbar or "
                 "health bar");
@@ -285,8 +292,7 @@ void Hud::showStack(const SlotView& view, const gameplay::ItemStack& stack)
     {
         return;
     }
-    const core::U16 layer =
-        m_registry->faceLayer(stack.block, world::Face::PosY);
+    const core::U16 layer = m_registry->iconLayer(stack.block);
     if (layer == world::BlockRegistry::kMissingLayer)
     {
         return;
@@ -317,6 +323,8 @@ void Hud::reset()
     m_inventoryDocument = nullptr;
     m_crosshair = nullptr;
     m_hotbar = nullptr;
+    m_hint = nullptr;
+    m_shownHint.clear();
     m_healthFill = nullptr;
     m_healthBar = nullptr;
     m_healthFlash = nullptr;
@@ -370,7 +378,7 @@ void Hud::resize()
 void Hud::draw(render::Renderer& renderer,
                const std::optional<world::RayHit>& target,
                const world::FaceMask& exposed, const render::Camera& camera,
-               F32 aspect, bool crosshair)
+               F32 aspect, bool crosshair, std::string_view hint)
 {
     if (m_context == nullptr || m_document == nullptr)
     {
@@ -385,7 +393,8 @@ void Hud::draw(render::Renderer& renderer,
     m_crosshair->SetProperty("display", crosshair ? "block" : "none");
     if (crosshair && target)
     {
-        placeOutline(m_edges, *target, exposed, camera, aspect,
+        placeOutline(m_edges, *target, exposed,
+                     m_registry->bounds(target->block), camera, aspect,
                      {static_cast<F32>(size.x), static_cast<F32>(size.y)});
     }
     else
@@ -395,6 +404,13 @@ void Hud::draw(render::Renderer& renderer,
             edge->SetProperty("display", "none");
         }
     }
+    const bool showHint = crosshair && !hint.empty();
+    if (showHint && m_shownHint != hint)
+    {
+        m_shownHint = std::string(hint);
+        m_hint->SetInnerRML(Rml::StringUtilities::EncodeRml(m_shownHint));
+    }
+    m_hint->SetProperty("display", showHint ? "inline-block" : "none");
     for (std::size_t i = 0; i < m_hotbarSlots.size(); ++i)
     {
         const bool selected = i == m_inventory->selected();

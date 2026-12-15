@@ -26,6 +26,10 @@ struct BasicBlocks
     BlockId gravel = kAir;
     BlockId water = kAir;
     BlockId log = kAir;
+    // Props (see BlockShape); a prop that is missing is never made.
+    BlockId pebble = kAir;
+    BlockId stick = kAir;
+    BlockId tallGrass = kAir;
 
     [[nodiscard]] static BasicBlocks
     fromRegistry(const BlockRegistry& registry);
@@ -90,6 +94,16 @@ struct BasicGeneratorParams
     // edge, so trunks never touch). Trunks grow from grass.
     core::F64 treeChance = 0.35;
 
+    // Ground cover, per surface column: pebbles on any ground, sticks on grass
+    // within stickRadius blocks of a trunk, and tall grass on grass, thickest
+    // in the meadows (noise of meadowWavelength; grassChance is the chance at
+    // the thickest).
+    core::F64 pebbleChance = 0.012;
+    core::F64 stickChance = 0.06;
+    core::F64 stickRadius = 3.5;
+    core::F64 grassChance = 0.3;
+    core::F64 meadowWavelength = 24.0;
+
     // Octaves (grouped together at end for optimal padding)
     int seaLevel = 64;
     int continentOctaves = 4;
@@ -104,6 +118,7 @@ struct BasicGeneratorParams
     int treeCell = 8;
     int treeMinHeight = 4; // blocks of trunk
     int treeMaxHeight = 8;
+    int meadowOctaves = 2;
 };
 
 // A world made of eroded hills, mountains and oceans. No biomes: it is stone
@@ -193,6 +208,14 @@ private:
     void placeTree(std::vector<BlockId>& blocks, core::I32 x0, core::I32 z0,
                    int bx, int bz) const;
 
+    // Puts a pebble, a stick or a tuft of tall grass on top of the column if
+    // it is bare ground with air above. Runs after placeTree.
+    void placeGroundCover(std::vector<BlockId>& blocks, core::I32 x0,
+                          core::I32 z0, int bx, int bz) const;
+    // Whether a trunk of the tree squares around is within stickRadius of the
+    // column (wx, wz), not counting the column of the trunk itself.
+    [[nodiscard]] bool nearTrunk(core::I32 wx, core::I32 wz) const;
+
     BasicGeneratorParams m_params;
     BasicBlocks m_blocks;
 
@@ -209,6 +232,8 @@ private:
     core::U64 m_erosionSeed;
     core::U64 m_jitterSeed;
     core::U64 m_treeSeed;
+    core::U64 m_coverSeed;
+    OctaveNoise m_meadow;
 };
 
 } // namespace ekrixi::world

@@ -188,3 +188,139 @@ TEST_CASE("no trees without chance or without a log block",
     noLog.log = kAir;
     CHECK_FALSE(hasLog(BasicGenerator({.seed = 99, .treeChance = 1.0}, noLog)));
 }
+
+namespace
+{
+
+constexpr BasicBlocks kCoverBlocks{.stone = 1,
+                                   .dirt = 2,
+                                   .grass = 3,
+                                   .sand = 4,
+                                   .gravel = 5,
+                                   .water = 6,
+                                   .log = 7,
+                                   .pebble = 8,
+                                   .stick = 9,
+                                   .tallGrass = 10};
+
+// How many blocks of each kind there are in the column, and whether every prop
+// stands on suitable ground.
+struct CoverCount
+{
+    int pebbles = 0;
+    int sticks = 0;
+    int grass = 0;
+    bool wellSupported = true;
+};
+
+CoverCount countCover(const BasicGenerator& generator)
+{
+    const auto chunks = column(generator);
+    const auto at = [&chunks](int x, int y, int z)
+    {
+        return chunks.at(static_cast<std::size_t>(y / kChunkSize))
+            ->get(x, y % kChunkSize, z);
+    };
+    CoverCount count;
+    for (int z = 0; z < kChunkSize; ++z)
+    {
+        for (int x = 0; x < kChunkSize; ++x)
+        {
+            for (int y = 1; y < BasicGenerator::kTerrainHeight; ++y)
+            {
+                const BlockId block = at(x, y, z);
+                const BlockId below = at(x, y - 1, z);
+                if (block == kCoverBlocks.pebble)
+                {
+                    ++count.pebbles;
+                    count.wellSupported =
+                        count.wellSupported && (below == kCoverBlocks.grass ||
+                                                below == kCoverBlocks.dirt ||
+                                                below == kCoverBlocks.sand ||
+                                                below == kCoverBlocks.gravel ||
+                                                below == kCoverBlocks.stone);
+                }
+                else if (block == kCoverBlocks.stick)
+                {
+                    ++count.sticks;
+                    count.wellSupported =
+                        count.wellSupported && below == kCoverBlocks.grass;
+                }
+                else if (block == kCoverBlocks.tallGrass)
+                {
+                    ++count.grass;
+                    count.wellSupported =
+                        count.wellSupported && below == kCoverBlocks.grass;
+                }
+            }
+        }
+    }
+    return count;
+}
+
+} // namespace
+
+TEST_CASE("ground cover lies on the ground", "[generator][cover]")
+{
+    const BasicGenerator generator({.seed = 99,
+                                    .treeChance = 1.0,
+                                    .pebbleChance = 0.2,
+                                    .stickChance = 1.0,
+                                    .grassChance = 1.0},
+                                   kCoverBlocks);
+    const CoverCount count = countCover(generator);
+    CHECK(count.pebbles > 0);
+    CHECK(count.sticks > 0);
+    CHECK(count.grass > 0);
+    CHECK(count.wellSupported);
+}
+
+TEST_CASE("sticks only lie near trees", "[generator][cover]")
+{
+    const BasicGenerator noTrees({.seed = 99,
+                                  .treeChance = 0.0,
+                                  .pebbleChance = 0.2,
+                                  .stickChance = 1.0,
+                                  .grassChance = 1.0},
+                                 kCoverBlocks);
+    CHECK(countCover(noTrees).sticks == 0);
+}
+
+TEST_CASE("no ground cover without its block or its chance",
+          "[generator][cover]")
+{
+    BasicBlocks none = kCoverBlocks;
+    none.pebble = kAir;
+    none.stick = kAir;
+    none.tallGrass = kAir;
+    const CoverCount missing = countCover(BasicGenerator({.seed = 99,
+                                                          .pebbleChance = 1.0,
+                                                          .stickChance = 1.0,
+                                                          .grassChance = 1.0},
+                                                         none));
+    CHECK(missing.pebbles + missing.sticks + missing.grass == 0);
+
+    const CoverCount zero = countCover(BasicGenerator({.seed = 99,
+                                                       .pebbleChance = 0.0,
+                                                       .stickChance = 0.0,
+                                                       .grassChance = 0.0},
+                                                      kCoverBlocks));
+    CHECK(zero.pebbles + zero.sticks + zero.grass == 0);
+}
+
+TEST_CASE("ground cover is the same however a column is made",
+          "[generator][cover]")
+{
+    const BasicGenerator generator({.seed = 99,
+                                    .treeChance = 1.0,
+                                    .pebbleChance = 0.2,
+                                    .stickChance = 1.0,
+                                    .grassChance = 1.0},
+                                   kCoverBlocks);
+    for (const auto& chunk : column(generator))
+    {
+        Chunk single(chunk->position());
+        generator.generate(single);
+        CHECK(sameBlocks(*chunk, single));
+    }
+}

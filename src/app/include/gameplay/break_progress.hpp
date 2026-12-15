@@ -31,15 +31,14 @@ struct Cell
 class BreakProgress
 {
 public:
-    // Call once per frame. `target` is the block looked at, if any. Returns
-    // true in the frame the block breaks; progress is cleared then.
-    bool update(core::F32 dt, const std::optional<Cell>& target, bool holding);
+    // Call once per frame. `target` is the block looked at, if any, and
+    // `seconds` how long holding the button takes to break it. Returns true in
+    // the frame the block breaks; progress is cleared then.
+    bool update(core::F32 dt, const std::optional<Cell>& target, bool holding,
+                core::F32 seconds = kBreakSeconds);
 
     // 0 (untouched) up to just below 1.
-    [[nodiscard]] core::F32 fraction() const
-    {
-        return m_seconds / kBreakSeconds;
-    }
+    [[nodiscard]] core::F32 fraction() const { return m_seconds / m_duration; }
 
     // The block being broken, or nothing when no progress is made.
     [[nodiscard]] const std::optional<Cell>& cell() const { return m_cell; }
@@ -52,6 +51,7 @@ public:
 private:
     std::optional<Cell> m_cell;
     core::F32 m_seconds = 0.0F;
+    core::F32 m_duration = kBreakSeconds;
 };
 
 } // namespace ekrixi::gameplay

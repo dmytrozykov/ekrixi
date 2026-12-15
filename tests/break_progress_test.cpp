@@ -1,3 +1,6 @@
+#include <optional>
+
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "gameplay/break_progress.hpp"
@@ -59,4 +62,14 @@ TEST_CASE("the crack stage follows progress", "[break]")
     CHECK(progress.stage() == 1);
     progress.update(0.8F, kA, true);
     CHECK(progress.stage() == kCrackStages - 1);
+}
+
+TEST_CASE("a block with its own break time breaks in that time", "[gameplay]")
+{
+    ekrixi::gameplay::BreakProgress progress;
+    const std::optional<ekrixi::gameplay::Cell> cell =
+        ekrixi::gameplay::Cell{.x = 1, .y = 2, .z = 3};
+    CHECK_FALSE(progress.update(0.04F, cell, true, 0.1F));
+    CHECK(progress.fraction() == Catch::Approx(0.4F));
+    CHECK(progress.update(0.07F, cell, true, 0.1F));
 }

@@ -29,6 +29,18 @@ namespace ekrixi::world
 // "crown": {"bark": <texture>, "leaves": <texture>} makes the top of a column
 // of this block grow branches and leaves (see world/tree_crown.hpp).
 //
+// "shape": "pebble", "stick" or "grass" makes a small thing lying in its cell
+// (never opaque, and not solid unless the file says so). More keys:
+//   "label": name shown in hints (default: the file name);
+//   "icon": texture shown in inventory slots (default: the top face);
+//   "pickup": true: a right click takes it straight into the inventory;
+//   "placeable": false: the item can't be placed as a block;
+//   "replaceable": true: placing a block may overwrite it (tall grass);
+//   "break_seconds": how long holding the button takes to break it;
+//   "drops": {"item": <block name>, "chance": 0..1}: what breaking it gives
+//     (default: itself, always);
+//   "needs_support": true: it goes when the block under it does.
+//
 // Face keys, most specific first: east (+X), west (-X), top (+Y), bottom (-Y),
 // north (+Z), south (-Z), then "side" (the four horizontal faces), then "all".
 // A texture name refers to assets/textures/blocks/<name>.ktx. A face with no
@@ -78,12 +90,80 @@ public:
         return id != kAir && !isOpaque(id) && shape(id) == BlockShape::Cube;
     }
 
+    // Whether the block is drawn as a small prop (see isProp).
+    [[nodiscard]] bool isProp(BlockId id) const
+    {
+        return world::isProp(shape(id));
+    }
+
     // Air is a cube, as far as anyone asking is concerned.
     [[nodiscard]] BlockShape shape(BlockId id) const
     {
-        return id < m_hex.size() && m_hex[id] ? BlockShape::HexPrism
-                                              : BlockShape::Cube;
+        return id < m_shape.size() ? m_shape[id] : BlockShape::Cube;
     }
+
+    // Name shown in hints.
+    [[nodiscard]] const std::string& label(BlockId id) const
+    {
+        return m_traits.at(id).label;
+    }
+
+    // Layer of the picture shown in inventory slots.
+    [[nodiscard]] core::U16 iconLayer(BlockId id) const
+    {
+        const core::U16 icon = m_traits.at(id).icon;
+        return icon != kMissingLayer ? icon : faceLayer(id, Face::PosY);
+    }
+
+    [[nodiscard]] bool isPickup(BlockId id) const
+    {
+        return id < m_traits.size() && m_traits[id].pickup;
+    }
+
+    // Air is never placeable.
+    [[nodiscard]] bool isPlaceable(BlockId id) const
+    {
+        return id != kAir && id < m_traits.size() && m_traits[id].placeable;
+    }
+
+    // Air is replaceable too.
+    [[nodiscard]] bool isReplaceable(BlockId id) const
+    {
+        return id == kAir || (id < m_traits.size() && m_traits[id].replaceable);
+    }
+
+    [[nodiscard]] bool needsSupport(BlockId id) const
+    {
+        return id < m_traits.size() && m_traits[id].needsSupport;
+    }
+
+    // Seconds holding the button takes to break the block.
+    [[nodiscard]] core::F32 breakSeconds(BlockId id) const
+    {
+        return id < m_traits.size() ? m_traits[id].breakSeconds : 1.0F;
+    }
+
+    // What breaking `id` gives, if `roll` (0..1) is below its chance; kAir
+    // otherwise.
+    [[nodiscard]] BlockId drop(BlockId id, core::F32 roll) const
+    {
+        if (id >= m_traits.size())
+        {
+            return kAir;
+        }
+        const Traits& traits = m_traits[id];
+        return roll < traits.dropChance ? traits.dropItem : kAir;
+    }
+
+    // The box the block fills in its cell, for the outline: min then max, in
+    // cell units.
+    struct Bounds
+    {
+        std::array<core::F32, 3> min{0.0F, 0.0F, 0.0F};
+        std::array<core::F32, 3> max{1.0F, 1.0F, 1.0F};
+    };
+
+    [[nodiscard]] Bounds bounds(BlockId id) const;
 
     // False for blocks that holding the button doesn't break. Air never is.
     [[nodiscard]] bool isHandBreakable(BlockId id) const
@@ -117,6 +197,19 @@ private:
         std::array<core::U16, kFaceCount> layers{};
     };
 
+    struct Traits
+    {
+        std::string label = "air";
+        core::U16 icon = kMissingLayer; // kMissingLayer: the top face
+        bool pickup = false;
+        bool placeable = true;
+        bool replaceable = false;
+        bool needsSupport = false;
+        core::F32 breakSeconds = 1.0F;
+        BlockId dropItem = kAir;
+        core::F32 dropChance = 1.0F;
+    };
+
     core::U16 internTexture(const std::string& name);
 
     // Index 0 is air.
@@ -126,8 +219,11 @@ private:
     std::vector<bool> m_opaque{false};
     // Indexed by BlockId; air is not solid.
     std::vector<bool> m_solid{false};
-    // Indexed by BlockId; true for hexagonal prisms.
-    std::vector<bool> m_hex{false};
+    // Indexed by BlockId.
+    std::vector<BlockShape> m_shape{BlockShape::Cube};
+    // Indexed by BlockId.
+    std::vector<Traits> m_traits{
+        Traits{.placeable = false, .replaceable = true, .dropChance = 0.0F}};
     // Indexed by BlockId.
     std::vector<bool> m_handBreakable{false};
     // Indexed by BlockId.

@@ -284,3 +284,43 @@ TEST_CASE("only the top of a stack of logs grows a crown", "[mesher][crown]")
     const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
     CHECK(mesh.crowns == 2);
 }
+
+TEST_CASE("a prop is one record and hides nothing", "[mesher][props]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(5, 5, 5, TestBlocks::kStone);
+    chunk.set(5, 6, 5, TestBlocks::kPebble);
+    chunk.set(9, 5, 9, TestBlocks::kTallGrass);
+
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    // The stone block shows all six faces: the pebble above it hides none.
+    CHECK(mesh.visibleFaces == 6);
+    REQUIRE(mesh.props == 2);
+    REQUIRE(mesh.propData.size() == 2 * kPropWords);
+
+    // Cells are visited in y, z, x order: the tuft (y = 5) first.
+    const ekrixi::core::U32 grass = mesh.propData.at(0);
+    CHECK(((grass >> 15U) & 3U) == 2U); // kind: grass
+    const ekrixi::core::U32 pebble = mesh.propData.at(kPropWords);
+    CHECK((pebble & 31U) == 5U);
+    CHECK(((pebble >> 5U) & 31U) == 6U);
+    CHECK(((pebble >> 10U) & 31U) == 5U);
+    CHECK(((pebble >> 15U) & 3U) == 0U); // kind: pebble
+}
+
+TEST_CASE("a prop looks the same each time its chunk is meshed",
+          "[mesher][props]")
+{
+    const TestBlocks blocks;
+    Chunk chunk(ChunkPos{.x = 3, .y = 1, .z = -2});
+    chunk.set(4, 4, 4, TestBlocks::kTallGrass);
+    const ChunkMeshData first = meshChunk(chunk, {}, blocks.registry);
+    const ChunkMeshData second = meshChunk(chunk, {}, blocks.registry);
+    CHECK(first.propData == second.propData);
+
+    // A tuft elsewhere gets other random bits.
+    Chunk other(ChunkPos{.x = 4, .y = 1, .z = -2});
+    other.set(4, 4, 4, TestBlocks::kTallGrass);
+    CHECK(meshChunk(other, {}, blocks.registry).propData != first.propData);
+}

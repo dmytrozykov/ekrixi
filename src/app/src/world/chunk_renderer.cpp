@@ -29,6 +29,11 @@ constexpr render::PullLayout kQuadLayout = {
 constexpr render::PullLayout kHexLayout = {
     .wordsPerItem = kHexWords, .triangleVertices = 60, .lineVertices = 120};
 
+// Must match shaders/vs_prop.sc: 12 triangles per prop, whatever its kind, or
+// their 36 edges in the wireframe view.
+constexpr render::PullLayout kPropLayout = {
+    .wordsPerItem = kPropWords, .triangleVertices = 36, .lineVertices = 72};
+
 // Must match shaders/vs_branch.sc (a prism like the hexagonal blocks) and
 // shaders/vs_leaves.sc (72 triangles, or their 216 edges).
 constexpr render::PullLayout kBranchLayout = {
@@ -228,6 +233,16 @@ std::vector<DebrisVertex> debrisVertices(const Shape& shape, F32 layer,
     return vertices;
 }
 
+render::VertexLayout debrisLayout()
+{
+    render::VertexLayout layout;
+    layout.add(render::VertexAttribute::Position, 3, render::AttributeType::F32)
+        .add(render::VertexAttribute::TexCoord0, 3, render::AttributeType::F32)
+        .add(render::VertexAttribute::Color0, 4, render::AttributeType::U8,
+             true);
+    return layout;
+}
+
 } // namespace
 
 bool ChunkRenderer::init(const BlockRegistry& registry)
@@ -259,6 +274,12 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
 
     m_hexShader = render::Shader::load("hex");
     if (!m_hexShader.valid())
+    {
+        return false;
+    }
+
+    m_propShader = render::Shader::load("prop");
+    if (!m_propShader.valid())
     {
         return false;
     }
@@ -305,6 +326,11 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
     m_hexMaterial = render::Material(m_hexShader);
     m_hexMaterial.setTexture("s_texColor", m_textures);
     m_hexMaterial.setState({.cull = render::CullMode::Back});
+
+    // Props are thin and seen from both sides.
+    m_propMaterial = render::Material(m_propShader);
+    m_propMaterial.setTexture("s_texColor", m_textures);
+    m_propMaterial.setState({.cull = render::CullMode::None});
 
     // Branches and leaves are closed too.
     m_branchMaterial = render::Material(m_branchShader);
@@ -367,6 +393,7 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
 
     m_cubes.clear();
     m_cubes.resize(registry.blockCount());
+
     for (std::size_t index = 1; index < registry.blockCount(); ++index)
     {
         const auto id = static_cast<BlockId>(index);
@@ -389,6 +416,7 @@ void ChunkRenderer::setWater(const WaterView& water)
     m_material.setVector("u_water", value);
     m_waterMaterial.setVector("u_water", value);
     m_hexMaterial.setVector("u_water", value);
+    m_propMaterial.setVector("u_water", value);
     m_branchMaterial.setVector("u_water", value);
     m_leavesMaterial.setVector("u_water", value);
     m_leafCoreMaterial.setVector("u_water", value);
@@ -399,8 +427,8 @@ void ChunkRenderer::setWater(const WaterView& water)
 void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
 {
     if (data.quadData.empty() && data.translucentQuadData.empty() &&
-        data.hexData.empty() && data.branchData.empty() &&
-        data.blobData.empty())
+        data.hexData.empty() && data.propData.empty() &&
+        data.branchData.empty() && data.blobData.empty())
     {
         remove(position);
         return;
@@ -410,6 +438,7 @@ void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
     if (!m_pool.upload(mesh.opaque, data.quadData) ||
         !m_pool.upload(mesh.translucent, data.translucentQuadData) ||
         !m_pool.upload(mesh.hex, data.hexData) ||
+        !m_pool.upload(mesh.props, data.propData) ||
         !m_pool.upload(mesh.branches, data.branchData) ||
         !m_pool.upload(mesh.blobs, data.blobData))
     {
@@ -479,6 +508,8 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
                             chunk.model);
         renderer.drawPulled(chunk.mesh->hex, kHexLayout, m_hexMaterial,
                             chunk.model);
+        renderer.drawPulled(chunk.mesh->props, kPropLayout, m_propMaterial,
+                            chunk.model);
         renderer.drawPulled(chunk.mesh->branches, kBranchLayout,
                             m_branchMaterial, chunk.model);
         if (m_leafStyle == LeafStyle::Mesh)
@@ -524,11 +555,7 @@ void ChunkRenderer::drawCrack(render::Renderer& renderer, I32 x, I32 y, I32 z,
 
 bool ChunkRenderer::buildDebris(const BlockRegistry& registry)
 {
-    render::VertexLayout layout;
-    layout.add(render::VertexAttribute::Position, 3, render::AttributeType::F32)
-        .add(render::VertexAttribute::TexCoord0, 3, render::AttributeType::F32)
-        .add(render::VertexAttribute::Color0, 4, render::AttributeType::U8,
-             true);
+    const render::VertexLayout layout = debrisLayout();
 
     // Always the same pieces, so every run looks alike.
     std::mt19937 random(12345U);
@@ -581,13 +608,13 @@ void ChunkRenderer::drawCube(render::Renderer& renderer, BlockId block,
     {
         return;
     }
-    // The cube's corner is its origin, so shift it by half its size after
-    // turning it, to turn about the middle.
     std::array<F32, 16> rot{};
     bx::mtxFromQuaternion(rot.data(),
                           bx::Quaternion{rotation.at(0), rotation.at(1),
                                          rotation.at(2), rotation.at(3)});
     render::Mat4 model = render::Mat4::identity();
+    // The cube's corner is its origin, so shift it by half its size after
+    // turning it, to turn about the middle.
     for (std::size_t row = 0; row < 3; ++row)
     {
         F32 centre = 0.0F;

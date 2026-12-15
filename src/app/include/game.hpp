@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <string>
 
 #include "controls/free_fly_controller.hpp"
 #include "controls/walk_controller.hpp"
@@ -82,6 +83,11 @@ private:
     // while the left button is held and places the selected block on a click
     // (a held right button repeats).
     void updateEdit(core::F32 dt);
+    // Breaks the block in `cell`: its drop, its debris, and whatever stood on
+    // it that needs it.
+    void breakBlock(const gameplay::Cell& cell);
+    // Throws out what breaking `block` gives, if the chance says so.
+    void spawnDrop(world::BlockId block, const gameplay::Cell& cell);
     // Moves the items that dropped from broken blocks, and picks them up.
     void updateDrops(core::F32 dt);
     // Throws the pieces of the block that just broke in `cell` out of it.
@@ -126,6 +132,8 @@ private:
     ui::Hud m_hud;
     // The block the crosshair is on, if it is within reach.
     std::optional<world::RayHit> m_target;
+    // The prompt for m_target ("[RMB] Pick up Stone"), or empty.
+    std::string m_hint;
     // Which faces of m_target no opaque block covers.
     world::FaceMask m_targetExposed{};
     // Seconds until a held mouse button places again, or breaks.

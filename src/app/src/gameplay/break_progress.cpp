@@ -6,7 +6,7 @@ namespace ekrixi::gameplay
 {
 
 bool BreakProgress::update(core::F32 dt, const std::optional<Cell>& target,
-                           bool holding)
+                           bool holding, core::F32 seconds)
 {
     if (!holding || !target)
     {
@@ -18,8 +18,9 @@ bool BreakProgress::update(core::F32 dt, const std::optional<Cell>& target,
         m_cell = target;
         m_seconds = 0.0F;
     }
+    m_duration = std::max(seconds, 1e-3F);
     m_seconds += dt;
-    if (m_seconds >= kBreakSeconds)
+    if (m_seconds >= m_duration)
     {
         reset();
         return true;
@@ -37,6 +38,7 @@ void BreakProgress::reset()
 {
     m_cell.reset();
     m_seconds = 0.0F;
+    m_duration = kBreakSeconds;
 }
 
 } // namespace ekrixi::gameplay

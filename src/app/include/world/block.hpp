@@ -34,7 +34,18 @@ enum class BlockShape : core::U8
 {
     Cube,
     HexPrism,
+    // Small things lying in a cell, drawn from their own records (see
+    // ChunkMeshData::propData): a pebble, a stick, a tuft of tall grass.
+    Pebble,
+    Stick,
+    Grass,
 };
+
+constexpr bool isProp(BlockShape shape)
+{
+    return shape == BlockShape::Pebble || shape == BlockShape::Stick ||
+           shape == BlockShape::Grass;
+}
 
 constexpr std::array<Face, kFaceCount> kAllFaces = {
     Face::PosX, Face::NegX, Face::PosY, Face::NegY, Face::PosZ, Face::NegZ};

@@ -79,7 +79,8 @@ std::optional<RayHit> raycast(const World& world, const BlockRegistry& registry,
             return RayHit{.x = cell.at(0),
                           .y = cell.at(1),
                           .z = cell.at(2),
-                          .face = moved ? faceFor(lastAxis) : Face::PosY};
+                          .face = moved ? faceFor(lastAxis) : Face::PosY,
+                          .block = id};
         }
 
         std::size_t axis = 0;
