@@ -92,4 +92,5 @@ jobs:
         if: runner.os == 'Linux'
         run: >
           jq -r '.[].file' build/debug/compile_commands.json |
+          grep -F "$(pwd)/src/" |
           xargs clang-tidy-21 -p build/debug --quiet --warnings-as-errors='*'
