@@ -12,6 +12,11 @@ class Camera;
 class Renderer;
 } // namespace ekrixi::render
 
+namespace ekrixi
+{
+struct Settings;
+} // namespace ekrixi
+
 namespace ekrixi::world
 {
 class World;
@@ -33,7 +38,8 @@ struct FrameTimings
 };
 
 // A collapsible ImGui window with renderer info, frame time and frame budget,
-// camera, world streaming stats and settings, plus the renderer toggles.
+// camera and world streaming stats on a Stats tab, and the game Settings on
+// another, plus the renderer toggles.
 // Only built when EKRIXI_DEBUG_OVERLAY is ON (the ship preset turns it off), so
 // callers guard their use of it with
 // `#if EKRIXI_DEBUG_OVERLAY`.
@@ -43,7 +49,8 @@ public:
     // Submits the window; call between Renderer::beginFrame() and endFrame().
     // `timings.renderMs` is the previous frame's, as this one isn't built yet.
     void draw(render::Renderer& renderer, const render::Camera& camera,
-              world::World& world, const FrameTimings& timings);
+              world::World& world, Settings& settings,
+              const FrameTimings& timings);
 
 private:
     static constexpr std::size_t kHistorySize = 240;

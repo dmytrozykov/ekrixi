@@ -21,7 +21,11 @@ F64 msSince(core::U64 start)
 
 } // namespace
 
-Game::Game() : Application({.title = "ekrixi", .width = 1280, .height = 720}) {}
+Game::Game()
+    : Application({.title = "ekrixi", .width = 1280, .height = 720}),
+      m_settings(Settings::load())
+{
+}
 
 bool Game::onInit()
 {
@@ -45,7 +49,8 @@ bool Game::onInit()
     }
 
     m_world = std::make_unique<world::World>(
-        m_blocks, world::FlatGenerator::standard(m_blocks));
+        m_blocks, world::FlatGenerator::standard(m_blocks),
+        world::WorldConfig{.viewRadius = m_settings.renderDistance});
 
     // Start above the surface (block y = 63), looking slightly down.
     m_camera.setPosition({0.0F, 80.0F, 0.0F});
@@ -120,13 +125,14 @@ void Game::updateClipPlanes()
 {
     // Far enough for the loaded radius, with room for the diagonal and height.
     const F32 loaded =
-        static_cast<F32>((m_world->viewRadius() + 1) * world::kChunkSize);
+        static_cast<F32>((m_settings.renderDistance + 1) * world::kChunkSize);
     m_camera.setClipPlanes(0.1F, loaded * 1.5F);
 }
 
 void Game::onRender()
 {
     const core::U64 start = SDL_GetPerformanceCounter();
+    m_world->setViewRadius(m_settings.renderDistance);
     updateClipPlanes();
     m_renderer->beginFrame(m_camera);
 
@@ -137,7 +143,7 @@ void Game::onRender()
     m_chunkRenderer->draw(*m_renderer);
 
 #if EKRIXI_DEBUG_OVERLAY
-    m_debugOverlay.draw(*m_renderer, m_camera, *m_world, m_timings);
+    m_debugOverlay.draw(*m_renderer, m_camera, *m_world, m_settings, m_timings);
 #endif
 
     // Everything but the world, up to handing the frame to bgfx; bgfx's own
@@ -148,6 +154,7 @@ void Game::onRender()
 
 void Game::onShutdown()
 {
+    m_settings.save();
     m_controller.reset(); // releases the mouse grab while the window exists
     m_world.reset();
     m_chunkRenderer.reset();

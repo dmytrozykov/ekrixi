@@ -1,0 +1,23 @@
+#ifndef EKRIXI_SETTINGS_HPP
+#define EKRIXI_SETTINGS_HPP
+
+namespace ekrixi
+{
+
+// Player-facing options. Owned by Game, which applies them each frame; for now
+// the debug overlay's Settings tab is the only thing that edits them.
+struct Settings
+{
+    // Columns around the viewer that are loaded and drawn, in chunks.
+    int renderDistance = 8;
+
+    // Reads settings.json from the platform's per-user data directory (SDL's
+    // pref path); missing or unreadable values keep their defaults.
+    static Settings load();
+    // Writes them back to the same file; logs and carries on if it fails.
+    void save() const;
+};
+
+} // namespace ekrixi
+
+#endif // EKRIXI_SETTINGS_HPP

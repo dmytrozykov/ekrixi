@@ -7,6 +7,7 @@
 #include <imgui.h>
 
 #include "render/render.hpp"
+#include "settings.hpp"
 #include "world/world.hpp"
 
 namespace ekrixi::debug
@@ -17,8 +18,8 @@ namespace
 
 constexpr float kMargin = 8.0F;
 constexpr core::F64 kSmoothing = 0.05;
-constexpr int kMinViewRadius = 2;
-constexpr int kMaxViewRadius = 16;
+constexpr int kMinRenderDistance = 2;
+constexpr int kMaxRenderDistance = 16;
 constexpr float kMinStreamBudgetMs = 0.5F;
 constexpr float kMaxStreamBudgetMs = 10.0F;
 
@@ -92,7 +93,7 @@ void legendEntry(const Segment& segment, core::F64 budgetMs)
 
 void DebugOverlay::draw(render::Renderer& renderer,
                         const render::Camera& camera, world::World& world,
-                        const FrameTimings& timings)
+                        Settings& settings, const FrameTimings& timings)
 {
     // Restart smoothing when vsync changes, as the frame rate jumps.
     if (renderer.vsync() != m_lastVsync)
@@ -156,82 +157,94 @@ void DebugOverlay::draw(render::Renderer& renderer,
     ImGui::Text("GPU: %s (device 0x%04x)", info.gpuVendor, info.deviceId);
     ImGui::Separator();
 
-    ImGui::Text("FPS: %.1f (%.2f ms)", m_cpuMs > 0.0 ? 1000.0 / m_cpuMs : 0.0,
-                m_cpuMs);
-    // The oldest sample is at m_historyNext, so the graph scrolls left.
-    ImGui::PlotLines("##frametime", m_history.data(),
-                     static_cast<int>(kHistorySize),
-                     static_cast<int>(m_historyNext), "frame time (ms)", 0.0F,
-                     33.3F, {240.0F, 50.0F});
-    ImGui::Text("CPU: %.2f ms", stats.cpuSubmitMs);
-    if (stats.gpuMs > 0.0)
+    if (!ImGui::BeginTabBar("##tabs"))
     {
-        ImGui::Text("GPU: %.2f ms", stats.gpuMs);
+        ImGui::End();
+        return;
     }
-    else
+    if (ImGui::BeginTabItem("Stats"))
     {
-        ImGui::TextDisabled("GPU: n/a");
-    }
-    ImGui::Separator();
+        ImGui::Text("FPS: %.1f (%.2f ms)",
+                    m_cpuMs > 0.0 ? 1000.0 / m_cpuMs : 0.0, m_cpuMs);
+        // The oldest sample is at m_historyNext, so the graph scrolls left.
+        ImGui::PlotLines("##frametime", m_history.data(),
+                         static_cast<int>(kHistorySize),
+                         static_cast<int>(m_historyNext), "frame time (ms)",
+                         0.0F, 33.3F, {240.0F, 50.0F});
+        ImGui::Text("CPU: %.2f ms", stats.cpuSubmitMs);
+        if (stats.gpuMs > 0.0)
+        {
+            ImGui::Text("GPU: %.2f ms", stats.gpuMs);
+        }
+        else
+        {
+            ImGui::TextDisabled("GPU: n/a");
+        }
+        ImGui::Separator();
 
-    ImGui::Text("Frame budget: %.2f ms (%.0f Hz)", timings.budgetMs,
-                timings.refreshHz);
-    ImGui::Text("Used: %.2f ms (%.0f%%)", usedMs,
-                timings.budgetMs > 0.0 ? 100.0 * usedMs / timings.budgetMs
-                                       : 0.0);
-    budgetBar(used, timings.budgetMs);
-    for (const Segment& segment : used)
-    {
-        legendEntry(segment, timings.budgetMs);
-    }
-    if (renderer.vsync())
-    {
-        ImGui::TextDisabled("bgfx + vsync wait %.2f ms", stats.cpuSubmitMs);
-    }
-    const auto budget = static_cast<float>(timings.budgetMs);
-    const auto over = std::ranges::count_if(m_usedHistory, [budget](float ms)
-                                            { return ms > budget; });
-    ImGui::Text("Over budget: %d of last %d frames, worst %.2f ms",
-                static_cast<int>(over), static_cast<int>(kHistorySize),
-                static_cast<double>(std::ranges::max(m_usedHistory)));
-    ImGui::Separator();
+        ImGui::Text("Frame budget: %.2f ms (%.0f Hz)", timings.budgetMs,
+                    timings.refreshHz);
+        ImGui::Text("Used: %.2f ms (%.0f%%)", usedMs,
+                    timings.budgetMs > 0.0 ? 100.0 * usedMs / timings.budgetMs
+                                           : 0.0);
+        budgetBar(used, timings.budgetMs);
+        for (const Segment& segment : used)
+        {
+            legendEntry(segment, timings.budgetMs);
+        }
+        if (renderer.vsync())
+        {
+            ImGui::TextDisabled("bgfx + vsync wait %.2f ms", stats.cpuSubmitMs);
+        }
+        const auto budget = static_cast<float>(timings.budgetMs);
+        const auto over = std::ranges::count_if(
+            m_usedHistory, [budget](float ms) { return ms > budget; });
+        ImGui::Text("Over budget: %d of last %d frames, worst %.2f ms",
+                    static_cast<int>(over), static_cast<int>(kHistorySize),
+                    static_cast<double>(std::ranges::max(m_usedHistory)));
+        ImGui::Separator();
 
-    bool vsync = renderer.vsync();
-    if (ImGui::Checkbox("VSync [V]", &vsync))
-    {
-        renderer.setVsync(vsync);
-    }
-    bool wireframe = renderer.wireframe();
-    if (ImGui::Checkbox("Wireframe [F]", &wireframe))
-    {
-        renderer.setWireframe(wireframe);
-    }
-    ImGui::Separator();
+        bool vsync = renderer.vsync();
+        if (ImGui::Checkbox("VSync [V]", &vsync))
+        {
+            renderer.setVsync(vsync);
+        }
+        bool wireframe = renderer.wireframe();
+        if (ImGui::Checkbox("Wireframe [F]", &wireframe))
+        {
+            renderer.setWireframe(wireframe);
+        }
+        ImGui::Separator();
 
-    const bx::Vec3& pos = camera.position();
-    ImGui::Text("Cam: (%.1f, %.1f, %.1f)", pos.x, pos.y, pos.z);
-    ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),
-                bx::toDeg(camera.pitch()));
+        const bx::Vec3& pos = camera.position();
+        ImGui::Text("Cam: (%.1f, %.1f, %.1f)", pos.x, pos.y, pos.z);
+        ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),
+                    bx::toDeg(camera.pitch()));
 
-    ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y, ws.center.z);
-    ImGui::Text("%zu chunks in %zu columns, %zu meshes", ws.chunks, ws.columns,
-                ws.meshes);
-    ImGui::Text("Pending: %d columns, %d meshes", ws.pendingColumns,
-                ws.pendingMeshes);
-    ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
-                ws.meshedChunks);
-    auto streamBudget = static_cast<float>(world.streamBudgetMs());
-    if (ImGui::SliderFloat("Stream budget", &streamBudget, kMinStreamBudgetMs,
-                           kMaxStreamBudgetMs, "%.1f ms"))
-    {
-        world.setStreamBudgetMs(streamBudget);
+        ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y,
+                    ws.center.z);
+        ImGui::Text("%zu chunks in %zu columns, %zu meshes", ws.chunks,
+                    ws.columns, ws.meshes);
+        ImGui::Text("Pending: %d columns, %d meshes", ws.pendingColumns,
+                    ws.pendingMeshes);
+        ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
+                    ws.meshedChunks);
+        auto streamBudget = static_cast<float>(world.streamBudgetMs());
+        if (ImGui::SliderFloat("Stream budget", &streamBudget,
+                               kMinStreamBudgetMs, kMaxStreamBudgetMs,
+                               "%.1f ms"))
+        {
+            world.setStreamBudgetMs(streamBudget);
+        }
+        ImGui::EndTabItem();
     }
-    int radius = world.viewRadius();
-    if (ImGui::SliderInt("View radius", &radius, kMinViewRadius,
-                         kMaxViewRadius))
+    if (ImGui::BeginTabItem("Settings"))
     {
-        world.setViewRadius(radius);
+        ImGui::SliderInt("Render distance", &settings.renderDistance,
+                         kMinRenderDistance, kMaxRenderDistance, "%d chunks");
+        ImGui::EndTabItem();
     }
+    ImGui::EndTabBar();
     ImGui::Separator();
     ImGui::TextDisabled("[RMB] look  WASD/QE move  Shift fast");
     ImGui::End();

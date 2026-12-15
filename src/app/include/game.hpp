@@ -7,6 +7,7 @@
 #include "core/application.hpp"
 #include "debug/debug_overlay.hpp"
 #include "render/render.hpp"
+#include "settings.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk_renderer.hpp"
 #include "world/world.hpp"
@@ -38,6 +39,7 @@ private:
     std::unique_ptr<render::Renderer> m_renderer;
     std::unique_ptr<world::ChunkRenderer> m_chunkRenderer;
 
+    Settings m_settings;
     world::BlockRegistry m_blocks;
     std::unique_ptr<world::World> m_world;
     debug::FrameTimings m_timings;
