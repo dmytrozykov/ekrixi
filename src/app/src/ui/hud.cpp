@@ -5,8 +5,11 @@
 #include <cstddef>
 #include <string>
 
+#include <RmlUi/Core/Event.h>
+
 #include "render/renderer.hpp"
 #include "render/rml_renderer.hpp"
+#include "ui/rml_system.hpp"
 
 namespace ekrixi::ui
 {
@@ -156,10 +159,13 @@ void placeOutline(const std::array<Rml::Element*, 12>& elements,
 
 bool Hud::init(SDL_Window* window, render::Renderer& renderer,
                const world::BlockRegistry& registry,
-               const player::Hotbar& hotbar)
+               gameplay::Inventory& inventory)
 {
     reset();
     m_window = window;
+    m_registry = &registry;
+    m_inventory = &inventory;
+    m_dropListener.inventory = &inventory;
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);
@@ -179,8 +185,9 @@ bool Hud::init(SDL_Window* window, render::Renderer& renderer,
     m_document->Show();
 
     m_crosshair = m_document->GetElementById("crosshair");
+    m_hotbar = m_document->GetElementById("hotbar");
     Rml::Element* outline = m_document->GetElementById("outline");
-    if (m_crosshair == nullptr || outline == nullptr)
+    if (m_crosshair == nullptr || outline == nullptr || m_hotbar == nullptr)
     {
         SDL_Log("assets/ui/hud.rml has no crosshair or outline");
         return false;
@@ -192,44 +199,146 @@ bool Hud::init(SDL_Window* window, render::Renderer& renderer,
         edge = outline->AppendChild(std::move(element));
     }
 
-    for (std::size_t i = 0; i < player::Hotbar::kSlots; ++i)
+    for (std::size_t i = 0; i < m_hotbarSlots.size(); ++i)
     {
-        m_slots.at(i) = m_document->GetElementById("slot" + std::to_string(i));
-        const world::BlockId id = hotbar.slot(i);
-        Rml::Element* icon =
-            m_document->GetElementById("icon" + std::to_string(i));
-        if (icon == nullptr)
-        {
-            continue;
-        }
-        // An <img> without a picture draws a white square, so it stays hidden
-        // unless the slot has a block with a texture.
-        icon->SetProperty("display", "none");
-        if (id == world::kAir)
-        {
-            continue;
-        }
-        const core::U16 layer = registry.faceLayer(id, world::Face::PosY);
-        if (layer == world::BlockRegistry::kMissingLayer)
-        {
-            continue;
-        }
-        // A rooted path; RmlRenderer::LoadTexture reads the .ktx.
-        icon->SetAttribute("src", "/assets/textures/blocks/" +
-                                      registry.textureNames().at(layer - 1U) +
-                                      ".ktx");
-        icon->SetProperty("display", "block");
+        m_hotbarSlots.at(i) = findSlot(*m_document, "slot", "icon", "count", i);
     }
+
+    m_inventoryDocument = m_context->LoadDocument("assets/ui/inventory.rml");
+    if (m_inventoryDocument == nullptr)
+    {
+        SDL_Log("Failed to load assets/ui/inventory.rml");
+        return false;
+    }
+    for (std::size_t i = 0; i < m_gridSlots.size(); ++i)
+    {
+        SlotView& view = m_gridSlots.at(i);
+        view = findSlot(*m_inventoryDocument, "inv", "invicon", "invcount", i);
+        if (view.frame == nullptr)
+        {
+            SDL_Log("assets/ui/inventory.rml has no slot %zu", i);
+            return false;
+        }
+        view.frame->AddEventListener("dragdrop", &m_dropListener);
+    }
+    // Hidden until opened.
     return true;
+}
+
+Hud::SlotView Hud::findSlot(Rml::ElementDocument& document,
+                            const std::string& frame, const std::string& icon,
+                            const std::string& count, std::size_t index)
+{
+    const std::string n = std::to_string(index);
+    return {.frame = document.GetElementById(frame + n),
+            .icon = document.GetElementById(icon + n),
+            .count = document.GetElementById(count + n)};
+}
+
+void Hud::DropListener::ProcessEvent(Rml::Event& event)
+{
+    if (event != "dragdrop" || inventory == nullptr)
+    {
+        return;
+    }
+    // The slot the stack was dropped on is the one this listener is on, and
+    // the dragged element is the slot it came from (or its clone).
+    const Rml::Element* target = event.GetCurrentElement();
+    const auto* dragged = static_cast<const Rml::Element*>(
+        event.GetParameter<void*>("drag_element", nullptr));
+    if (target == nullptr || dragged == nullptr)
+    {
+        return;
+    }
+    const int from = dragged->GetAttribute<int>("slot", -1);
+    const int to = target->GetAttribute<int>("slot", -1);
+    if (from >= 0 && to >= 0)
+    {
+        inventory->move(static_cast<std::size_t>(from),
+                        static_cast<std::size_t>(to));
+    }
+}
+
+void Hud::showStack(const SlotView& view, const gameplay::ItemStack& stack)
+{
+    if (view.count != nullptr)
+    {
+        view.count->SetInnerRML(stack.count > 1 ? std::to_string(stack.count)
+                                                : "");
+    }
+    if (view.icon == nullptr)
+    {
+        return;
+    }
+    // An <img> without a picture draws a white square, so it stays hidden
+    // unless the slot has a block with a texture.
+    view.icon->SetProperty("display", "none");
+    if (stack.empty())
+    {
+        return;
+    }
+    const core::U16 layer =
+        m_registry->faceLayer(stack.block, world::Face::PosY);
+    if (layer == world::BlockRegistry::kMissingLayer)
+    {
+        return;
+    }
+    // A rooted path; RmlRenderer::LoadTexture reads the .ktx.
+    view.icon->SetAttribute(
+        "src", "/assets/textures/blocks/" +
+                   m_registry->textureNames().at(layer - 1U) + ".ktx");
+    view.icon->SetProperty("display", "block");
+}
+
+void Hud::refreshSlots()
+{
+    for (std::size_t i = 0; i < m_hotbarSlots.size(); ++i)
+    {
+        showStack(m_hotbarSlots.at(i), m_inventory->slot(i));
+    }
+    for (std::size_t i = 0; i < m_gridSlots.size(); ++i)
+    {
+        showStack(m_gridSlots.at(i), m_inventory->slot(i));
+    }
 }
 
 void Hud::reset()
 {
     m_context = nullptr;
     m_document = nullptr;
+    m_inventoryDocument = nullptr;
     m_crosshair = nullptr;
-    m_slots = {};
+    m_hotbar = nullptr;
+    m_registry = nullptr;
+    m_inventory = nullptr;
+    m_inventoryOpen = false;
+    m_shownVersion.reset();
+    m_hotbarSlots = {};
+    m_gridSlots = {};
     m_edges = {};
+}
+
+void Hud::setInventoryOpen(bool open)
+{
+    m_inventoryOpen = open && m_inventoryDocument != nullptr;
+    if (m_inventoryDocument == nullptr)
+    {
+        return;
+    }
+    if (m_inventoryOpen)
+    {
+        m_inventoryDocument->Show();
+    }
+    else
+    {
+        m_inventoryDocument->Hide();
+    }
+}
+
+bool Hud::processEvent(const SDL_Event& event)
+{
+    return m_inventoryOpen && m_context != nullptr &&
+           processRmlEvent(*m_context, m_window, event);
 }
 
 void Hud::resize()
@@ -244,7 +353,7 @@ void Hud::resize()
     m_context->SetDimensions(Rml::Vector2i(width, height));
 }
 
-void Hud::draw(render::Renderer& renderer, const player::Hotbar& hotbar,
+void Hud::draw(render::Renderer& renderer,
                const std::optional<world::RayHit>& target,
                const world::FaceMask& exposed, const render::Camera& camera,
                F32 aspect, bool crosshair)
@@ -272,12 +381,19 @@ void Hud::draw(render::Renderer& renderer, const player::Hotbar& hotbar,
             edge->SetProperty("display", "none");
         }
     }
-    for (std::size_t i = 0; i < m_slots.size(); ++i)
+    for (std::size_t i = 0; i < m_hotbarSlots.size(); ++i)
     {
-        if (m_slots.at(i) != nullptr)
-        {
-            m_slots.at(i)->SetClass("selected", i == hotbar.selected());
-        }
+        const bool selected = i == m_inventory->selected();
+        m_hotbarSlots.at(i).frame->SetClass("selected", selected);
+        m_gridSlots.at(i).frame->SetClass("selected", selected);
+    }
+    // The inventory screen has the hotbar in it.
+    m_hotbar->SetProperty("display", m_inventoryOpen ? "none" : "flex");
+
+    if (m_shownVersion != m_inventory->version())
+    {
+        refreshSlots();
+        m_shownVersion = m_inventory->version();
     }
 
     m_context->Update();

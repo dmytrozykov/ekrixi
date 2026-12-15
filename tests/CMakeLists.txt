@@ -4,17 +4,20 @@ find_package(Catch2 3 CONFIG REQUIRED)
 add_executable(ekrixi_tests
     basic_generator_test.cpp
     block_registry_test.cpp
+    break_progress_test.cpp
     chunk_mesher_test.cpp
+    drop_world_test.cpp
     chunk_test.cpp
     flat_generator_test.cpp
     frustum_test.cpp
+    inventory_test.cpp
     noise_test.cpp
     range_allocator_test.cpp
 )
 
 # RangeAllocator is private to the renderer.
 target_include_directories(ekrixi_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/render/src)
-target_link_libraries(ekrixi_tests PRIVATE ekrixi_world Catch2::Catch2WithMain)
+target_link_libraries(ekrixi_tests PRIVATE ekrixi_gameplay ekrixi_world Catch2::Catch2WithMain)
 
 # Keeps the tests out of the game's directory. Fixtures are found next to the
 # executable, like the game's assets.

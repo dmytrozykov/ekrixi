@@ -26,8 +26,11 @@ using core::msSince;
 
 // How far the player reaches, in blocks.
 constexpr F32 kReach = 5.0F;
-// Delay between blocks broken/placed while a button is held, in seconds.
+// Delay between blocks placed while the button is held, in seconds.
 constexpr F32 kEditRepeat = 0.2F;
+
+static_assert(gameplay::kCrackStages == world::ChunkRenderer::kCrackStages,
+              "BreakProgress and the crack textures must agree");
 
 } // namespace
 
@@ -67,8 +70,6 @@ bool Game::onInit()
         return false;
     }
 
-    m_hotbar.fill(m_blocks);
-
     m_controller = std::make_unique<controls::FreeFlyController>(window());
     m_walk = std::make_unique<controls::WalkController>(window());
 
@@ -78,7 +79,7 @@ bool Game::onInit()
         return false;
     }
     // The HUD borrows the menu's RmlUi setup.
-    if (!m_hud.init(window(), *m_renderer, m_blocks, m_hotbar))
+    if (!m_hud.init(window(), *m_renderer, m_blocks, m_inventory))
     {
         return false;
     }
@@ -116,12 +117,25 @@ void Game::onEvent(const SDL_Event& event)
         }
     }
 
+    // The inventory screen takes the mouse (the cursor is free while it is
+    // open), unless the debug overlay, drawn over it, wants it.
+    if (m_hud.inventoryOpen() &&
+        !(mouseEvent && ImGui::GetIO().WantCaptureMouse))
+    {
+        m_hud.processEvent(event);
+    }
+
     switch (event.type)
     {
     case SDL_EVENT_KEY_DOWN:
         if (event.key.key == SDLK_ESCAPE && !event.key.repeat)
         {
             handleEscape();
+        }
+        else if (event.key.key == SDLK_E && !event.key.repeat &&
+                 m_state == GameState::Playing && m_world && !m_flying)
+        {
+            setInventoryOpen(!m_hud.inventoryOpen());
         }
 #if EKRIXI_DEBUG_OVERLAY
         else if (event.key.key == SDLK_F2 && !event.key.repeat)
@@ -155,10 +169,28 @@ void Game::onEvent(const SDL_Event& event)
     }
 }
 
+void Game::setInventoryOpen(bool open)
+{
+    if (open == m_hud.inventoryOpen())
+    {
+        return;
+    }
+    m_hud.setInventoryOpen(open);
+    m_breaking.reset();
+    // The cursor is for the inventory screen while it is open.
+    m_walk->setCaptured(!open && !m_flying && m_state == GameState::Playing);
+    // The click that closed it must not also break a block.
+    m_editCooldown = kEditRepeat;
+}
+
 void Game::handleEscape()
 {
-    if (m_menu.screen() == ui::Menu::Screen::Settings ||
-        m_menu.screen() == ui::Menu::Screen::NewWorld)
+    if (m_hud.inventoryOpen())
+    {
+        setInventoryOpen(false);
+    }
+    else if (m_menu.screen() == ui::Menu::Screen::Settings ||
+             m_menu.screen() == ui::Menu::Screen::NewWorld)
     {
         m_menu.back();
     }
@@ -202,8 +234,10 @@ void Game::resumeGame()
 
 void Game::enterMainMenu()
 {
+    m_hud.setInventoryOpen(false);
     m_world.reset();
     m_chunkRenderer->clear();
+    m_drops.clear();
     m_target.reset();
     m_state = GameState::MainMenu;
     m_walk->setCaptured(false);
@@ -261,7 +295,37 @@ void Game::onUpdate(F32 dt)
     {
         updateWalk(dt);
     }
+    updateDrops(dt);
     m_timings.updateMs = msSince(start);
+}
+
+void Game::updateDrops(F32 dt)
+{
+    if (!m_world)
+    {
+        return;
+    }
+    const world::World& world = *m_world;
+    m_drops.step(dt,
+                 [&world](core::I32 x, core::I32 y, core::I32 z)
+                 {
+                     if (world.chunk({.x = world::chunkCoord(x),
+                                      .y = world::chunkCoord(y),
+                                      .z = world::chunkCoord(z)}) == nullptr)
+                     {
+                         return gameplay::Terrain::Unloaded;
+                     }
+                     return world.isSolid(x, y, z) ? gameplay::Terrain::Solid
+                                                   : gameplay::Terrain::Open;
+                 });
+    if (!m_flying)
+    {
+        // Picked up by the middle of the body.
+        const auto& feet = m_player.position();
+        m_drops.collect(
+            {feet[0], feet[1] + (m_player.eyeHeight() * 0.5), feet[2]},
+            m_inventory);
+    }
 }
 
 void Game::updateMode()
@@ -287,6 +351,10 @@ void Game::updateMode()
 void Game::updateWalk(F32 dt)
 {
     const controls::WalkMotion motion = m_walk->update(input());
+    if (m_hud.inventoryOpen() && m_walk->captured())
+    {
+        m_walk->setCaptured(false); // Tab must not take the cursor back
+    }
     m_camera.rotate(motion.yaw, motion.pitch);
     if (!m_world)
     {
@@ -309,30 +377,23 @@ void Game::updateEdit(F32 dt)
     m_target.reset();
     if (!m_walk->captured())
     {
+        m_breaking.reset();
         return;
     }
 
     const controls::InputState& in = input();
-    for (std::size_t i = 0; i < player::Hotbar::kSlots; ++i)
+    for (std::size_t i = 0; i < gameplay::Inventory::kHotbar; ++i)
     {
         if (in.wasKeyPressed(static_cast<SDL_Scancode>(SDL_SCANCODE_1 + i)))
         {
-            m_hotbar.select(i);
+            m_inventory.select(i);
         }
     }
     // Scrolling down (negative) moves to the next slot.
-    m_hotbar.scroll(-static_cast<int>(std::lround(in.mouseWheel())));
+    m_inventory.scroll(-static_cast<int>(std::lround(in.mouseWheel())));
 
     m_target = world::raycast(*m_world, m_blocks, m_camera.position(),
                               m_camera.forward(), kReach);
-
-    m_editCooldown = std::max(0.0F, m_editCooldown - dt);
-    const bool breakNow =
-        in.wasMousePressed(SDL_BUTTON_LEFT) ||
-        (in.isMouseButtonDown(SDL_BUTTON_LEFT) && m_editCooldown <= 0.0F);
-    const bool placeNow =
-        in.wasMousePressed(SDL_BUTTON_RIGHT) ||
-        (in.isMouseButtonDown(SDL_BUTTON_RIGHT) && m_editCooldown <= 0.0F);
     m_targetExposed = {};
     if (m_target)
     {
@@ -345,20 +406,35 @@ void Game::updateEdit(F32 dt)
                                                   m_target->z + n.at(2)));
         }
     }
-    if (!m_target || (!breakNow && !placeNow))
+
+    m_editCooldown = std::max(0.0F, m_editCooldown - dt);
+    const bool breakHeld =
+        in.isMouseButtonDown(SDL_BUTTON_LEFT) && m_editCooldown <= 0.0F;
+    std::optional<gameplay::Cell> cell;
+    if (m_target)
+    {
+        cell = gameplay::Cell{
+            .x = m_target->x, .y = m_target->y, .z = m_target->z};
+    }
+    const bool broke = m_breaking.update(dt, cell, breakHeld);
+    if (broke && cell)
+    {
+        const world::BlockId broken = m_world->block(cell->x, cell->y, cell->z);
+        m_world->setBlock(cell->x, cell->y, cell->z, world::kAir);
+        m_drops.spawnBreak(broken, *cell);
+        return;
+    }
+
+    const bool placeNow =
+        in.wasMousePressed(SDL_BUTTON_RIGHT) ||
+        (in.isMouseButtonDown(SDL_BUTTON_RIGHT) && m_editCooldown <= 0.0F);
+    if (!m_target || !placeNow)
     {
         return;
     }
 
     const world::RayHit& hit = *m_target;
-    if (breakNow)
-    {
-        m_world->setBlock(hit.x, hit.y, hit.z, world::kAir);
-        m_editCooldown = kEditRepeat;
-        return;
-    }
-
-    const world::BlockId block = m_hotbar.current();
+    const world::BlockId block = m_inventory.current().block;
     const std::array<int, 3> step = world::offset(hit.face);
     const core::I32 px = hit.x + step.at(0);
     const core::I32 py = hit.y + step.at(1);
@@ -370,6 +446,7 @@ void Game::updateEdit(F32 dt)
         !(m_blocks.isSolid(block) && m_player.intersectsCell(px, py, pz)))
     {
         m_world->setBlock(px, py, pz, block);
+        m_inventory.takeOne(m_inventory.selected());
         m_editCooldown = kEditRepeat;
     }
 }
@@ -396,6 +473,10 @@ void Game::generateWorld()
     // The old world's meshes live in the renderer, which it doesn't clear.
     m_world.reset();
     m_chunkRenderer->clear();
+    m_hud.setInventoryOpen(false);
+    m_inventory = {};
+    m_breaking.reset();
+    m_drops.clear();
 
     std::unique_ptr<world::WorldGenerator> generator;
     if (m_setup.kind == world::GeneratorKind::Flat)
@@ -592,6 +673,27 @@ void Game::onRender()
         m_timings.worldMs = msSince(worldStart);
         m_world->setDrawnMeshes(
             m_chunkRenderer->draw(*m_renderer, frustum, m_camera.position()));
+        if (m_breaking.cell())
+        {
+            const gameplay::Cell& at = *m_breaking.cell();
+            m_chunkRenderer->drawCrack(*m_renderer, at.x, at.y, at.z,
+                                       m_breaking.stage());
+        }
+        for (const gameplay::DropView& drop : m_drops.views())
+        {
+            if (drop.item)
+            {
+                m_chunkRenderer->drawCube(*m_renderer, drop.block,
+                                          drop.position, drop.rotation,
+                                          drop.scale);
+            }
+            else
+            {
+                m_chunkRenderer->drawDebris(*m_renderer, drop.block, drop.shape,
+                                            drop.position, drop.rotation,
+                                            drop.scale);
+            }
+        }
     }
 
     bool generate = false;
@@ -606,7 +708,7 @@ void Game::onRender()
     // Under the menu, so it only shows while playing.
     if (m_world && m_state == GameState::Playing)
     {
-        m_hud.draw(*m_renderer, m_hotbar, m_target, m_targetExposed, m_camera,
+        m_hud.draw(*m_renderer, m_target, m_targetExposed, m_camera,
                    m_renderer->aspect(), !m_flying && m_walk->captured());
     }
     m_menu.render(*m_renderer);

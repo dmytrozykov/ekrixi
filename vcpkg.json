@@ -16,6 +16,10 @@
       "name": "imgui",
       "features": [ "sdl3-binding" ]
     },
+    {
+      "name": "joltphysics",
+      "features": [ "rtti" ]
+    },
     "nlohmann-json",
     "rmlui",
     "sdl3"

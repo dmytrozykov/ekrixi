@@ -48,6 +48,7 @@ Layering, lowest first: `core` <- `render` <- `app`. Never depend upward.
 | `ekrixi_core` | `src/core` | types, window, application loop, input; no rendering |
 | `ekrixi_render` | `src/render` | everything that talks to the graphics API |
 | `ekrixi_world` | `src/app/src/world` | blocks, chunks, meshing, generation, streaming |
+| `ekrixi_gameplay` | `src/app/src/gameplay` | inventory, break timing, dropped items (Jolt Physics, private to this library) |
 | `ekrixi` | `src/app` | player, UI, debug overlay, entry points |
 
 Each target has `include/` (public headers) and `src/`, and its own `CMakeLists.txt`.
@@ -112,7 +113,7 @@ build them. CI runs them on all three platforms.
 - Tests must not need a window or GPU. `World` streaming, `raycast` against loaded chunks,
   the renderer and UI are not covered.
 - Code in the `ekrixi` executable cannot be linked by tests. World code is in the
-  `ekrixi_world` library; move other code into a library before testing it.
+  `ekrixi_world` or `ekrixi_gameplay` library; move other code into a library before testing it.
 - Block fixtures are in `tests/fixtures/blocks/`.
 
 Do not claim a change is tested unless a test exercises it.

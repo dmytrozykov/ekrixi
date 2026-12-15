@@ -30,6 +30,28 @@ else()
     target_compile_options(ekrixi_world PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
 endif()
 
+# Inventory, block breaking and the items that drop: game rules with no window
+# or GPU, a library so the tests can link it.
+add_library(ekrixi_gameplay STATIC
+    src/gameplay/break_progress.cpp
+    src/gameplay/drop_world.cpp
+    src/gameplay/inventory.cpp
+)
+
+target_include_directories(ekrixi_gameplay PUBLIC include)
+find_package(Jolt CONFIG REQUIRED)
+
+target_link_libraries(ekrixi_gameplay
+    PUBLIC ekrixi_world
+    PRIVATE Jolt::Jolt
+)
+
+if(MSVC)
+    target_compile_options(ekrixi_gameplay PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
+else()
+    target_compile_options(ekrixi_gameplay PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
+endif()
+
 # The game itself: debug UI and the Game application, plus the per-platform
 # entry point.
 set(EKRIXI_ENTRY_SOURCE src/main_posix.cpp)
@@ -45,7 +67,6 @@ endif()
 add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     ${EKRIXI_ENTRY_SOURCE}
     src/game.cpp
-    src/player/hotbar.cpp
     src/player/player.cpp
     src/settings.cpp
     src/ui/hud.cpp
@@ -69,6 +90,7 @@ target_compile_definitions(ekrixi PRIVATE
 )
 
 target_link_libraries(ekrixi PRIVATE
+    ekrixi_gameplay
     ekrixi_world
     ekrixi_core
     ekrixi_render

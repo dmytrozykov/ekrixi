@@ -1,0 +1,49 @@
+/* An inventory slot: the hotbar in hud.rml and the grid in inventory.rml. */
+.slot
+{
+    position: relative;
+    box-sizing: border-box;
+    width: 7vh;
+    height: 7vh;
+    min-width: 32px;
+    min-height: 32px;
+    max-width: 72px;
+    max-height: 72px;
+    margin: 0px 0.28vh;
+    background-color: #00000078;
+    border: 2px #282828dc;
+}
+
+.slot:drag
+{
+    opacity: 0.8;
+}
+
+.slot.selected
+{
+    border: 4px #ffffffe6;
+}
+
+.slot img
+{
+    position: absolute;
+    left: 12%;
+    top: 12%;
+    width: 76%;
+    height: 76%;
+}
+
+.slot span
+{
+    position: absolute;
+    left: 8%;
+    top: 2%;
+}
+
+.slot span.count
+{
+    left: auto;
+    top: auto;
+    right: 8%;
+    bottom: 2%;
+}

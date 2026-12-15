@@ -10,7 +10,9 @@
 #include "controls/walk_controller.hpp"
 #include "core/application.hpp"
 #include "debug/debug_overlay.hpp"
-#include "player/hotbar.hpp"
+#include "gameplay/break_progress.hpp"
+#include "gameplay/drop_world.hpp"
+#include "gameplay/inventory.hpp"
 #include "player/player.hpp"
 #include "render/render.hpp"
 #include "settings.hpp"
@@ -52,6 +54,9 @@ protected:
 private:
     // Escape: opens the pause menu, or goes back one menu.
     void handleEscape();
+    // Opens or closes the inventory screen (the E key). Opening frees the
+    // cursor.
+    void setInventoryOpen(bool open);
     // Starts a world and plays in it.
     void startGame();
     void pauseGame();
@@ -70,9 +75,12 @@ private:
     // Walking: turns the view, moves the player and puts the camera at its
     // eyes.
     void updateWalk(core::F32 dt);
-    // Walking: selects hotbar slots, finds the block looked at and breaks or
-    // places blocks on a click (held buttons repeat).
+    // Walking: selects hotbar slots, finds the block looked at, breaks it
+    // while the left button is held and places the selected block on a click
+    // (a held right button repeats).
     void updateEdit(core::F32 dt);
+    // Moves the items that dropped from broken blocks, and picks them up.
+    void updateDrops(core::F32 dt);
     // Flying: moves the camera directly.
     void updateFly(core::F32 dt);
     // The camera must see as far as the world is loaded.
@@ -103,13 +111,15 @@ private:
     std::unique_ptr<controls::FreeFlyController> m_controller;
     std::unique_ptr<controls::WalkController> m_walk;
     player::Player m_player;
-    player::Hotbar m_hotbar;
+    gameplay::Inventory m_inventory;
+    gameplay::BreakProgress m_breaking;
+    gameplay::DropWorld m_drops;
     ui::Hud m_hud;
     // The block the crosshair is on, if it is within reach.
     std::optional<world::RayHit> m_target;
     // Which faces of m_target no opaque block covers.
     world::FaceMask m_targetExposed{};
-    // Seconds until a held mouse button breaks/places again.
+    // Seconds until a held mouse button places again, or breaks.
     core::F32 m_editCooldown = 0.0F;
     bool m_flying = false; // the mode last applied; see updateMode()
 #if EKRIXI_DEBUG_OVERLAY

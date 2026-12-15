@@ -1,6 +1,7 @@
 <rml>
 <head>
     <title>HUD</title>
+    <link type="text/rcss" href="slots.rcss"/>
     <style>
         body
         {
@@ -61,42 +62,6 @@
             flex-direction: row;
             justify-content: center;
         }
-
-        .slot
-        {
-            position: relative;
-            box-sizing: border-box;
-            width: 7vh;
-            height: 7vh;
-            min-width: 32px;
-            min-height: 32px;
-            max-width: 72px;
-            max-height: 72px;
-            margin: 0px 0.28vh;
-            background-color: #00000078;
-            border: 2px #282828dc;
-        }
-
-        .slot.selected
-        {
-            border: 4px #ffffffe6;
-        }
-
-        .slot img
-        {
-            position: absolute;
-            left: 12%;
-            top: 12%;
-            width: 76%;
-            height: 76%;
-        }
-
-        .slot span
-        {
-            position: absolute;
-            left: 8%;
-            top: 2%;
-        }
     </style>
 </head>
 <body>
@@ -108,15 +73,15 @@
     </div>
     <div id="outline"></div>
     <div id="hotbar">
-        <div class="slot" id="slot0"><img id="icon0"/><span>1</span></div>
-        <div class="slot" id="slot1"><img id="icon1"/><span>2</span></div>
-        <div class="slot" id="slot2"><img id="icon2"/><span>3</span></div>
-        <div class="slot" id="slot3"><img id="icon3"/><span>4</span></div>
-        <div class="slot" id="slot4"><img id="icon4"/><span>5</span></div>
-        <div class="slot" id="slot5"><img id="icon5"/><span>6</span></div>
-        <div class="slot" id="slot6"><img id="icon6"/><span>7</span></div>
-        <div class="slot" id="slot7"><img id="icon7"/><span>8</span></div>
-        <div class="slot" id="slot8"><img id="icon8"/><span>9</span></div>
+        <div class="slot" id="slot0"><img id="icon0"/><span>1</span><span class="count" id="count0"></span></div>
+        <div class="slot" id="slot1"><img id="icon1"/><span>2</span><span class="count" id="count1"></span></div>
+        <div class="slot" id="slot2"><img id="icon2"/><span>3</span><span class="count" id="count2"></span></div>
+        <div class="slot" id="slot3"><img id="icon3"/><span>4</span><span class="count" id="count3"></span></div>
+        <div class="slot" id="slot4"><img id="icon4"/><span>5</span><span class="count" id="count4"></span></div>
+        <div class="slot" id="slot5"><img id="icon5"/><span>6</span><span class="count" id="count5"></span></div>
+        <div class="slot" id="slot6"><img id="icon6"/><span>7</span><span class="count" id="count6"></span></div>
+        <div class="slot" id="slot7"><img id="icon7"/><span>8</span><span class="count" id="count7"></span></div>
+        <div class="slot" id="slot8"><img id="icon8"/><span>9</span><span class="count" id="count8"></span></div>
     </div>
 </body>
 </rml>

@@ -75,9 +75,13 @@ like water) or `"solid": false` (the player walks through it).
 ## Controls
 
 W/A/S/D walk, Space jump, mouse to look. Tab releases the mouse (to use the
-debug overlay) and captures it again. Left click breaks the block under the
-crosshair (hold to repeat), right click places the selected hotbar block on the
-face you look at; 1-9 or the mouse wheel select the hotbar slot (walking only).
-Esc quits. The overlay's "Fly camera"
+debug overlay) and captures it again. Hold the left button on a block for a
+second to break it: it cracks, flies apart, and leaves a small spinning copy
+that goes into your inventory when you walk up to it (it despawns after five
+minutes). The inventory starts empty. Right click places the selected hotbar
+block on the face you look at, using one up; 1-9 or the mouse wheel select the
+hotbar slot (walking only). E opens the inventory (36 slots, stacks of 64; the
+bottom row is the hotbar): drag a stack onto another slot to move, merge or
+swap. E or Esc closes it. Esc otherwise pauses. The overlay's "Fly camera"
 checkbox switches to the free-fly camera: W/S/A/D move, Space/E up, Ctrl/Q down,
 Shift fast, hold the right mouse button to look.

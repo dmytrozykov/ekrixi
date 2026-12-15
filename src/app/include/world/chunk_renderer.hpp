@@ -1,7 +1,9 @@
 #ifndef EKRIXI_WORLD_CHUNK_RENDERER_HPP
 #define EKRIXI_WORLD_CHUNK_RENDERER_HPP
 
+#include <array>
 #include <unordered_map>
+#include <vector>
 
 #include "render/render.hpp"
 #include "world/block_registry.hpp"
@@ -68,16 +70,54 @@ public:
     std::size_t draw(render::Renderer& renderer, const render::Frustum& frustum,
                      const bx::Vec3& viewer) const;
 
+    // Draws a cube of block type `block`, `scale` blocks wide, centred on
+    // `position` and turned by the unit quaternion `rotation` (x y z w), in
+    // the renderer's current frame. Same shader and textures as the chunks.
+    // Does nothing for air or an unknown block. Call after draw().
+    void drawCube(render::Renderer& renderer, BlockId block,
+                  const std::array<core::F32, 3>& position,
+                  const std::array<core::F32, 4>& rotation,
+                  core::F32 scale) const;
+
+    // Draws crack picture `stage` (0 to kCrackStages - 1, see
+    // gameplay/break_progress.hpp) over the block at world block coordinates
+    // (x, y, z), slightly larger than the block. Call after draw().
+    void drawCrack(render::Renderer& renderer, core::I32 x, core::I32 y,
+                   core::I32 z, int stage) const;
+
+    // Number of crack pictures: assets/textures/blocks/crack_<stage>.png.
+    static constexpr int kCrackStages = 10;
+
+    // Draws a piece of a broken block: a small irregular shape (one of
+    // kDebrisShapes, `shape` counts around) that shows a patch of the block's
+    // texture rather than all of it, `scale` blocks across, centred on
+    // `position` and turned by the unit quaternion `rotation` (x y z w).
+    // Does nothing for air or an unknown block. Call after draw().
+    void drawDebris(render::Renderer& renderer, BlockId block, core::U8 shape,
+                    const std::array<core::F32, 3>& position,
+                    const std::array<core::F32, 4>& rotation,
+                    core::F32 scale) const;
+
+    // Different shapes of debris made per block.
+    static constexpr std::size_t kDebrisShapes = 8;
+
     [[nodiscard]] std::size_t meshCount() const { return m_meshes.size(); }
 
 private:
+    // Makes the debris meshes of every block type.
+    bool buildDebris(const BlockRegistry& registry);
+
     // Declared so that, destroyed in reverse order, the material goes before
     // the shader and texture it refers to, and the quads before their pool.
     render::Shader m_shader;
     render::Shader m_waterShader;
+    render::Shader m_crackShader;
+    render::Shader m_debrisShader;
     render::Texture m_textures;
     render::Material m_material;
     render::Material m_waterMaterial;
+    render::Material m_crackMaterial;
+    render::Material m_debrisMaterial;
     render::BufferPool m_pool;
 
     struct ChunkMesh
@@ -87,6 +127,12 @@ private:
     };
 
     std::unordered_map<ChunkPos, ChunkMesh, ChunkPosHash> m_meshes;
+    // The six faces of a one-block cube per block type, indexed by BlockId.
+    std::vector<render::PooledBuffer> m_cubes;
+    // One cube per crack picture.
+    std::vector<render::PooledBuffer> m_crackCubes;
+    // kDebrisShapes meshes per block type, indexed [BlockId][shape].
+    std::vector<std::vector<render::Mesh>> m_debris;
 };
 
 } // namespace ekrixi::world

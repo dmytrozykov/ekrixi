@@ -1,6 +1,9 @@
 #include "world/chunk_renderer.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,11 +17,198 @@ namespace
 {
 
 using core::F32;
+using core::I32;
 
 // Must match the chunk shader: a quad record is kQuadWords words, and the
 // shader makes 6 vertices out of it (12 edge ends in the wireframe view).
 constexpr render::PullLayout kQuadLayout = {
     .wordsPerItem = kQuadWords, .triangleVertices = 6, .lineVertices = 12};
+
+// The six faces of the unit cube at the origin, one block wide each, in the
+// packed record format of chunk_mesher.hpp.
+std::vector<core::U32> cubeQuads(const BlockRegistry& registry, BlockId block)
+{
+    std::vector<core::U32> words;
+    for (const Face face : kAllFaces)
+    {
+        words.push_back(static_cast<core::U32>(face) << 25U);
+        words.push_back(registry.faceLayer(block, face));
+    }
+    return words;
+}
+
+// ---- Debris ---------------------------------------------------------------
+
+using Vec3 = std::array<F32, 3>;
+
+struct DebrisVertex
+{
+    Vec3 position;
+    Vec3 texCoord; // u, v, layer
+    std::array<core::U8, 4> color;
+};
+
+struct Shape
+{
+    std::vector<Vec3> points;
+    std::vector<std::array<std::size_t, 3>> triangles;
+};
+
+// Random lumps around the origin, a block wide at most; nothing about them
+// is meant to look like a real fragment. `kind` picks box, tetrahedron,
+// wedge or pyramid.
+Shape makeShape(std::size_t kind, std::mt19937& random)
+{
+    const auto jitter = [&random](F32 amount)
+    {
+        return std::uniform_real_distribution<F32>(-amount, amount)(random);
+    };
+    Shape shape;
+    switch (kind % 4)
+    {
+    case 0: // box with wobbly corners
+    {
+        for (std::size_t i = 0; i < 8; ++i)
+        {
+            shape.points.push_back(
+                {(((i & 1U) != 0U) ? 0.5F : -0.5F) + jitter(0.2F),
+                 (((i & 2U) != 0U) ? 0.5F : -0.5F) + jitter(0.2F),
+                 (((i & 4U) != 0U) ? 0.5F : -0.5F) + jitter(0.2F)});
+        }
+        constexpr std::array<std::array<std::size_t, 4>, 6> kQuads = {
+            {{0, 1, 3, 2},
+             {4, 5, 7, 6},
+             {0, 1, 5, 4},
+             {2, 3, 7, 6},
+             {0, 2, 6, 4},
+             {1, 3, 7, 5}}};
+        for (const auto& q : kQuads)
+        {
+            shape.triangles.push_back({q.at(0), q.at(1), q.at(2)});
+            shape.triangles.push_back({q.at(0), q.at(2), q.at(3)});
+        }
+        break;
+    }
+    case 1: // tetrahedron
+        for (const Vec3& corner : std::array<Vec3, 4>{
+                 {{1, 1, 1}, {1, -1, -1}, {-1, 1, -1}, {-1, -1, 1}}})
+        {
+            shape.points.push_back({(corner.at(0) * 0.45F) + jitter(0.15F),
+                                    (corner.at(1) * 0.45F) + jitter(0.15F),
+                                    (corner.at(2) * 0.45F) + jitter(0.15F)});
+        }
+        shape.triangles = {{0, 1, 2}, {0, 1, 3}, {0, 2, 3}, {1, 2, 3}};
+        break;
+    case 2: // wedge: a triangle pulled up into a prism
+    {
+        const std::array<Vec3, 3> base = {
+            {{-0.5F, 0.0F, -0.4F}, {0.5F, 0.0F, -0.3F}, {0.0F, 0.0F, 0.5F}}};
+        const F32 half = 0.25F + std::abs(jitter(0.2F));
+        for (const F32 y : {-half, half})
+        {
+            for (const Vec3& p : base)
+            {
+                shape.points.push_back(
+                    {p.at(0) + jitter(0.12F), y, p.at(2) + jitter(0.12F)});
+            }
+        }
+        shape.triangles = {{0, 1, 2}, {3, 4, 5}, {0, 1, 4}, {0, 4, 3},
+                           {1, 2, 5}, {1, 5, 4}, {2, 0, 3}, {2, 3, 5}};
+        break;
+    }
+    default: // pyramid
+        shape.points = {{-0.5F + jitter(0.1F), -0.4F, -0.5F + jitter(0.1F)},
+                        {0.5F + jitter(0.1F), -0.4F, -0.5F + jitter(0.1F)},
+                        {0.5F + jitter(0.1F), -0.4F, 0.5F + jitter(0.1F)},
+                        {-0.5F + jitter(0.1F), -0.4F, 0.5F + jitter(0.1F)},
+                        {jitter(0.2F), 0.5F, jitter(0.2F)}};
+        shape.triangles = {{0, 1, 4}, {1, 2, 4}, {2, 3, 4},
+                           {3, 0, 4}, {0, 1, 2}, {0, 2, 3}};
+        break;
+    }
+    // Every piece is a bit different in length, width and height.
+    const Vec3 stretch = {
+        std::uniform_real_distribution<F32>(0.6F, 1.2F)(random),
+        std::uniform_real_distribution<F32>(0.6F, 1.2F)(random),
+        std::uniform_real_distribution<F32>(0.6F, 1.2F)(random)};
+    for (Vec3& p : shape.points)
+    {
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            p.at(axis) *= stretch.at(axis);
+        }
+    }
+    return shape;
+}
+
+// Flat-shaded vertices of `shape`, textured with a small square patch (a
+// quarter of the picture across) of `layer`, laid on every face by dropping
+// the axis that face looks along. Faces are lit from above.
+std::vector<DebrisVertex> debrisVertices(const Shape& shape, F32 layer,
+                                         F32 patchU, F32 patchV)
+{
+    constexpr F32 kPatch = 0.25F;
+    Vec3 centre{};
+    for (const Vec3& p : shape.points)
+    {
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            centre.at(axis) +=
+                p.at(axis) / static_cast<F32>(shape.points.size());
+        }
+    }
+
+    std::vector<DebrisVertex> vertices;
+    for (const auto& tri : shape.triangles)
+    {
+        const std::array<Vec3, 3> corner = {shape.points.at(tri.at(0)),
+                                            shape.points.at(tri.at(1)),
+                                            shape.points.at(tri.at(2))};
+        const bx::Vec3 a{corner.at(1).at(0) - corner.at(0).at(0),
+                         corner.at(1).at(1) - corner.at(0).at(1),
+                         corner.at(1).at(2) - corner.at(0).at(2)};
+        const bx::Vec3 b{corner.at(2).at(0) - corner.at(0).at(0),
+                         corner.at(2).at(1) - corner.at(0).at(1),
+                         corner.at(2).at(2) - corner.at(0).at(2)};
+        bx::Vec3 normal = bx::normalize(bx::cross(a, b));
+        const bx::Vec3 outward{
+            ((corner.at(0).at(0) + corner.at(1).at(0) + corner.at(2).at(0)) /
+             3.0F) -
+                centre.at(0),
+            ((corner.at(0).at(1) + corner.at(1).at(1) + corner.at(2).at(1)) /
+             3.0F) -
+                centre.at(1),
+            ((corner.at(0).at(2) + corner.at(1).at(2) + corner.at(2).at(2)) /
+             3.0F) -
+                centre.at(2)};
+        if (bx::dot(normal, outward) < 0.0F)
+        {
+            normal = bx::neg(normal);
+        }
+
+        const F32 light = std::max(
+            0.0F, bx::dot(normal, bx::normalize(bx::Vec3{0.3F, 0.9F, 0.4F})));
+        const auto shade =
+            static_cast<core::U8>((0.5F + (0.5F * light)) * 255.0F);
+
+        // The two axes left once the one the face looks along is dropped.
+        const F32 ax = std::abs(normal.x);
+        const F32 ay = std::abs(normal.y);
+        const F32 az = std::abs(normal.z);
+        const std::size_t first = (ax >= ay && ax >= az) ? 1 : 0;
+        const std::size_t second = (az >= ax && az >= ay) ? 1 : 2;
+        for (const Vec3& p : corner)
+        {
+            const F32 u = std::clamp(p.at(first) + 0.5F, 0.0F, 1.0F);
+            const F32 v = std::clamp(p.at(second) + 0.5F, 0.0F, 1.0F);
+            vertices.push_back({.position = p,
+                                .texCoord = {patchU + (u * kPatch),
+                                             patchV + (v * kPatch), layer},
+                                .color = {shade, shade, shade, 255}});
+        }
+    }
+    return vertices;
+}
 
 } // namespace
 
@@ -49,6 +239,23 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
         return false;
     }
 
+    m_debrisShader = render::Shader::load("debris");
+    if (!m_debrisShader.valid())
+    {
+        return false;
+    }
+    m_crackShader = render::Shader::load("crack");
+    if (!m_crackShader.valid())
+    {
+        return false;
+    }
+
+    // The crack pictures follow the block textures in the array.
+    for (int stage = 0; stage < kCrackStages; ++stage)
+    {
+        paths.push_back("assets/textures/blocks/crack_" +
+                        std::to_string(stage) + ".ktx");
+    }
     m_textures =
         render::Texture::loadArray(paths, render::TextureFilter::Point);
     if (!m_textures.valid())
@@ -67,7 +274,55 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
     m_waterMaterial.setState({.cull = render::CullMode::None,
                               .depthWrite = false,
                               .blend = render::BlendMode::Alpha});
+    // Seen from outside only, over the block, so nothing hides the cracks but
+    // the blocks in front of them.
+    m_crackMaterial = render::Material(m_crackShader);
+    m_crackMaterial.setTexture("s_texColor", m_textures);
+    m_crackMaterial.setState({.cull = render::CullMode::Back,
+                              .depthWrite = false,
+                              .blend = render::BlendMode::Alpha});
+    m_debrisMaterial = render::Material(m_debrisShader);
+    m_debrisMaterial.setTexture("s_texColor", m_textures);
+    m_debrisMaterial.setState({.cull = render::CullMode::None});
     setWater({});
+
+    if (!buildDebris(registry))
+    {
+        return false;
+    }
+
+    m_crackCubes.clear();
+    m_crackCubes.resize(kCrackStages);
+    const auto firstCrackLayer =
+        static_cast<core::U32>(registry.textureNames().size() + 1);
+    for (int stage = 0; stage < kCrackStages; ++stage)
+    {
+        std::vector<core::U32> words;
+        for (const Face face : kAllFaces)
+        {
+            words.push_back(static_cast<core::U32>(face) << 25U);
+            words.push_back(firstCrackLayer + static_cast<core::U32>(stage));
+        }
+        if (!m_pool.upload(m_crackCubes.at(static_cast<std::size_t>(stage)),
+                           words))
+        {
+            SDL_Log("Failed to upload the crack cube %d", stage);
+            return false;
+        }
+    }
+
+    m_cubes.clear();
+    m_cubes.resize(registry.blockCount());
+    for (std::size_t index = 1; index < registry.blockCount(); ++index)
+    {
+        const auto id = static_cast<BlockId>(index);
+        if (!m_pool.upload(m_cubes.at(index), cubeQuads(registry, id)))
+        {
+            SDL_Log("Failed to upload the cube of block %u",
+                    static_cast<unsigned>(id));
+            return false;
+        }
+    }
     return true;
 }
 
@@ -79,6 +334,7 @@ void ChunkRenderer::setWater(const WaterView& water)
                              .w = water.camera.z};
     m_material.setVector("u_water", value);
     m_waterMaterial.setVector("u_water", value);
+    m_debrisMaterial.setVector("u_water", value);
 }
 
 void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
@@ -158,6 +414,123 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
                             m_waterMaterial, chunk.model);
     }
     return visible.size();
+}
+
+void ChunkRenderer::drawCrack(render::Renderer& renderer, I32 x, I32 y, I32 z,
+                              int stage) const
+{
+    if (stage < 0 || stage >= kCrackStages)
+    {
+        return;
+    }
+    // A hair bigger than the block, so the cracks lie just over its faces.
+    constexpr F32 kGrow = 0.002F;
+    const render::Mat4 model = render::Mat4{
+        .m = {1.0F + (2 * kGrow), 0, 0, 0, 0, 1.0F + (2 * kGrow), 0, 0, 0, 0,
+              1.0F + (2 * kGrow), 0, static_cast<F32>(x) - kGrow,
+              static_cast<F32>(y) - kGrow, static_cast<F32>(z) - kGrow, 1}};
+    renderer.drawPulled(m_crackCubes.at(static_cast<std::size_t>(stage)),
+                        kQuadLayout, m_crackMaterial, model);
+}
+
+bool ChunkRenderer::buildDebris(const BlockRegistry& registry)
+{
+    render::VertexLayout layout;
+    layout.add(render::VertexAttribute::Position, 3, render::AttributeType::F32)
+        .add(render::VertexAttribute::TexCoord0, 3, render::AttributeType::F32)
+        .add(render::VertexAttribute::Color0, 4, render::AttributeType::U8,
+             true);
+
+    // Always the same pieces, so every run looks alike.
+    std::mt19937 random(12345U);
+    m_debris.clear();
+    m_debris.resize(registry.blockCount());
+    for (std::size_t block = 1; block < registry.blockCount(); ++block)
+    {
+        m_debris.at(block).resize(kDebrisShapes);
+        for (std::size_t shape = 0; shape < kDebrisShapes; ++shape)
+        {
+            // A patch of any face of the block, so a grass block also breaks
+            // into green and brown bits.
+            const Face face = kAllFaces.at(random() % kAllFaces.size());
+            const auto layer = static_cast<F32>(
+                registry.faceLayer(static_cast<BlockId>(block), face));
+            const F32 patchU =
+                std::uniform_real_distribution<F32>(0.0F, 0.75F)(random);
+            const F32 patchV =
+                std::uniform_real_distribution<F32>(0.0F, 0.75F)(random);
+            const std::vector<DebrisVertex> vertices =
+                debrisVertices(makeShape(shape, random), layer, patchU, patchV);
+            std::vector<core::U32> indices(vertices.size());
+            for (std::size_t i = 0; i < indices.size(); ++i)
+            {
+                indices.at(i) = static_cast<core::U32>(i);
+            }
+            if (!m_debris.at(block).at(shape).upload(
+                    std::span<const DebrisVertex>(vertices), layout, indices))
+            {
+                SDL_Log("Failed to upload debris of block %zu", block);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void ChunkRenderer::drawDebris(render::Renderer& renderer, BlockId block,
+                               core::U8 shape,
+                               const std::array<F32, 3>& position,
+                               const std::array<F32, 4>& rotation,
+                               F32 scale) const
+{
+    if (block == kAir || block >= m_debris.size())
+    {
+        return;
+    }
+    std::array<F32, 16> rot{};
+    bx::mtxFromQuaternion(rot.data(),
+                          bx::Quaternion{rotation.at(0), rotation.at(1),
+                                         rotation.at(2), rotation.at(3)});
+    render::Mat4 model = render::Mat4::identity();
+    for (std::size_t row = 0; row < 3; ++row)
+    {
+        for (std::size_t col = 0; col < 3; ++col)
+        {
+            model.m.at((row * 4) + col) = rot.at((row * 4) + col) * scale;
+        }
+        model.m.at(12 + row) = position.at(row);
+    }
+    renderer.drawMesh(m_debris.at(block).at(shape % kDebrisShapes),
+                      m_debrisMaterial, model);
+}
+
+void ChunkRenderer::drawCube(render::Renderer& renderer, BlockId block,
+                             const std::array<F32, 3>& position,
+                             const std::array<F32, 4>& rotation,
+                             F32 scale) const
+{
+    if (block == kAir || block >= m_cubes.size())
+    {
+        return;
+    }
+    // The cube's corner is its origin, so shift it by half its size after
+    // turning it, to turn about the middle.
+    std::array<F32, 16> rot{};
+    bx::mtxFromQuaternion(rot.data(),
+                          bx::Quaternion{rotation.at(0), rotation.at(1),
+                                         rotation.at(2), rotation.at(3)});
+    render::Mat4 model = render::Mat4::identity();
+    for (std::size_t row = 0; row < 3; ++row)
+    {
+        F32 centre = 0.0F;
+        for (std::size_t col = 0; col < 3; ++col)
+        {
+            model.m.at((row * 4) + col) = rot.at((row * 4) + col) * scale;
+            centre += rot.at((col * 4) + row);
+        }
+        model.m.at(12 + row) = position.at(row) - (0.5F * scale * centre);
+    }
+    renderer.drawPulled(m_cubes.at(block), kQuadLayout, m_material, model);
 }
 
 } // namespace ekrixi::world
