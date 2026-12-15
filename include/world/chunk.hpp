@@ -22,6 +22,22 @@ struct ChunkPos
     core::I32 x = 0;
     core::I32 y = 0;
     core::I32 z = 0;
+
+    [[nodiscard]] bool operator==(const ChunkPos&) const = default;
+};
+
+struct ChunkPosHash
+{
+    [[nodiscard]] std::size_t operator()(const ChunkPos& pos) const
+    {
+        // Large odd multipliers spread neighbouring chunks across buckets.
+        constexpr std::size_t kPrimeX = 73856093U;
+        constexpr std::size_t kPrimeY = 19349663U;
+        constexpr std::size_t kPrimeZ = 83492791U;
+        return (static_cast<std::size_t>(pos.x) * kPrimeX) ^
+               (static_cast<std::size_t>(pos.y) * kPrimeY) ^
+               (static_cast<std::size_t>(pos.z) * kPrimeZ);
+    }
 };
 
 // A kChunkSize^3 cube of blocks. Coordinates are local, 0..kChunkSize-1, and

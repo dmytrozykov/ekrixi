@@ -16,46 +16,64 @@ include(Shaders)
 include(Textures)
 include(Data)
 
-add_executable(ekrixi
-    src/main.cpp
-    src/controls/free_fly_controller.cpp
-    src/controls/input_state.cpp
-    src/render/block_textures.cpp
+# Everything that talks to the graphics API. Depends on nothing else in the
+# game: the world and the app use it, never the other way round.
+add_library(ekrixi_render STATIC
     src/render/camera.cpp
-    src/render/chunk_mesh.cpp
-    src/world/block_registry.cpp
-    src/world/chunk.cpp
-    src/world/chunk_mesher.cpp
+    src/render/material.cpp
+    src/render/material_property_block.cpp
+    src/render/mesh.cpp
+    src/render/renderer.cpp
+    src/render/shader.cpp
+    src/render/texture.cpp
 )
 
-ekrixi_compile_shaders(ekrixi SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders)
-ekrixi_compile_textures(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
-ekrixi_copy_data(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
-
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
-    target_sources(ekrixi PRIVATE src/platform/native_window_win32.cpp)
+    target_sources(ekrixi_render PRIVATE src/platform/native_window_win32.cpp)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    target_sources(ekrixi PRIVATE src/platform/native_window_macos.cpp)
+    target_sources(ekrixi_render PRIVATE src/platform/native_window_macos.cpp)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_sources(ekrixi PRIVATE src/platform/native_window_linux.cpp)
+    target_sources(ekrixi_render PRIVATE src/platform/native_window_linux.cpp)
 else()
     message(FATAL_ERROR "Unsupported platform: ${CMAKE_SYSTEM_NAME}")
 endif()
 
-target_include_directories(ekrixi PRIVATE include)
+ekrixi_compile_shaders(ekrixi_render SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders)
+
+target_include_directories(ekrixi_render PUBLIC include)
+target_include_directories(ekrixi_render PRIVATE src)
+
+# bx is public because Camera exposes bx::Vec3; bgfx and bimg stay private.
+target_link_libraries(ekrixi_render
+    PUBLIC bgfx::bx
+    PRIVATE SDL3::SDL3 bgfx::bgfx bgfx::bimg
+)
+
+add_executable(ekrixi
+    src/main.cpp
+    src/controls/free_fly_controller.cpp
+    src/controls/input_state.cpp
+    src/world/block_registry.cpp
+    src/world/chunk.cpp
+    src/world/chunk_mesher.cpp
+    src/world/chunk_renderer.cpp
+)
+
+ekrixi_compile_textures(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
+ekrixi_copy_data(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
 
 target_compile_definitions(ekrixi PRIVATE EKRIXI_VERSION="${PROJECT_VERSION}")
 
 target_link_libraries(ekrixi PRIVATE
+    ekrixi_render
     SDL3::SDL3
-    bgfx::bx
-    bgfx::bgfx
-    bgfx::bimg
     nlohmann_json::nlohmann_json
 )
 
-if(MSVC)
-    target_compile_options(ekrixi PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
-else()
-    target_compile_options(ekrixi PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+foreach(target ekrixi_render ekrixi)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endforeach()

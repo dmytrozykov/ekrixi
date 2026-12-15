@@ -1,13 +1,14 @@
-#include "render/block_textures.hpp"
+#include "render/texture.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include <SDL3/SDL.h>
+#include <bgfx/bgfx.h>
 #include <bimg/bimg.h>
-
-#include "core/core.hpp"
 
 namespace ekrixi::render
 {
@@ -17,7 +18,10 @@ namespace
 
 using core::U16;
 using core::U32;
+using core::U64;
 using core::U8;
+
+static_assert(kInvalidHandle == bgfx::kInvalidHandle);
 
 constexpr U32 kDefaultSize = 16;
 
@@ -27,20 +31,31 @@ struct FileData
     std::size_t size = 0;
 };
 
-FileData readTexture(const std::string& name)
+// `path` is relative to the executable directory.
+FileData readFile(const std::string& path)
 {
     const char* base = SDL_GetBasePath();
-    const std::string path = std::string(base != nullptr ? base : "") +
-                             "assets/textures/blocks/" + name + ".ktx";
+    const std::string fullPath =
+        std::string(base != nullptr ? base : "") + path;
 
     FileData file;
-    file.data.reset(SDL_LoadFile(path.c_str(), &file.size));
+    file.data.reset(SDL_LoadFile(fullPath.c_str(), &file.size));
     if (file.data == nullptr)
     {
-        SDL_Log("Failed to load block texture %s: %s", path.c_str(),
+        SDL_Log("Failed to load texture %s: %s", fullPath.c_str(),
                 SDL_GetError());
     }
     return file;
+}
+
+U64 samplerFlags(TextureFilter filter)
+{
+    if (filter == TextureFilter::Point)
+    {
+        return BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT |
+               BGFX_SAMPLER_MIP_POINT;
+    }
+    return 0;
 }
 
 U8 mipCountFor(U32 size)
@@ -60,10 +75,10 @@ struct LoadedTexture
     bimg::ImageContainer image{};
 };
 
-// Parses `name`, accepting only RGBA8 with a full mip chain.
-bool loadTexture(const std::string& name, LoadedTexture& out)
+// Parses `path`, accepting only square RGBA8 with a full mip chain.
+bool loadLayer(const std::string& path, LoadedTexture& out)
 {
-    out.file = readTexture(name);
+    out.file = readFile(path);
     if (out.file.data == nullptr)
     {
         return false;
@@ -72,7 +87,7 @@ bool loadTexture(const std::string& name, LoadedTexture& out)
     if (!bimg::imageParse(out.image, out.file.data.get(),
                           static_cast<U32>(out.file.size)))
     {
-        SDL_Log("Block texture %s is not a valid image", name.c_str());
+        SDL_Log("Texture %s is not a valid image", path.c_str());
         return false;
     }
     if (out.image.m_format != bimg::TextureFormat::RGBA8 ||
@@ -80,8 +95,7 @@ bool loadTexture(const std::string& name, LoadedTexture& out)
         out.image.m_cubeMap ||
         out.image.m_numMips != mipCountFor(out.image.m_width))
     {
-        SDL_Log("Block texture %s must be square RGBA8 with mips",
-                name.c_str());
+        SDL_Log("Texture %s must be square RGBA8 with mips", path.c_str());
         return false;
     }
     return true;
@@ -111,28 +125,75 @@ void fillChecker(std::vector<U8>& pixels, U32 size, U32 mip)
 
 } // namespace
 
-BlockTextureArray::~BlockTextureArray()
+Texture::~Texture()
 {
     destroy();
 }
 
-bool BlockTextureArray::load(const std::vector<std::string>& names)
+Texture::Texture(Texture&& other) noexcept
+    : m_handle(std::exchange(other.m_handle, kInvalidHandle)),
+      m_layers(std::exchange(other.m_layers, U16{0}))
 {
-    destroy();
+}
 
+Texture& Texture::operator=(Texture&& other) noexcept
+{
+    if (this != &other)
+    {
+        destroy();
+        m_handle = std::exchange(other.m_handle, kInvalidHandle);
+        m_layers = std::exchange(other.m_layers, U16{0});
+    }
+    return *this;
+}
+
+Texture Texture::load2D(const std::string& path, TextureFilter filter)
+{
+    const FileData file = readFile(path);
+    if (file.data == nullptr)
+    {
+        return {};
+    }
+
+    bgfx::TextureInfo info{};
+    const bgfx::TextureHandle handle = bgfx::createTexture(
+        bgfx::copy(file.data.get(), static_cast<U32>(file.size)),
+        samplerFlags(filter), 0, &info);
+    if (!bgfx::isValid(handle))
+    {
+        SDL_Log("Texture %s is not a valid image", path.c_str());
+        return {};
+    }
+
+    Texture texture;
+    texture.m_handle = handle.idx;
+    texture.m_layers = info.numLayers;
+    return texture;
+}
+
+Texture Texture::loadArray(std::span<const std::string> paths,
+                           TextureFilter filter)
+{
     if ((bgfx::getCaps()->supported & BGFX_CAPS_TEXTURE_2D_ARRAY) == 0U)
     {
         SDL_Log("Texture arrays are not supported by this renderer");
-        return false;
+        return {};
+    }
+    if (paths.empty() ||
+        paths.size() > bgfx::getCaps()->limits.maxTextureLayers)
+    {
+        SDL_Log("A texture array needs between 1 and %u layers, got %zu",
+                static_cast<unsigned>(bgfx::getCaps()->limits.maxTextureLayers),
+                paths.size());
+        return {};
     }
 
-    // Layer 0 is the checker, the rest follow `names`.
-    std::vector<LoadedTexture> textures(names.size());
-    std::vector<bool> usable(names.size(), false);
+    std::vector<LoadedTexture> textures(paths.size());
+    std::vector<bool> usable(paths.size(), false);
     U32 size = 0;
-    for (std::size_t i = 0; i < names.size(); ++i)
+    for (std::size_t i = 0; i < paths.size(); ++i)
     {
-        if (!loadTexture(names.at(i), textures.at(i)))
+        if (paths[i].empty() || !loadLayer(paths[i], textures.at(i)))
         {
             continue;
         }
@@ -143,8 +204,8 @@ bool BlockTextureArray::load(const std::vector<std::string>& names)
         }
         if (width != size)
         {
-            SDL_Log("Block texture %s is %ux%u, expected %ux%u",
-                    names.at(i).c_str(), width, width, size, size);
+            SDL_Log("Texture %s is %ux%u, expected %ux%u", paths[i].c_str(),
+                    width, width, size, size);
             continue;
         }
         usable.at(i) = true;
@@ -155,16 +216,14 @@ bool BlockTextureArray::load(const std::vector<std::string>& names)
     }
 
     const U8 mips = mipCountFor(size);
-    const auto layers = static_cast<U16>(names.size() + 1);
-    m_handle =
-        bgfx::createTexture2D(static_cast<U16>(size), static_cast<U16>(size),
-                              true, layers, bgfx::TextureFormat::RGBA8,
-                              BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT |
-                                  BGFX_SAMPLER_MIP_POINT);
-    if (!bgfx::isValid(m_handle))
+    const auto layers = static_cast<U16>(paths.size());
+    const bgfx::TextureHandle handle = bgfx::createTexture2D(
+        static_cast<U16>(size), static_cast<U16>(size), true, layers,
+        bgfx::TextureFormat::RGBA8, samplerFlags(filter));
+    if (!bgfx::isValid(handle))
     {
-        SDL_Log("Failed to create the block texture array");
-        return false;
+        SDL_Log("Failed to create the texture array");
+        return {};
     }
 
     std::vector<U8> checker;
@@ -176,10 +235,9 @@ bool BlockTextureArray::load(const std::vector<std::string>& names)
         for (U16 layer = 0; layer < layers; ++layer)
         {
             const bgfx::Memory* memory = nullptr;
-            if (layer > 0 && usable.at(static_cast<std::size_t>(layer) - 1))
+            if (usable.at(layer))
             {
-                const LoadedTexture& texture =
-                    textures.at(static_cast<std::size_t>(layer) - 1);
+                const LoadedTexture& texture = textures.at(layer);
                 bimg::ImageMip imageMip{};
                 if (bimg::imageGetRawData(
                         texture.image, 0, mip, texture.file.data.get(),
@@ -193,21 +251,26 @@ bool BlockTextureArray::load(const std::vector<std::string>& names)
                 memory = bgfx::copy(checker.data(),
                                     static_cast<U32>(checker.size()));
             }
-            bgfx::updateTexture2D(m_handle, layer, mip, 0, 0,
+            bgfx::updateTexture2D(handle, layer, mip, 0, 0,
                                   static_cast<U16>(level),
                                   static_cast<U16>(level), memory);
         }
     }
-    return true;
+
+    Texture texture;
+    texture.m_handle = handle.idx;
+    texture.m_layers = layers;
+    return texture;
 }
 
-void BlockTextureArray::destroy()
+void Texture::destroy()
 {
-    if (bgfx::isValid(m_handle))
+    if (m_handle != kInvalidHandle)
     {
-        bgfx::destroy(m_handle);
-        m_handle = BGFX_INVALID_HANDLE;
+        bgfx::destroy(bgfx::TextureHandle{m_handle});
+        m_handle = kInvalidHandle;
     }
+    m_layers = 0;
 }
 
 } // namespace ekrixi::render
