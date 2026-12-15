@@ -13,8 +13,10 @@ endif()
 add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     ${EKRIXI_ENTRY_SOURCE}
     src/game.cpp
+    src/player/hotbar.cpp
     src/player/player.cpp
     src/settings.cpp
+    src/ui/hud.cpp
     src/world/basic_generator.cpp
     src/world/block_registry.cpp
     src/world/chunk.cpp
@@ -22,6 +24,7 @@ add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     src/world/chunk_renderer.cpp
     src/world/flat_generator.cpp
     src/world/noise.cpp
+    src/world/raycast.cpp
     src/world/world.cpp
     src/world/world_generator.cpp
 )

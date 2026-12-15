@@ -47,6 +47,9 @@ public:
 
     [[nodiscard]] const std::string& name(BlockId id) const;
 
+    // One more than the highest block id (air counts).
+    [[nodiscard]] std::size_t blockCount() const { return m_blocks.size(); }
+
     // Layer in the block texture array shown on `face` of block `id`.
     [[nodiscard]] core::U16 faceLayer(BlockId id, Face face) const;
 

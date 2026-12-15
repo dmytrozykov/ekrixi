@@ -39,13 +39,21 @@ public:
     // `button` is SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, ...
     [[nodiscard]] bool isMouseButtonDown(core::U8 button) const;
 
+    // True only in the frame the button went down.
+    [[nodiscard]] bool wasMousePressed(core::U8 button) const;
+
     // Relative motion in pixels since beginFrame().
     [[nodiscard]] MouseDelta mouseDelta() const;
+
+    // Wheel notches since beginFrame(); positive is away from the user.
+    [[nodiscard]] core::F32 mouseWheel() const { return m_wheel; }
 
 private:
     std::array<bool, SDL_SCANCODE_COUNT> m_down{};
     std::array<bool, SDL_SCANCODE_COUNT> m_pressed{};
     core::U32 m_mouseButtons = 0;
+    core::U32 m_mousePressed = 0;
+    core::F32 m_wheel = 0.0F;
     MouseDelta m_mouseDelta;
 };
 

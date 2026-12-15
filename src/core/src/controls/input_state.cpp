@@ -22,6 +22,8 @@ void InputState::beginFrame()
 {
     m_pressed.fill(false);
     m_mouseDelta = {};
+    m_mousePressed = 0;
+    m_wheel = 0.0F;
 }
 
 void InputState::handleEvent(const SDL_Event& event)
@@ -47,6 +49,10 @@ void InputState::handleEvent(const SDL_Event& event)
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         m_mouseButtons |= SDL_BUTTON_MASK(event.button.button);
+        m_mousePressed |= SDL_BUTTON_MASK(event.button.button);
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        m_wheel += event.wheel.y;
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         m_mouseButtons &= ~SDL_BUTTON_MASK(event.button.button);
@@ -85,6 +91,11 @@ core::F32 InputState::axis(SDL_Scancode positive, SDL_Scancode negative) const
 bool InputState::isMouseButtonDown(core::U8 button) const
 {
     return (m_mouseButtons & SDL_BUTTON_MASK(button)) != 0U;
+}
+
+bool InputState::wasMousePressed(core::U8 button) const
+{
+    return (m_mousePressed & SDL_BUTTON_MASK(button)) != 0U;
 }
 
 MouseDelta InputState::mouseDelta() const

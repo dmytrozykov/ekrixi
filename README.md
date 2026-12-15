@@ -65,6 +65,9 @@ like water) or `"solid": false` (the player walks through it).
 ## Controls
 
 W/A/S/D walk, Space jump, mouse to look. Tab releases the mouse (to use the
-debug overlay) and captures it again. Esc quits. The overlay's "Fly camera"
+debug overlay) and captures it again. Left click breaks the block under the
+crosshair (hold to repeat), right click places the selected hotbar block on the
+face you look at; 1-9 or the mouse wheel select the hotbar slot (walking only).
+Esc quits. The overlay's "Fly camera"
 checkbox switches to the free-fly camera: W/S/A/D move, Space/E up, Ctrl/Q down,
 Shift fast, hold the right mouse button to look.

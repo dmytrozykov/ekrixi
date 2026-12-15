@@ -23,6 +23,11 @@ using core::F64;
 
 using core::msSince;
 
+// How far the player reaches, in blocks.
+constexpr F32 kReach = 5.0F;
+// Delay between blocks broken/placed while a button is held, in seconds.
+constexpr F32 kEditRepeat = 0.2F;
+
 } // namespace
 
 Game::Game() : Game(Settings::load()) {}
@@ -60,6 +65,9 @@ bool Game::onInit()
         SDL_Log("Failed to set up chunk rendering");
         return false;
     }
+
+    m_hotbar.fill(m_blocks);
+    m_hud.init(m_blocks, m_hotbar);
 
     m_controller = std::make_unique<controls::FreeFlyController>(window());
     m_walk = std::make_unique<controls::WalkController>(window());
@@ -172,6 +180,77 @@ void Game::updateWalk(F32 dt)
     m_camera.setPosition({static_cast<F32>(feet[0]),
                           static_cast<F32>(feet[1] + m_player.eyeHeight()),
                           static_cast<F32>(feet[2])});
+    updateEdit(dt);
+}
+
+void Game::updateEdit(F32 dt)
+{
+    m_target.reset();
+    if (!m_walk->captured())
+    {
+        return;
+    }
+
+    const controls::InputState& in = input();
+    for (std::size_t i = 0; i < player::Hotbar::kSlots; ++i)
+    {
+        if (in.wasKeyPressed(static_cast<SDL_Scancode>(SDL_SCANCODE_1 + i)))
+        {
+            m_hotbar.select(i);
+        }
+    }
+    // Scrolling down (negative) moves to the next slot.
+    m_hotbar.scroll(-static_cast<int>(std::lround(in.mouseWheel())));
+
+    m_target = world::raycast(*m_world, m_blocks, m_camera.position(),
+                              m_camera.forward(), kReach);
+
+    m_editCooldown = std::max(0.0F, m_editCooldown - dt);
+    const bool breakNow =
+        in.wasMousePressed(SDL_BUTTON_LEFT) ||
+        (in.isMouseButtonDown(SDL_BUTTON_LEFT) && m_editCooldown <= 0.0F);
+    const bool placeNow =
+        in.wasMousePressed(SDL_BUTTON_RIGHT) ||
+        (in.isMouseButtonDown(SDL_BUTTON_RIGHT) && m_editCooldown <= 0.0F);
+    m_targetExposed = {};
+    if (m_target)
+    {
+        for (const world::Face face : world::kAllFaces)
+        {
+            const std::array<int, 3> n = world::offset(face);
+            m_targetExposed.at(static_cast<std::size_t>(face)) =
+                !m_blocks.isOpaque(m_world->block(m_target->x + n.at(0),
+                                                  m_target->y + n.at(1),
+                                                  m_target->z + n.at(2)));
+        }
+    }
+    if (!m_target || (!breakNow && !placeNow))
+    {
+        return;
+    }
+
+    const world::RayHit& hit = *m_target;
+    if (breakNow)
+    {
+        m_world->setBlock(hit.x, hit.y, hit.z, world::kAir);
+        m_editCooldown = kEditRepeat;
+        return;
+    }
+
+    const world::BlockId block = m_hotbar.current();
+    const std::array<int, 3> step = world::offset(hit.face);
+    const core::I32 px = hit.x + step.at(0);
+    const core::I32 py = hit.y + step.at(1);
+    const core::I32 pz = hit.z + step.at(2);
+    const world::BlockId there = m_world->block(px, py, pz);
+    const bool replaceable =
+        there == world::kAir || m_blocks.isTranslucent(there);
+    if (block != world::kAir && replaceable &&
+        !(m_blocks.isSolid(block) && m_player.intersectsCell(px, py, pz)))
+    {
+        m_world->setBlock(px, py, pz, block);
+        m_editCooldown = kEditRepeat;
+    }
 }
 
 void Game::updateFly(F32 dt)
@@ -400,6 +479,12 @@ void Game::onRender()
                                    m_settings, m_setup, m_timings);
 #endif
 
+    if (m_world)
+    {
+        m_hud.draw(m_hotbar, m_target, m_targetExposed, m_camera,
+                   m_renderer->aspect(), !m_flying && m_walk->captured());
+    }
+
     // Everything but the world, up to handing the frame to bgfx; bgfx's own
     // submit is in its stats, and the wait for vsync is not work.
     m_timings.renderMs = msSince(start) - m_timings.worldMs;
@@ -430,6 +515,7 @@ void Game::onShutdown()
     // Release the mouse grab while the window exists.
     m_controller.reset();
     m_walk.reset();
+    m_hud.reset();
     m_world.reset();
     m_chunkRenderer.reset();
     m_renderer.reset();

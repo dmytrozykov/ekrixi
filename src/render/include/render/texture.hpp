@@ -50,6 +50,13 @@ public:
 
     [[nodiscard]] core::U16 layers() const { return m_layers; }
 
+    // The id that ImGui::Image() takes to draw this (single-layer) texture.
+    // Valid while the texture is.
+    [[nodiscard]] core::U64 imguiId() const
+    {
+        return static_cast<core::U64>(m_handle) + 1;
+    }
+
 private:
     friend class Renderer;
 

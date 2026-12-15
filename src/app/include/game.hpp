@@ -3,16 +3,20 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 
 #include "controls/free_fly_controller.hpp"
 #include "controls/walk_controller.hpp"
 #include "core/application.hpp"
 #include "debug/debug_overlay.hpp"
+#include "player/hotbar.hpp"
 #include "player/player.hpp"
 #include "render/render.hpp"
 #include "settings.hpp"
+#include "ui/hud.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk_renderer.hpp"
+#include "world/raycast.hpp"
 #include "world/world.hpp"
 #include "world/world_setup.hpp"
 
@@ -45,6 +49,9 @@ private:
     // Walking: turns the view, moves the player and puts the camera at its
     // eyes.
     void updateWalk(core::F32 dt);
+    // Walking: selects hotbar slots, finds the block looked at and breaks or
+    // places blocks on a click (held buttons repeat).
+    void updateEdit(core::F32 dt);
     // Flying: moves the camera directly.
     void updateFly(core::F32 dt);
     // The camera must see as far as the world is loaded.
@@ -73,6 +80,14 @@ private:
     std::unique_ptr<controls::FreeFlyController> m_controller;
     std::unique_ptr<controls::WalkController> m_walk;
     player::Player m_player;
+    player::Hotbar m_hotbar;
+    ui::Hud m_hud;
+    // The block the crosshair is on, if it is within reach.
+    std::optional<world::RayHit> m_target;
+    // Which faces of m_target no opaque block covers.
+    world::FaceMask m_targetExposed{};
+    // Seconds until a held mouse button breaks/places again.
+    core::F32 m_editCooldown = 0.0F;
     bool m_flying = false; // the mode last applied; see updateMode()
 #if EKRIXI_DEBUG_OVERLAY
     debug::DebugOverlay m_debugOverlay;

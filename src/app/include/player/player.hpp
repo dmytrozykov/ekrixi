@@ -51,6 +51,10 @@ public:
 
     [[nodiscard]] bool onGround() const { return m_onGround; }
 
+    // Whether the body overlaps the unit cube of block (x, y, z).
+    [[nodiscard]] bool intersectsCell(core::I32 x, core::I32 y,
+                                      core::I32 z) const;
+
     [[nodiscard]] const std::array<core::F64, 3>& velocity() const
     {
         return m_vel;

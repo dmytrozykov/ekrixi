@@ -31,6 +31,23 @@ I32 ceilToInt(F64 value)
 
 } // namespace
 
+bool Player::intersectsCell(I32 x, I32 y, I32 z) const
+{
+    const std::array<I32, 3> cell = {x, y, z};
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const auto i = static_cast<std::size_t>(axis);
+        const F64 lo = m_pos.at(i) + offset(axis, false);
+        const F64 hi = m_pos.at(i) + offset(axis, true);
+        if (hi <= static_cast<F64>(cell.at(i)) ||
+            lo >= static_cast<F64>(cell.at(i)) + 1.0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 void Player::setPosition(const std::array<F64, 3>& feet)
 {
     m_pos = feet;
