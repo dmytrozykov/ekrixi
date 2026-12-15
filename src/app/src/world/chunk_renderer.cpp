@@ -29,6 +29,19 @@ constexpr render::PullLayout kQuadLayout = {
 constexpr render::PullLayout kHexLayout = {
     .wordsPerItem = kHexWords, .triangleVertices = 60, .lineVertices = 120};
 
+// Must match shaders/vs_branch.sc (a prism like the hexagonal blocks) and
+// shaders/vs_leaves.sc (72 triangles, or their 216 edges).
+constexpr render::PullLayout kBranchLayout = {
+    .wordsPerItem = kBranchWords, .triangleVertices = 60, .lineVertices = 120};
+constexpr render::PullLayout kBlobLayout = {
+    .wordsPerItem = kBlobWords, .triangleVertices = 216, .lineVertices = 432};
+// shaders/vs_foliage.sc: the same records, as kFoliageLeaves hexagonal leaves
+// of 4 triangles each, or their 12 edges.
+constexpr render::PullLayout kFoliageLayout = {
+    .wordsPerItem = kBlobWords,
+    .triangleVertices = kFoliageLeaves * 12,
+    .lineVertices = kFoliageLeaves * 24};
+
 // The six faces of the unit cube at the origin, one block wide each, in the
 // packed record format of chunk_mesher.hpp.
 std::vector<core::U32> cubeQuads(const BlockRegistry& registry, BlockId block)
@@ -250,6 +263,16 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
         return false;
     }
 
+    m_branchShader = render::Shader::load("branch");
+    m_leavesShader = render::Shader::load("leaves");
+    m_leafCoreShader = render::Shader::load("leafcore");
+    m_foliageShader = render::Shader::load("foliage");
+    if (!m_branchShader.valid() || !m_leavesShader.valid() ||
+        !m_leafCoreShader.valid() || !m_foliageShader.valid())
+    {
+        return false;
+    }
+
     m_debrisShader = render::Shader::load("debris");
     if (!m_debrisShader.valid())
     {
@@ -282,6 +305,21 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
     m_hexMaterial = render::Material(m_hexShader);
     m_hexMaterial.setTexture("s_texColor", m_textures);
     m_hexMaterial.setState({.cull = render::CullMode::Back});
+
+    // Branches and leaves are closed too.
+    m_branchMaterial = render::Material(m_branchShader);
+    m_branchMaterial.setTexture("s_texColor", m_textures);
+    m_branchMaterial.setState({.cull = render::CullMode::Back});
+    m_leavesMaterial = render::Material(m_leavesShader);
+    m_leavesMaterial.setTexture("s_texColor", m_textures);
+    m_leavesMaterial.setState({.cull = render::CullMode::Back});
+    m_leafCoreMaterial = render::Material(m_leafCoreShader);
+    m_leafCoreMaterial.setTexture("s_texColor", m_textures);
+    m_leafCoreMaterial.setState({.cull = render::CullMode::Back});
+    // Single leaves are flat, and seen from both sides.
+    m_foliageMaterial = render::Material(m_foliageShader);
+    m_foliageMaterial.setTexture("s_texColor", m_textures);
+    m_foliageMaterial.setState({.cull = render::CullMode::None});
 
     // Water is seen from both sides, and doesn't hide what is behind it from
     // the depth test.
@@ -351,13 +389,18 @@ void ChunkRenderer::setWater(const WaterView& water)
     m_material.setVector("u_water", value);
     m_waterMaterial.setVector("u_water", value);
     m_hexMaterial.setVector("u_water", value);
+    m_branchMaterial.setVector("u_water", value);
+    m_leavesMaterial.setVector("u_water", value);
+    m_leafCoreMaterial.setVector("u_water", value);
+    m_foliageMaterial.setVector("u_water", value);
     m_debrisMaterial.setVector("u_water", value);
 }
 
 void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
 {
     if (data.quadData.empty() && data.translucentQuadData.empty() &&
-        data.hexData.empty())
+        data.hexData.empty() && data.branchData.empty() &&
+        data.blobData.empty())
     {
         remove(position);
         return;
@@ -366,7 +409,9 @@ void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
     ChunkMesh& mesh = m_meshes[position];
     if (!m_pool.upload(mesh.opaque, data.quadData) ||
         !m_pool.upload(mesh.translucent, data.translucentQuadData) ||
-        !m_pool.upload(mesh.hex, data.hexData))
+        !m_pool.upload(mesh.hex, data.hexData) ||
+        !m_pool.upload(mesh.branches, data.branchData) ||
+        !m_pool.upload(mesh.blobs, data.blobData))
     {
         SDL_Log("Failed to upload the mesh of chunk (%d, %d, %d)",
                 static_cast<int>(position.x), static_cast<int>(position.y),
@@ -404,9 +449,18 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
         const bx::Vec3 min{static_cast<F32>(position.x * kChunkSize),
                            static_cast<F32>(position.y * kChunkSize),
                            static_cast<F32>(position.z * kChunkSize)};
-        const bx::Vec3 max{min.x + kChunkSize, min.y + kChunkSize,
-                           min.z + kChunkSize};
-        if (!frustum.intersectsBox(min, max))
+        bx::Vec3 max{min.x + kChunkSize, min.y + kChunkSize,
+                     min.z + kChunkSize};
+        bx::Vec3 low = min;
+        if (!mesh.branches.empty() || !mesh.blobs.empty())
+        {
+            // A crown reaches out of the chunk of the top of its trunk.
+            low = {min.x - kCrownReachSide, min.y - kCrownReachSide,
+                   min.z - kCrownReachSide};
+            max = {max.x + kCrownReachSide, max.y + kCrownReachUp,
+                   max.z + kCrownReachSide};
+        }
+        if (!frustum.intersectsBox(low, max))
         {
             continue;
         }
@@ -425,6 +479,20 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
                             chunk.model);
         renderer.drawPulled(chunk.mesh->hex, kHexLayout, m_hexMaterial,
                             chunk.model);
+        renderer.drawPulled(chunk.mesh->branches, kBranchLayout,
+                            m_branchMaterial, chunk.model);
+        if (m_leafStyle == LeafStyle::Mesh)
+        {
+            renderer.drawPulled(chunk.mesh->blobs, kBlobLayout,
+                                m_leafCoreMaterial, chunk.model);
+            renderer.drawPulled(chunk.mesh->blobs, kFoliageLayout,
+                                m_foliageMaterial, chunk.model);
+        }
+        else
+        {
+            renderer.drawPulled(chunk.mesh->blobs, kBlobLayout,
+                                m_leavesMaterial, chunk.model);
+        }
     }
 
     std::ranges::sort(visible, [](const Visible& a, const Visible& b)

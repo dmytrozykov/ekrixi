@@ -12,6 +12,7 @@ add_library(ekrixi_world STATIC
     src/world/chunk_renderer.cpp
     src/world/flat_generator.cpp
     src/world/noise.cpp
+    src/world/tree_crown.cpp
     src/world/raycast.cpp
     src/world/world.cpp
     src/world/world_generator.cpp

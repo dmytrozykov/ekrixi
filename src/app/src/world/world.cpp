@@ -424,8 +424,9 @@ void World::meshChunkAsync(const ChunkPos& position)
 
     Streaming* streaming = m_streaming.get();
     const BlockRegistry* registry = m_registry;
+    const TreeCrownParams crown = m_config.crown;
     streaming->pool.detach_task(
-        [streaming, registry, input = std::move(input)]
+        [streaming, registry, crown, input = std::move(input)]
         {
             ChunkNeighbours neighbours;
             for (std::size_t i = 0; i < input.neighbours.size(); ++i)
@@ -437,7 +438,8 @@ void World::meshChunkAsync(const ChunkPos& position)
             }
             neighbours.sealed = input.sealed;
 
-            ChunkMeshData data = meshChunk(input.chunk, neighbours, *registry);
+            ChunkMeshData data =
+                meshChunk(input.chunk, neighbours, *registry, crown);
 
             const std::scoped_lock lock(streaming->mutex);
             streaming->meshes.push_back({.position = input.position,

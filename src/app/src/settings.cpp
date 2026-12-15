@@ -120,6 +120,14 @@ Settings Settings::load()
         settings.vsync = vsyncIt->get<bool>();
     }
 
+    const auto leafStyleIt = json.find("leafStyle");
+    if (leafStyleIt != json.end() && leafStyleIt->is_string())
+    {
+        settings.leafStyle = leafStyleIt->get<std::string>() == "mesh"
+                                 ? world::LeafStyle::Mesh
+                                 : world::LeafStyle::Texture;
+    }
+
     const auto nearClipIt = json.find("nearClip");
     if (nearClipIt != json.end() && nearClipIt->is_number())
     {
@@ -169,6 +177,9 @@ void Settings::save() const
                            {"width", width},
                            {"height", height},
                            {"vsync", vsync},
+                           {"leafStyle", leafStyle == world::LeafStyle::Mesh
+                                             ? "mesh"
+                                             : "texture"},
                            {"nearClip", nearClip},
                            {"farClip", farClip}}
                 .dump(2)

@@ -36,7 +36,7 @@ bool changed(const Settings& a, const Settings& b)
 {
     return a.renderDistance != b.renderDistance || a.vsync != b.vsync ||
            a.screenMode != b.screenMode || a.width != b.width ||
-           a.height != b.height;
+           a.height != b.height || a.leafStyle != b.leafStyle;
 }
 
 } // namespace
@@ -144,6 +144,15 @@ bool Menu::bindData(Rml::Context& context)
         "vsync", [settings](Rml::Variant& value) { value = settings->vsync; },
         [settings](const Rml::Variant& value)
         { settings->vsync = value.Get<bool>(); });
+    model.BindFunc(
+        "leaf_style", [settings](Rml::Variant& value)
+        { value = static_cast<int>(settings->leafStyle); },
+        [settings](const Rml::Variant& value)
+        {
+            const int style = std::clamp(
+                value.Get<int>(), 0, static_cast<int>(world::LeafStyle::Mesh));
+            settings->leafStyle = static_cast<world::LeafStyle>(style);
+        });
     model.BindFunc(
         "screen_mode", [settings](Rml::Variant& value)
         { value = static_cast<int>(settings->screenMode); },

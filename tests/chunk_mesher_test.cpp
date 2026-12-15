@@ -1,7 +1,10 @@
+#include <algorithm>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_blocks.hpp"
 #include "world/chunk_mesher.hpp"
+#include "world/tree_crown.hpp"
 
 using ekrixi::test::TestBlocks;
 using namespace ekrixi::world;
@@ -190,4 +193,94 @@ TEST_CASE("the bottom cap at the closed edge of the world is not drawn",
     CHECK(bottomCap() == 1U);
     neighbours.sealed.at(static_cast<std::size_t>(Face::NegY)) = true;
     CHECK(bottomCap() == 0U);
+}
+
+TEST_CASE("the top of a trunk grows a crown", "[mesher][crown]")
+{
+    const TestBlocks blocks;
+    Chunk chunk(ChunkPos{.x = 3, .y = 1, .z = -2});
+    for (int y = 4; y < 9; ++y)
+    {
+        chunk.set(7, y, 9, TestBlocks::kLog);
+    }
+
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    CHECK(mesh.crowns == 1);
+    CHECK_FALSE(mesh.branchData.empty());
+    CHECK_FALSE(mesh.blobData.empty());
+    CHECK(mesh.branchData.size() % kBranchWords == 0);
+    CHECK(mesh.blobData.size() % kBlobWords == 0);
+
+    // The same chunk meshed again, or with other chunks edited, gives the same
+    // crown; one somewhere else gives another.
+    const ChunkMeshData again = meshChunk(chunk, {}, blocks.registry);
+    CHECK(again.branchData == mesh.branchData);
+    CHECK(again.blobData == mesh.blobData);
+
+    Chunk moved(ChunkPos{.x = 4, .y = 1, .z = -2});
+    for (int y = 4; y < 9; ++y)
+    {
+        moved.set(7, y, 9, TestBlocks::kLog);
+    }
+    CHECK(meshChunk(moved, {}, blocks.registry).blobData != mesh.blobData);
+}
+
+TEST_CASE("a block without a crown grows nothing", "[mesher][crown]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(5, 5, 5, TestBlocks::kStone);
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    CHECK(mesh.crowns == 0);
+    CHECK(mesh.branchData.empty());
+    CHECK(mesh.blobData.empty());
+}
+
+TEST_CASE("a trunk across a chunk border grows one crown, in the upper chunk",
+          "[mesher][crown]")
+{
+    const TestBlocks blocks;
+    Chunk lower(ChunkPos{.x = 0, .y = 0, .z = 0});
+    Chunk upper(ChunkPos{.x = 0, .y = 1, .z = 0});
+    for (int y = kChunkSize - 3; y < kChunkSize; ++y)
+    {
+        lower.set(2, y, 2, TestBlocks::kLog);
+    }
+    for (int y = 0; y < 3; ++y)
+    {
+        upper.set(2, y, 2, TestBlocks::kLog);
+    }
+
+    ChunkNeighbours below;
+    below.byFace.at(static_cast<std::size_t>(Face::PosY)) = &upper;
+    CHECK(meshChunk(lower, below, blocks.registry).crowns == 0);
+
+    ChunkNeighbours above;
+    above.byFace.at(static_cast<std::size_t>(Face::NegY)) = &lower;
+    const ChunkMeshData mesh = meshChunk(upper, above, blocks.registry);
+    REQUIRE(mesh.crowns == 1);
+
+    // The trunk is six blocks tall, not three, so branches start low: the top
+    // is at y = 3, and a three block trunk's lowest branch would start at
+    // about y = 1.4.
+    ekrixi::core::F32 lowest = 1.0e9F;
+    for (std::size_t i = 0; i < mesh.branchData.size(); i += kBranchWords)
+    {
+        lowest =
+            std::min(lowest, unpackCrownPoint(mesh.branchData.at(i)).at(1));
+    }
+    CHECK(lowest < 1.0F);
+}
+
+TEST_CASE("only the top of a stack of logs grows a crown", "[mesher][crown]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    for (int y = 0; y < 4; ++y)
+    {
+        chunk.set(5, y, 5, TestBlocks::kLog);
+    }
+    chunk.set(9, 3, 9, TestBlocks::kLog);
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    CHECK(mesh.crowns == 2);
 }

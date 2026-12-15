@@ -101,7 +101,7 @@ struct BasicGeneratorParams
     int selectorOctaves = 4;
     int beachOctaves = 4;
     int dirtOctaves = 4;
-    int treeCell = 5;
+    int treeCell = 8;
     int treeMinHeight = 4; // blocks of trunk
     int treeMaxHeight = 8;
 };
@@ -122,8 +122,9 @@ struct BasicGeneratorParams
 //      into overhangs and cliffs.
 //   4. Stone below the surface, water in the air below the sea level, then a
 //      top-down pass for the grass, dirt, sand and gravel.
-//   5. Trunks of log blocks (no leaves yet) of varying height on some of the
-//      grass, decided per column from the seed alone.
+//   5. Trunks of log blocks of varying height on some of the grass, decided per
+//      column from the seed alone. Their branches and leaves are not blocks:
+//      the mesher grows them from the top of each trunk (see tree_crown.hpp).
 //
 // Everything is a function of the seed and the block coordinates, and nothing
 // is mutated after construction, so columns can be made in any order and on
@@ -175,6 +176,18 @@ private:
                                                    core::I32 cz) const;
     void layerSurface(std::vector<BlockId>& blocks, core::I32 x0, core::I32 z0,
                       int bx, int bz) const;
+
+    // Where the trunk of a tree square is, and how tall; nullopt if the square
+    // has none. Decided from the seed alone, whatever the terrain is like.
+    struct Trunk
+    {
+        core::I32 x = 0;
+        core::I32 z = 0;
+        int height = 0;
+    };
+
+    [[nodiscard]] std::optional<Trunk> trunkInSquare(core::I32 cellX,
+                                                     core::I32 cellZ) const;
     // Grows a tree trunk in this column if it is the one picked for its
     // square, and its top block is grass with open air above.
     void placeTree(std::vector<BlockId>& blocks, core::I32 x0, core::I32 z0,

@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -58,6 +59,25 @@ const std::string* findFaceTexture(const Json& textures, Face face)
 
 using core::FileData;
 using core::readFile;
+
+// The bark and leaf texture names of a block's "crown", if it has a valid one.
+std::optional<std::pair<std::string, std::string>>
+crownTextures(const Json& block)
+{
+    const auto crown = block.find("crown");
+    if (crown == block.end() || !crown->is_object())
+    {
+        return std::nullopt;
+    }
+    const auto bark = crown->find("bark");
+    const auto leaves = crown->find("leaves");
+    if (bark == crown->end() || !bark->is_string() || leaves == crown->end() ||
+        !leaves->is_string())
+    {
+        return std::nullopt;
+    }
+    return std::pair{bark->get<std::string>(), leaves->get<std::string>()};
+}
 
 } // namespace
 
@@ -154,6 +174,12 @@ std::size_t BlockRegistry::load(const std::string& relDir)
         m_handBreakable.push_back(breakable == json.end() ||
                                   !breakable->is_boolean() ||
                                   breakable->get<bool>());
+        const auto crownNames = crownTextures(json);
+        m_crown.push_back(
+            crownNames ? std::optional(CrownLayers{
+                             .bark = internTexture(crownNames->first),
+                             .leaves = internTexture(crownNames->second)})
+                       : std::nullopt);
         const auto solid = json.find("solid");
         m_solid.push_back(solid == json.end() || !solid->is_boolean() ||
                           solid->get<bool>());

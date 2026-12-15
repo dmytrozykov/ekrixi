@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include "world/tree_crown.hpp"
+
 namespace ekrixi
 {
 
@@ -35,6 +37,9 @@ struct Settings
     int height = 720;
 
     bool vsync = true;
+
+    // How tree leaves are drawn: a textured ball, or individual leaves.
+    world::LeafStyle leafStyle = world::LeafStyle::Texture;
 
     // Camera clip planes (near and far).
     float nearClip = 0.1F;

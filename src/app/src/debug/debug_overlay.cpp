@@ -213,10 +213,26 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
             slider("Tree chance", p.treeChance, 0.0, 1.0, "%.2f");
             ImGui::SliderInt("Min tree height", &p.treeMinHeight, 1, 20);
             ImGui::SliderInt("Max tree height", &p.treeMaxHeight, 1, 20);
+            ImGui::SliderInt("Tree spacing", &p.treeCell, 3, 16);
+        }
+        if (ImGui::CollapsingHeader("Branches and leaves"))
+        {
+            world::TreeCrownParams& c = setup.crown;
+            ImGui::SliderInt("Min branches", &c.minBranches, 0, 10);
+            ImGui::SliderInt("Max branches", &c.maxBranches, 0, 10);
+            ImGui::SliderInt("Twigs per branch", &c.maxChildren, 0, 4);
+            slider("Branches start", c.branchStart, 0.0, 0.9, "%.2f");
+            slider("Branch length", c.branchLength, 0.5, 5.0, "%.1f blocks");
+            slider("Twig length", c.childRatio, 0.2, 1.0, "%.2f");
+            slider("Steepest angle", c.downAngleMin, 0.0, 90.0, "%.0f deg");
+            slider("Flattest angle", c.downAngleMax, 0.0, 90.0, "%.0f deg");
+            slider("Upward bend", c.upwardCurve, 0.0, 1.0, "%.2f");
+            slider("Leaf blob radius", c.blobRadius, 0.5, 3.0, "%.1f blocks");
         }
         if (ImGui::Button("Reset values"))
         {
             setup.basic = world::BasicGeneratorParams{};
+            setup.crown = world::TreeCrownParams{};
         }
     }
     else
@@ -437,6 +453,13 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                          Settings::kMinRenderDistance,
                          Settings::kMaxRenderDistance, "%d chunks");
         ImGui::Checkbox("VSync [V]", &settings.vsync);
+        constexpr std::array<const char*, 2> kLeafStyles = {"Texture", "Mesh"};
+        int leafStyle = static_cast<int>(settings.leafStyle);
+        if (ImGui::Combo("Leaves", &leafStyle, kLeafStyles.data(),
+                         static_cast<int>(kLeafStyles.size())))
+        {
+            settings.leafStyle = static_cast<world::LeafStyle>(leafStyle);
+        }
 
         ImGui::SeparatorText("Screen");
         constexpr std::array<const char*, 3> kScreenModes = {

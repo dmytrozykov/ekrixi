@@ -1,5 +1,13 @@
 {
   "shape": "hex",
   "hand_breakable": false,
-  "textures": { "top": "log_top", "bottom": "log_top", "side": "log_side" }
+  "textures": {
+    "top": "log_top",
+    "bottom": "log_top",
+    "side": "log_side"
+  },
+  "crown": {
+    "bark": "log_side",
+    "leaves": "leaves"
+  }
 }

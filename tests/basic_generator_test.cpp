@@ -125,8 +125,8 @@ TEST_CASE("trees are trunks on grass of varying height", "[generator][trees]")
                 continue;
             }
             ++trunks;
-            // Dirt under it, logs up to a clear top.
-            CHECK(at(x, base - 1, z) == kBlocks.dirt);
+            // Grass under it, logs up to a clear top.
+            CHECK(at(x, base - 1, z) == kBlocks.grass);
             int top = base;
             while (at(x, top + 1, z) == kBlocks.log)
             {

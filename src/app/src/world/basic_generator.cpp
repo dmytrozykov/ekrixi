@@ -468,23 +468,19 @@ I32 floorDiv(I32 value, I32 divisor)
 
 } // namespace
 
-void BasicGenerator::placeTree(std::vector<BlockId>& blocks, I32 x0, I32 z0,
-                               int bx, int bz) const
+std::optional<BasicGenerator::Trunk>
+BasicGenerator::trunkInSquare(I32 cellX, I32 cellZ) const
 {
     const BasicGeneratorParams& p = m_params;
     if (m_blocks.log == kAir || p.treeCell < 2 || p.treeMaxHeight < 1)
     {
-        return;
+        return std::nullopt;
     }
 
-    const I32 wx = x0 + bx;
-    const I32 wz = z0 + bz;
-    const I32 cellX = floorDiv(wx, p.treeCell);
-    const I32 cellZ = floorDiv(wz, p.treeCell);
     const U64 hash = hashColumn(m_treeSeed, cellX, cellZ);
     if (hashUnit(hash) >= p.treeChance)
     {
-        return;
+        return std::nullopt;
     }
 
     // Column of the trunk and its height, from the hash of the square.
@@ -492,17 +488,33 @@ void BasicGenerator::placeTree(std::vector<BlockId>& blocks, I32 x0, I32 z0,
     const U64 hashX = mix64(hash);
     const U64 hashZ = mix64(hashX);
     const U64 hashHeight = mix64(hashZ);
-    if (wx != (cellX * p.treeCell) + static_cast<I32>(hashX % spread) ||
-        wz != (cellZ * p.treeCell) + static_cast<I32>(hashZ % spread))
+    const int lowest = std::clamp(p.treeMinHeight, 1, p.treeMaxHeight);
+    return Trunk{
+        .x = (cellX * p.treeCell) + static_cast<I32>(hashX % spread),
+        .z = (cellZ * p.treeCell) + static_cast<I32>(hashZ % spread),
+        .height = lowest +
+                  static_cast<int>(
+                      hashHeight %
+                      static_cast<U64>(
+                          (std::max(p.treeMaxHeight, lowest) - lowest) + 1))};
+}
+
+void BasicGenerator::placeTree(std::vector<BlockId>& blocks, I32 x0, I32 z0,
+                               int bx, int bz) const
+{
+    if (m_params.treeCell < 2)
     {
         return;
     }
-    const int lowest = std::clamp(p.treeMinHeight, 1, p.treeMaxHeight);
-    const int height =
-        lowest +
-        static_cast<int>(
-            hashHeight %
-            static_cast<U64>((std::max(p.treeMaxHeight, lowest) - lowest) + 1));
+    const I32 wx = x0 + bx;
+    const I32 wz = z0 + bz;
+    const std::optional<Trunk> trunk = trunkInSquare(
+        floorDiv(wx, m_params.treeCell), floorDiv(wz, m_params.treeCell));
+    if (!trunk || trunk->x != wx || trunk->z != wz)
+    {
+        return;
+    }
+    const int height = trunk->height;
 
     // The top block of the column must be grass: not water, not sand, and
     // nothing overhanging it.
@@ -517,7 +529,6 @@ void BasicGenerator::placeTree(std::vector<BlockId>& blocks, I32 x0, I32 z0,
         return;
     }
 
-    blocks.at(blockIndex(bx, top, bz)) = m_blocks.dirt;
     for (int y = top + 1; y <= top + height; ++y)
     {
         blocks.at(blockIndex(bx, y, bz)) = m_blocks.log;

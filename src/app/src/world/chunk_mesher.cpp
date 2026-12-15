@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <bit>
 #include <cstddef>
+#include <optional>
+
+#include "world/noise.hpp"
 
 namespace ekrixi::world
 {
@@ -373,9 +376,76 @@ void emitHexRun(ChunkMeshData& mesh, const BlockRegistry& registry,
     ++mesh.hexRuns;
 }
 
+// The block in the cell above or below `end`, air if that chunk isn't there.
+BlockId cellBeyond(const Chunk& chunk, const ChunkNeighbours& neighbours,
+                   const std::array<int, 3>& end, Face face)
+{
+    const int beyond = end.at(1) + (face == Face::PosY ? 1 : -1);
+    if (Chunk::inBounds(end.at(0), beyond, end.at(2)))
+    {
+        return chunk.get(end.at(0), beyond, end.at(2));
+    }
+    const Chunk* other = neighbours.byFace.at(static_cast<std::size_t>(face));
+    if (other == nullptr)
+    {
+        return kAir;
+    }
+    return other->get(end.at(0), face == Face::PosY ? 0 : kN - 1, end.at(2));
+}
+
+// Different for every trunk, and the same each time a chunk is meshed.
+constexpr core::U64 kCrownSalt = 0xC20F4A11D3B7E965ULL;
+
+// Grows the crown of the trunk whose run of `block` in column (x, z) goes from
+// `first` up to, not including, `end` in this chunk, if the trunk stops there.
+void growTrunkCrown(ChunkMeshData& mesh, const Chunk& chunk,
+                    const ChunkNeighbours& neighbours,
+                    const BlockRegistry& registry,
+                    const TreeCrownParams& params, BlockId block,
+                    const std::array<int, 3>& first, int end)
+{
+    const std::optional<BlockRegistry::CrownLayers> layers =
+        registry.crown(block);
+    const int x = first.at(0);
+    const int z = first.at(2);
+    if (!layers ||
+        cellBeyond(chunk, neighbours, {x, end - 1, z}, Face::PosY) == block)
+    {
+        return;
+    }
+
+    // The trunk may start in the chunk below.
+    int below = 0;
+    const Chunk* lower =
+        neighbours.byFace.at(static_cast<std::size_t>(Face::NegY));
+    if (first.at(1) == 0 && lower != nullptr)
+    {
+        while (below < kN && lower->get(x, kN - 1 - below, z) == block)
+        {
+            ++below;
+        }
+    }
+
+    const ChunkPos& at = chunk.position();
+    const core::U64 seed = hashColumn(mix64(static_cast<core::U64>(at.y * kN) +
+                                            static_cast<core::U64>(end - 1)) ^
+                                          kCrownSalt,
+                                      (at.x * kN) + x, (at.z * kN) + z);
+    const TreeCrown crown =
+        growCrown(seed,
+                  {static_cast<core::F32>(x) + 0.5F,
+                   static_cast<core::F32>(first.at(1) - below),
+                   static_cast<core::F32>(z) + 0.5F},
+                  (end - first.at(1)) + below, params);
+    packCrown(crown, layers->bark, layers->leaves, mesh.branchData,
+              mesh.blobData);
+    ++mesh.crowns;
+}
+
 // One record per vertical run of the same hexagonal block.
 void findHexRuns(const Chunk& chunk, const ChunkNeighbours& neighbours,
-                 const BlockRegistry& registry, ChunkMeshData& mesh)
+                 const BlockRegistry& registry, const TreeCrownParams& crown,
+                 ChunkMeshData& mesh)
 {
     for (int z = 0; z < kN; ++z)
     {
@@ -400,6 +470,8 @@ void findHexRuns(const Chunk& chunk, const ChunkNeighbours& neighbours,
                                    {x, y - 1, z}, Face::PosY),
                            capSeen(chunk, neighbours, registry, block,
                                    {x, first, z}, Face::NegY));
+                growTrunkCrown(mesh, chunk, neighbours, registry, crown, block,
+                               {x, first, z}, y);
             }
         }
     }
@@ -408,7 +480,8 @@ void findHexRuns(const Chunk& chunk, const ChunkNeighbours& neighbours,
 } // namespace
 
 ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
-                        const BlockRegistry& registry)
+                        const BlockRegistry& registry,
+                        const TreeCrownParams& crown)
 {
     ChunkMeshData mesh;
     if (chunk.isEmpty())
@@ -438,7 +511,7 @@ ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
     if (!chunk.isUniform() ||
         registry.shape(chunk.get(0, 0, 0)) == BlockShape::HexPrism)
     {
-        findHexRuns(chunk, neighbours, registry, mesh);
+        findHexRuns(chunk, neighbours, registry, crown, mesh);
     }
     return mesh;
 }

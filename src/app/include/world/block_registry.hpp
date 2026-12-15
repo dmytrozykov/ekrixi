@@ -2,6 +2,7 @@
 #define EKRIXI_WORLD_BLOCK_REGISTRY_HPP
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,6 +26,8 @@ namespace ekrixi::world
 // "shape": "hex" makes a hexagonal prism instead of a cube (it never counts
 // as opaque, as it doesn't fill its cell). "hand_breakable": false makes a
 // block that holding the button never breaks (trunks).
+// "crown": {"bark": <texture>, "leaves": <texture>} makes the top of a column
+// of this block grow branches and leaves (see world/tree_crown.hpp).
 //
 // Face keys, most specific first: east (+X), west (-X), top (+Y), bottom (-Y),
 // north (+Z), south (-Z), then "side" (the four horizontal faces), then "all".
@@ -88,6 +91,19 @@ public:
         return id != kAir && id < m_handBreakable.size() && m_handBreakable[id];
     }
 
+    // Layers of the textures of the branches and leaves that grow from the top
+    // of a trunk of this block, if it has a "crown".
+    struct CrownLayers
+    {
+        core::U16 bark = kMissingLayer;
+        core::U16 leaves = kMissingLayer;
+    };
+
+    [[nodiscard]] std::optional<CrownLayers> crown(BlockId id) const
+    {
+        return id < m_crown.size() ? m_crown[id] : std::nullopt;
+    }
+
     // Texture names in layer order: textureNames()[i] is layer i + 1.
     [[nodiscard]] const std::vector<std::string>& textureNames() const
     {
@@ -114,6 +130,8 @@ private:
     std::vector<bool> m_hex{false};
     // Indexed by BlockId.
     std::vector<bool> m_handBreakable{false};
+    // Indexed by BlockId.
+    std::vector<std::optional<CrownLayers>> m_crown{std::nullopt};
 };
 
 } // namespace ekrixi::world

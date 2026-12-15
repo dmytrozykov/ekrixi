@@ -538,7 +538,8 @@ void Game::generateWorld()
     }
     m_world = std::make_unique<world::World>(
         m_blocks, std::move(generator),
-        world::WorldConfig{.viewRadius = m_settings.renderDistance});
+        world::WorldConfig{.viewRadius = m_settings.renderDistance,
+                           .crown = m_setup.crown});
 
     // Start above the surface, looking slightly down, and drop in.
     const std::array<F64, 3> spawn = findSpawn();
@@ -698,6 +699,7 @@ void Game::onRender()
     const core::U64 start = SDL_GetPerformanceCounter();
     updateClipPlanes();
     updateWater();
+    m_chunkRenderer->setLeafStyle(m_settings.leafStyle);
     m_renderer->beginFrame(m_camera);
 
     const core::U64 worldStart = SDL_GetPerformanceCounter();

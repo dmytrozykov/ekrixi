@@ -55,6 +55,11 @@ public:
     // Call once a frame before draw().
     void setWater(const WaterView& water);
 
+    // How leaves are drawn from now on; takes effect at the next draw().
+    void setLeafStyle(LeafStyle style) { m_leafStyle = style; }
+
+    [[nodiscard]] LeafStyle leafStyle() const { return m_leafStyle; }
+
     // Replaces the GPU quads of the chunk at `position`. An empty mesh
     // removes them.
     void upload(const ChunkPos& position, const ChunkMeshData& data);
@@ -120,15 +125,24 @@ private:
     render::Shader m_shader;
     render::Shader m_waterShader;
     render::Shader m_hexShader;
+    render::Shader m_branchShader;
+    render::Shader m_leavesShader;
+    render::Shader m_leafCoreShader;
+    render::Shader m_foliageShader;
     render::Shader m_crackShader;
     render::Shader m_debrisShader;
     render::Texture m_textures;
     render::Material m_material;
     render::Material m_waterMaterial;
     render::Material m_hexMaterial;
+    render::Material m_branchMaterial;
+    render::Material m_leavesMaterial;
+    render::Material m_leafCoreMaterial;
+    render::Material m_foliageMaterial;
     render::Material m_crackMaterial;
     render::Material m_debrisMaterial;
     render::BufferPool m_pool;
+    LeafStyle m_leafStyle = LeafStyle::Texture;
 
     struct ChunkMesh
     {
@@ -136,6 +150,10 @@ private:
         render::PooledBuffer translucent;
         // Hexagonal blocks (kHexWords words per run).
         render::PooledBuffer hex;
+        // Branches and leaf blobs of tree crowns (kBranchWords and kBlobWords
+        // words per record). Their crowns can reach out of the chunk.
+        render::PooledBuffer branches;
+        render::PooledBuffer blobs;
     };
 
     std::unordered_map<ChunkPos, ChunkMesh, ChunkPosHash> m_meshes;

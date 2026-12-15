@@ -25,6 +25,16 @@
             </div>
 
             <div class="row">
+                <label>Leaves</label>
+                <div class="control">
+                    <select data-value="leaf_style">
+                        <option value="0">Texture</option>
+                        <option value="1">Mesh</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row">
                 <label>Screen mode</label>
                 <div class="control">
                     <select data-value="screen_mode">

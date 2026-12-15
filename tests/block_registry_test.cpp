@@ -74,3 +74,15 @@ TEST_CASE("hexagonal blocks hide nothing and can be marked unbreakable",
     CHECK(textureOf(registry, TestBlocks::kLog, Face::PosZ) == "log_side");
     CHECK(textureOf(registry, TestBlocks::kLog, Face::PosY) == "log_top");
 }
+
+TEST_CASE("a block can declare the textures of its crown", "[registry]")
+{
+    const TestBlocks blocks;
+    const auto& registry = blocks.registry;
+    const auto crown = registry.crown(TestBlocks::kLog);
+    REQUIRE(crown.has_value());
+    CHECK(registry.textureNames().at(crown->bark - 1U) == "log_side");
+    CHECK(registry.textureNames().at(crown->leaves - 1U) == "leaves");
+    CHECK_FALSE(registry.crown(TestBlocks::kStone).has_value());
+    CHECK_FALSE(registry.crown(kAir).has_value());
+}

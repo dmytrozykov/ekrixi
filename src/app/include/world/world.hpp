@@ -12,6 +12,7 @@
 #include "render/frustum.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk.hpp"
+#include "world/tree_crown.hpp"
 #include "world/world_generator.hpp"
 
 namespace ekrixi::world
@@ -41,6 +42,8 @@ struct WorldConfig
     // Chunks up to this many chunks outside the view frustum are loaded too
     // (after the visible ones), so they are ready when the camera turns.
     int prefetchMargin = 2;
+    // The branches and leaves that grow on trunks.
+    TreeCrownParams crown;
 };
 
 // What the last update() did, for the debug overlay.

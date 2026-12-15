@@ -8,6 +8,7 @@
 #include "world/block.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk.hpp"
+#include "world/tree_crown.hpp"
 
 namespace ekrixi::world
 {
@@ -70,6 +71,12 @@ struct ChunkMeshData
     std::vector<core::U32> hexData;
     // Runs in hexData.
     core::U32 hexRuns = 0;
+    // The branches and leaf blobs that grow from the top of tree trunks:
+    // kBranchWords and kBlobWords words per record, see tree_crown.hpp.
+    std::vector<core::U32> branchData;
+    std::vector<core::U32> blobData;
+    // Trunks that have a crown in this chunk.
+    core::U32 crowns = 0;
     // Block faces that are seen, before greedy merging.
     core::U32 visibleFaces = 0;
     // Quads emitted after greedy merging, of both lists.
@@ -86,13 +93,20 @@ struct ChunkMeshData
 //   2. Greedy meshing: merges coplanar visible faces with the same texture into
 //      the largest rectangles it can find.
 //
+// The top of a column of a block with a "crown" (see BlockRegistry) also
+// produces the branches and leaves of its tree, grown from the position of the
+// trunk, so a chunk meshed again gives the same crown. The crown belongs to the
+// chunk that holds the top of the trunk and may reach into the ones around it,
+// by up to kCrownReachSide and kCrownReachUp blocks.
+//
 // Blocks that aren't cubes never produce quads and don't hide the faces of
 // their neighbours; they produce hexData instead.
 //
 // The quads wind so that the front face is clockwise seen from outside, so
 // render with BGFX_STATE_CULL_CCW.
 ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
-                        const BlockRegistry& registry);
+                        const BlockRegistry& registry,
+                        const TreeCrownParams& crown = {});
 
 } // namespace ekrixi::world
 

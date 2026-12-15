@@ -5,6 +5,7 @@
 
 #include "core/core.hpp"
 #include "world/basic_generator.hpp"
+#include "world/tree_crown.hpp"
 
 namespace ekrixi::world
 {
@@ -23,6 +24,8 @@ struct WorldSetup
     core::U64 seed = BasicGenerator::kDefaultSeed;
     // seed is ignored by the flat generator.
     BasicGeneratorParams basic;
+    // The branches and leaves of trees, for every generator.
+    TreeCrownParams crown;
     int flatStone = 60; // blocks, then dirt, then one block of grass
     int flatDirt = 3;
 };

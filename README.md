@@ -75,6 +75,9 @@ like water) or `"solid": false` (the player walks through it).
 its sides use the `east`/`side` texture and its ends `top` and `bottom`, and
 it never hides the faces of its neighbours. `"hand_breakable": false` makes a
 block that holding the left button does nothing to.
+`"crown": {"bark": "log_side", "leaves": "leaves"}` grows branches and
+leaves (neither is a block) from the top of a column of the block, using those
+two textures.
 
 ## Controls
 
