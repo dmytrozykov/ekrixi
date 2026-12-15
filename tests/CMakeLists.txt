@@ -30,7 +30,7 @@ endforeach()
 if(MSVC)
     target_compile_options(ekrixi_tests PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
 else()
-    target_compile_options(ekrixi_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ekrixi_tests PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
 endif()
 
 include(Catch)

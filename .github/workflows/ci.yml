@@ -75,7 +75,7 @@ jobs:
           restore-keys: vcpkg-${{ matrix.os }}-
 
       - name: Configure
-        run: cmake --preset debug
+        run: cmake --preset ci
 
       # Saved here so a later compile or lint failure does not lose the cache.
       - name: Save vcpkg cache
@@ -86,14 +86,14 @@ jobs:
           key: ${{ steps.vcpkg.outputs.key }}
 
       - name: Build
-        run: cmake --build --preset debug
+        run: cmake --build --preset ci
 
       - name: Test
-        run: ctest --preset debug
+        run: ctest --preset ci
 
       - name: Run clang-tidy
         if: runner.os == 'Linux'
         run: >
-          jq -r '.[].file' build/debug/compile_commands.json |
+          jq -r '.[].file' build/ci/compile_commands.json |
           grep -F "$(pwd)/src/" |
-          xargs clang-tidy-21 -p build/debug --quiet --warnings-as-errors='*'
+          xargs clang-tidy-21 -p build/ci --quiet --warnings-as-errors='*'

@@ -216,7 +216,8 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
     {
         for (int i = 0; i < kGridXZ; ++i)
         {
-            grid.at((static_cast<std::size_t>(k) * kGridXZ) + i) =
+            grid.at((static_cast<std::size_t>(k) * kGridXZ) +
+                    static_cast<std::size_t>(i)) =
                 sampleMaps(static_cast<F64>(x0 + (i * kCellXZ)),
                            static_cast<F64>(z0 + (k * kCellXZ)));
         }
@@ -234,7 +235,8 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
         {
             const auto at = [&grid](int i, int k) -> const Maps&
             {
-                return grid.at((static_cast<std::size_t>(k) * kGridXZ) + i);
+                return grid.at((static_cast<std::size_t>(k) * kGridXZ) +
+                               static_cast<std::size_t>(i));
             };
             const int i = bx / kCellXZ;
             const int k = bz / kCellXZ;
@@ -244,7 +246,8 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
                 lerpMaps(lerpMaps(at(i, k), at(i + 1, k), tx),
                          lerpMaps(at(i, k + 1), at(i + 1, k + 1), tx), tz);
 
-            const std::size_t col = (static_cast<std::size_t>(bz) * kSize) + bx;
+            const std::size_t col = (static_cast<std::size_t>(bz) * kSize) +
+                                    static_cast<std::size_t>(bx);
             surface.at(col) = surfaceAt(static_cast<F64>(x0 + bx) + 0.5,
                                         static_cast<F64>(z0 + bz) + 0.5, maps);
             const F64 height = surface.at(col).height;
@@ -281,7 +284,8 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
                      ++bx)
                 {
                     const std::size_t col =
-                        (static_cast<std::size_t>(bz) * kSize) + bx;
+                        (static_cast<std::size_t>(bz) * kSize) +
+                        static_cast<std::size_t>(bx);
                     lo = std::min(lo, bandLo.at(col));
                     hi = std::max(hi, bandHi.at(col));
                 }
@@ -318,7 +322,8 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
     {
         for (int bx = 0; bx < kSize; ++bx)
         {
-            const std::size_t col = (static_cast<std::size_t>(bz) * kSize) + bx;
+            const std::size_t col = (static_cast<std::size_t>(bz) * kSize) +
+                                    static_cast<std::size_t>(bx);
             const Surface& s = surface.at(col);
             const int lo = bandLo.at(col);
             const int hi = bandHi.at(col);

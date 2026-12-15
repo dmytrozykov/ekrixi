@@ -43,5 +43,5 @@ target_link_libraries(ekrixi_render
 if(MSVC)
     target_compile_options(ekrixi_render PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
 else()
-    target_compile_options(ekrixi_render PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ekrixi_render PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
 endif()

@@ -27,7 +27,7 @@ target_link_libraries(ekrixi_world
 if(MSVC)
     target_compile_options(ekrixi_world PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
 else()
-    target_compile_options(ekrixi_world PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ekrixi_world PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
 endif()
 
 # The game itself: debug UI and the Game application, plus the per-platform
@@ -79,5 +79,5 @@ target_link_libraries(ekrixi PRIVATE
 if(MSVC)
     target_compile_options(ekrixi PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
 else()
-    target_compile_options(ekrixi PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ekrixi PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
 endif()
