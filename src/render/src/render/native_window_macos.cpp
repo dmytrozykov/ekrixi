@@ -1,6 +1,6 @@
-#include "platform/native_window.hpp"
+#include "render/native_window.hpp"
 
-namespace ekrixi::platform
+namespace ekrixi::render::detail
 {
 
 bool fillPlatformData(SDL_Window* window, bgfx::PlatformData& data)
@@ -13,4 +13,4 @@ bool fillPlatformData(SDL_Window* window, bgfx::PlatformData& data)
     return data.nwh != nullptr;
 }
 
-} // namespace ekrixi::platform
+} // namespace ekrixi::render::detail

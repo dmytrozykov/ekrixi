@@ -1,7 +1,5 @@
 #include "controls/free_fly_controller.hpp"
 
-#include <bx/math.h>
-
 namespace ekrixi::controls
 {
 
@@ -51,9 +49,10 @@ void FreeFlyController::setLooking(bool looking)
     }
 }
 
-void FreeFlyController::update(const InputState& input, render::Camera& camera,
-                               F32 dt)
+FlyMotion FreeFlyController::update(const InputState& input, F32 dt)
 {
+    FlyMotion motion;
+
     const bool wantLook = input.isMouseButtonDown(SDL_BUTTON_RIGHT);
     const bool justStarted = wantLook && !m_looking;
     setLooking(wantLook);
@@ -63,8 +62,8 @@ void FreeFlyController::update(const InputState& input, render::Camera& camera,
     if (m_looking && !justStarted)
     {
         const MouseDelta delta = input.mouseDelta();
-        camera.rotate(delta.x * m_settings.lookSensitivity,
-                      -delta.y * m_settings.lookSensitivity);
+        motion.yaw = delta.x * m_settings.lookSensitivity;
+        motion.pitch = -delta.y * m_settings.lookSensitivity;
     }
 
     const F32 forwardAxis = axis(input, SDL_SCANCODE_W, SDL_SCANCODE_S);
@@ -75,23 +74,15 @@ void FreeFlyController::update(const InputState& input, render::Camera& camera,
         input.isKeyDown(SDL_SCANCODE_LCTRL) || input.isKeyDown(SDL_SCANCODE_Q);
     const F32 upAxis = (up ? 1.0F : 0.0F) - (down ? 1.0F : 0.0F);
 
-    const bx::Vec3 forward = camera.forward();
-    const bx::Vec3 right = camera.right();
-    const bx::Vec3 wish((forward.x * forwardAxis) + (right.x * rightAxis),
-                        (forward.y * forwardAxis) + (right.y * rightAxis) +
-                            upAxis,
-                        (forward.z * forwardAxis) + (right.z * rightAxis));
-
-    if (bx::length(wish) < 1e-4F)
-    {
-        return;
-    }
+    motion.forward = forwardAxis;
+    motion.right = rightAxis;
+    motion.up = upAxis;
 
     const bool fast = input.isKeyDown(SDL_SCANCODE_LSHIFT) ||
                       input.isKeyDown(SDL_SCANCODE_RSHIFT);
-    const F32 speed =
-        m_settings.moveSpeed * (fast ? m_settings.fastMultiplier : 1.0F);
-    camera.translate(bx::mul(bx::normalize(wish), speed * dt));
+    motion.distance =
+        m_settings.moveSpeed * (fast ? m_settings.fastMultiplier : 1.0F) * dt;
+    return motion;
 }
 
 } // namespace ekrixi::controls

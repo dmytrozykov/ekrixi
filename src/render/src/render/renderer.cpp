@@ -7,7 +7,7 @@
 #include <bgfx/bgfx.h>
 #include <bgfx/platform.h>
 
-#include "platform/native_window.hpp"
+#include "render/native_window.hpp"
 #include "render/imgui_backend.hpp"
 
 namespace ekrixi::render
@@ -133,7 +133,7 @@ bool Renderer::init(const RendererDesc& desc)
     init.resolution.height = static_cast<U32>(m_height);
     init.resolution.reset = m_resetFlags;
 
-    if (!platform::fillPlatformData(desc.window, init.platformData))
+    if (!detail::fillPlatformData(desc.window, init.platformData))
     {
         SDL_Log("Failed to get native window handle");
         return false;

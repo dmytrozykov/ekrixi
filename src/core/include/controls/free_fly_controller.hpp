@@ -5,12 +5,26 @@
 
 #include "controls/input_state.hpp"
 #include "core/core.hpp"
-#include "render/camera.hpp"
 
 namespace ekrixi::controls
 {
 
-// Fly-through controls for a Camera:
+// What the controller wants done this frame. The controller doesn't know about
+// cameras (core sits below render); the caller applies this to its own.
+struct FlyMotion
+{
+    core::F32 yaw = 0.0F;   // radians, positive turns right
+    core::F32 pitch = 0.0F; // radians, positive looks up
+    // Held-key axes, each -1..1: along the view direction, along the
+    // camera's right, and world up. The caller combines them into a world
+    // vector, normalizes that, and scales it by `distance`.
+    core::F32 forward = 0.0F;
+    core::F32 right = 0.0F;
+    core::F32 up = 0.0F;
+    core::F32 distance = 0.0F; // world units to travel this frame
+};
+
+// Fly-through controls:
 //   W/S forward/back, A/D strafe, Space or E up, Ctrl or Q down, Shift = fast.
 //   Hold the right mouse button to look around (the cursor is captured only
 //   while it is held).
@@ -35,7 +49,7 @@ public:
     Settings& settings();
 
     // `dt` is the frame time in seconds.
-    void update(const InputState& input, render::Camera& camera, core::F32 dt);
+    [[nodiscard]] FlyMotion update(const InputState& input, core::F32 dt);
 
 private:
     void setLooking(bool looking);
