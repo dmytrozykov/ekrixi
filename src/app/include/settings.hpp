@@ -25,6 +25,8 @@ struct Settings
     int width = 1280;
     int height = 720;
 
+    bool vsync = true;
+
     // Camera clip planes (near and far).
     float nearClip = 0.1F;
     float farClip = 10000.0F;

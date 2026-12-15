@@ -46,7 +46,7 @@ bool Game::onInit()
 
     m_renderer = std::make_unique<render::Renderer>();
     if (!m_renderer->init({.window = window(),
-                           .vsync = true,
+                           .vsync = m_settings.vsync,
                            .clearColor = render::Color::fromRgba(0x87ceebff)}))
     {
         return false;
@@ -85,7 +85,7 @@ void Game::onEvent(const SDL_Event& event)
         }
         else if (event.key.key == SDLK_V && !event.key.repeat)
         {
-            m_renderer->setVsync(!m_renderer->vsync());
+            m_settings.vsync = !m_settings.vsync;
         }
         else if (event.key.key == SDLK_F && !event.key.repeat)
         {
@@ -245,6 +245,11 @@ void Game::onRender()
     // submit is in its stats, and the wait for vsync is not work.
     m_timings.renderMs = msSince(start) - m_timings.worldMs;
     m_renderer->endFrame();
+
+    if (m_settings.vsync != m_renderer->vsync())
+    {
+        m_renderer->setVsync(m_settings.vsync);
+    }
 
     // After the frame is submitted, so nothing it drew is freed.
     if (generate)

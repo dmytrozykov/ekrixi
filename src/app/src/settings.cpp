@@ -78,6 +78,12 @@ Settings Settings::load()
             settings.height = heightIt->get<int>();
         }
 
+        const auto vsyncIt = json.find("vsync");
+        if (vsyncIt != json.end() && vsyncIt->is_boolean())
+        {
+            settings.vsync = vsyncIt->get<bool>();
+        }
+
         const auto nearClipIt = json.find("nearClip");
         if (nearClipIt != json.end() && nearClipIt->is_number())
         {
@@ -118,6 +124,7 @@ void Settings::save() const
         {"screenMode", screenModeStr},
         {"width", width},
         {"height", height},
+        {"vsync", vsync},
         {"nearClip", nearClip},
         {"farClip", farClip}
     }.dump(2) << '\n';

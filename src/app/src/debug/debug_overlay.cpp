@@ -421,11 +421,7 @@ bool DebugOverlay::draw(render::Renderer& renderer,
     {
         ImGui::SliderInt("Render distance", &settings.renderDistance,
                          kMinRenderDistance, kMaxRenderDistance, "%d chunks");
-        bool vsync = renderer.vsync();
-        if (ImGui::Checkbox("VSync [V]", &vsync))
-        {
-            renderer.setVsync(vsync);
-        }
+        ImGui::Checkbox("VSync [V]", &settings.vsync);
 
         ImGui::SeparatorText("Screen");
         constexpr std::array<const char*, 3> kScreenModes = {
