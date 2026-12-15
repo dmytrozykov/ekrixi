@@ -11,6 +11,7 @@
 #include <bgfx/platform.h>
 #include <bx/math.h>
 
+#include "assets/texture_cache.hpp"
 #include "core/core.hpp"
 #include "platform/native_window.hpp"
 
@@ -155,7 +156,7 @@ const char* gpuVendorName(U16 vendorId)
     }
 }
 
-bgfx::TextureHandle createChekerTexture(U32 size, U32 cell)
+bgfx::TextureHandle createCheckerTexture(U32 size, U32 cell)
 {
     std::vector<U8> pixels(static_cast<std::size_t>(size) * size * 4);
     for (U32 y = 0; y < size; ++y)
@@ -227,7 +228,10 @@ int run(SDL_Window* window)
 
     const bgfx::UniformHandle sampler =
         bgfx::createUniform("s_texColor", bgfx::UniformType::Sampler);
-    const bgfx::TextureHandle texture = createChekerTexture(64, 8);
+    // The procedural checker doubles as the "missing texture" fallback.
+    ekrixi::assets::TextureCache textures(createCheckerTexture(64, 8));
+    const bgfx::TextureHandle texture =
+        textures.get("assets/textures/crate.ktx");
 
     const bgfx::RendererType::Enum rendererType = bgfx::getRendererType();
     const bgfx::ShaderHandle vsh = bgfx::createEmbeddedShader(
@@ -238,6 +242,7 @@ int run(SDL_Window* window)
     {
         SDL_Log("Failed to create shaders for %s",
                 bgfx::getRendererName(rendererType));
+        textures.clear();
         bgfx::shutdown();
         return 1;
     }
@@ -335,7 +340,7 @@ int run(SDL_Window* window)
     }
 
     bgfx::destroy(program);
-    bgfx::destroy(texture);
+    textures.clear();
     bgfx::destroy(sampler);
     bgfx::destroy(ibh);
     bgfx::destroy(vbh);
