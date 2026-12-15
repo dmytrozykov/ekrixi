@@ -19,6 +19,12 @@
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
         },
         {
+            "name": "ship",
+            "description": "Release build without the debug overlay",
+            "inherits": "release",
+            "cacheVariables": { "EKRIXI_DEBUG_OVERLAY": "OFF" }
+        },
+        {
             "name": "sanitize",
             "inherits": "debug",
             "condition": {
@@ -34,6 +40,7 @@
     "buildPresets": [
         { "name": "debug", "configurePreset": "debug" },
         { "name": "release", "configurePreset": "release" },
+        { "name": "ship", "configurePreset": "ship" },
         { "name": "sanitize", "configurePreset": "sanitize" }
     ]
 }

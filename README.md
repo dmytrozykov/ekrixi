@@ -25,6 +25,12 @@ cmake --build --preset debug
 ./build/debug/ekrixi
 ```
 
+### Presets
+
+`debug` and `release` include the ImGui debug overlay (collapsible window with
+renderer, frame, camera and mesh info). `ship` is `release` without it
+(`EKRIXI_DEBUG_OVERLAY=OFF`).
+
 ### Sanitizers (Linux, macOS)
 
 Builds with AddressSanitizer and UBSan. Leak detection is off because graphics
@@ -35,3 +41,18 @@ cmake --preset sanitize
 cmake --build --preset sanitize
 ASAN_OPTIONS=detect_leaks=0 ./build/sanitize/ekrixi
 ```
+
+## Adding blocks
+
+Blocks are data, not code. Drop a 16x16 PNG into `assets/textures/blocks/` and a
+`<name>.json` into `assets/blocks/`, then rebuild:
+
+```json
+{ "textures": { "top": "grass_top", "bottom": "dirt", "side": "grass_side" } }
+```
+
+Face keys, most specific first: `east` (+X), `west` (-X), `top`, `bottom`,
+`north` (+Z), `south` (-Z), then `side` (all four horizontal faces), then `all`.
+A texture name is the PNG's file name without the extension. Block ids are
+assigned at startup in file name order, so they are not stable between runs
+that add or remove blocks.

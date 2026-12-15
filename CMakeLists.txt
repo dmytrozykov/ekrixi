@@ -7,34 +7,24 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Assets are cooked into <build>/assets and found next to the executable, so
+# keep the executable at the top of the build tree.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
+# The in-game debug window. On for every preset except ship.
+option(EKRIXI_DEBUG_OVERLAY "Build the ImGui debug overlay" ON)
+
 find_package(SDL3 CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
+find_package(imgui CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
-add_executable(ekrixi src/main.cpp)
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
+include(Shaders)
+include(Textures)
+include(Data)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
-    target_sources(ekrixi PRIVATE src/platform/native_window_win32.cpp)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    target_sources(ekrixi PRIVATE src/platform/native_window_macos.cpp)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_sources(ekrixi PRIVATE src/platform/native_window_linux.cpp)
-else()
-    message(FATAL_ERROR "Unsupported platform: ${CMAKE_SYSTEM_NAME}")
-endif()
-
-target_include_directories(ekrixi PRIVATE include)
-
-target_compile_definitions(ekrixi PRIVATE EKRIXI_VERSION="${PROJECT_VERSION}")
-
-target_link_libraries(ekrixi PRIVATE
-    SDL3::SDL3
-    bgfx::bx
-    bgfx::bgfx
-    bgfx::bimg
-)
-
-if(MSVC)
-    target_compile_options(ekrixi PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
-else()
-    target_compile_options(ekrixi PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+# Layering, lowest first: core <- render <- app (the ekrixi executable).
+add_subdirectory(src/core)
+add_subdirectory(src/render)
+add_subdirectory(src/app)
