@@ -42,6 +42,12 @@ struct FrameStats
     core::F64 cpuSubmitMs = 0.0;
     // GPU time of a recent frame; 0 when the device can't measure it.
     core::F64 gpuMs = 0.0;
+    // Bytes of GPU memory in use and available; 0 when the driver doesn't
+    // report them. Buffers and textures bgfx knows of are counted below.
+    core::U64 gpuMemoryUsed = 0;
+    core::U64 gpuMemoryMax = 0;
+    core::U64 textureMemory = 0;
+    core::U64 renderTargetMemory = 0;
 };
 
 // Owns the graphics device and draws what it is told to, immediate-mode:

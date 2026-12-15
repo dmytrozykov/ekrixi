@@ -1,6 +1,7 @@
 #include "render/renderer.hpp"
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -401,6 +402,13 @@ FrameStats Renderer::stats() const
             1000.0 * static_cast<F64>(stats->gpuTimeEnd - stats->gpuTimeBegin) /
             static_cast<F64>(stats->gpuTimerFreq);
     }
+    // bgfx reports a negative value for what the device can't tell.
+    const auto bytes = [](std::int64_t value)
+    { return value > 0 ? static_cast<core::U64>(value) : core::U64{0}; };
+    result.gpuMemoryUsed = bytes(stats->gpuMemoryUsed);
+    result.gpuMemoryMax = bytes(stats->gpuMemoryMax);
+    result.textureMemory = bytes(stats->textureMemoryUsed);
+    result.renderTargetMemory = bytes(stats->rtMemoryUsed);
     return result;
 }
 

@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
 #include <functional>
 #include <optional>
 #include <span>
@@ -116,6 +119,24 @@ void octaves(const char* label, int& value)
 {
     ImGui::SliderInt(label, &value, 1, 8);
 }
+
+// Resident memory of this process in bytes; 0 where it can't be read.
+core::U64 residentBytes()
+{
+    std::FILE* file = std::fopen("/proc/self/statm", "r");
+    if (file == nullptr)
+    {
+        return 0;
+    }
+    unsigned long long size = 0;
+    unsigned long long resident = 0;
+    const int read = std::fscanf(file, "%llu %llu", &size, &resident);
+    std::fclose(file);
+    return read == 2 ? resident * static_cast<core::U64>(sysconf(_SC_PAGESIZE))
+                     : 0;
+}
+
+constexpr double kMiB = 1024.0 * 1024.0;
 
 } // namespace
 
@@ -290,6 +311,27 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         {
             ImGui::TextDisabled("GPU: n/a");
         }
+        if (const core::U64 ram = residentBytes(); ram > 0)
+        {
+            ImGui::Text("RAM: %.0f MiB", static_cast<double>(ram) / kMiB);
+        }
+        else
+        {
+            ImGui::TextDisabled("RAM: n/a");
+        }
+        if (stats.gpuMemoryUsed > 0)
+        {
+            ImGui::Text("VRAM: %.0f / %.0f MiB",
+                        static_cast<double>(stats.gpuMemoryUsed) / kMiB,
+                        static_cast<double>(stats.gpuMemoryMax) / kMiB);
+        }
+        else
+        {
+            ImGui::TextDisabled("VRAM: n/a");
+        }
+        ImGui::Text("Textures: %.1f MiB, targets: %.1f MiB",
+                    static_cast<double>(stats.textureMemory) / kMiB,
+                    static_cast<double>(stats.renderTargetMemory) / kMiB);
         ImGui::Separator();
 
         ImGui::Text("Frame budget: %.2f ms (%.0f Hz)", timings.budgetMs,
