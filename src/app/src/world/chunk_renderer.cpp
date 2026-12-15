@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <random>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -652,33 +653,38 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
                            (dx * dx) + (dy * dy) + (dz * dz)});
     }
 
-    for (const Visible& chunk : visible)
+    // Nearest first, so the depth test rejects what is behind. Drawing one
+    // material at a time lets the renderer keep its bindings between chunks.
+    std::ranges::sort(visible, [](const Visible& a, const Visible& b)
+                      { return a.distance < b.distance; });
+
+    const auto drawAll = [&](render::PooledBuffer ChunkMesh::* stream,
+                             const render::PullLayout& layout,
+                             const render::Material& material)
     {
-        renderer.drawPulled(chunk.mesh->opaque, kQuadLayout, m_material,
-                            chunk.model);
-        renderer.drawPulled(chunk.mesh->hex, kHexLayout, m_hexMaterial,
-                            chunk.model);
-        renderer.drawPulled(chunk.mesh->props, kPropLayout, m_propMaterial,
-                            chunk.model);
-        renderer.drawPulled(chunk.mesh->branches, kBranchLayout,
-                            m_branchMaterial, chunk.model);
-        if (m_leafStyle == LeafStyle::Mesh)
+        for (const Visible& chunk : visible)
         {
-            renderer.drawPulled(chunk.mesh->blobs, kBlobLayout,
-                                m_leafCoreMaterial, chunk.model);
-            renderer.drawPulled(chunk.mesh->blobs, kFoliageLayout,
-                                m_foliageMaterial, chunk.model);
+            renderer.drawPulled(chunk.mesh->*stream, layout, material,
+                                chunk.model);
         }
-        else
-        {
-            renderer.drawPulled(chunk.mesh->blobs, kBlobLayout,
-                                m_leavesMaterial, chunk.model);
-        }
+    };
+
+    drawAll(&ChunkMesh::opaque, kQuadLayout, m_material);
+    drawAll(&ChunkMesh::hex, kHexLayout, m_hexMaterial);
+    drawAll(&ChunkMesh::props, kPropLayout, m_propMaterial);
+    drawAll(&ChunkMesh::branches, kBranchLayout, m_branchMaterial);
+    if (m_leafStyle == LeafStyle::Mesh)
+    {
+        drawAll(&ChunkMesh::blobs, kBlobLayout, m_leafCoreMaterial);
+        drawAll(&ChunkMesh::blobs, kFoliageLayout, m_foliageMaterial);
+    }
+    else
+    {
+        drawAll(&ChunkMesh::blobs, kBlobLayout, m_leavesMaterial);
     }
 
-    std::ranges::sort(visible, [](const Visible& a, const Visible& b)
-                      { return a.distance > b.distance; });
-    for (const Visible& chunk : visible)
+    // Water blends over what is behind it, so farthest first.
+    for (const Visible& chunk : std::views::reverse(visible))
     {
         renderer.drawPulled(chunk.mesh->translucent, kQuadLayout,
                             m_waterMaterial, chunk.model);
