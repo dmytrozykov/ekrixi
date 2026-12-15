@@ -313,6 +313,9 @@ void World::meshChunks(const ChunkPos& center, const render::Frustum& frustum,
                        .y = pos.y + step.at(1),
                        .z = pos.z + step.at(2)});
         }
+        // Nothing exists below the lowest chunk: its underside is never seen.
+        neighbours.sealed.at(static_cast<std::size_t>(Face::NegY)) =
+            pos.y == m_config.minChunkY;
 
         renderer.upload(pos, meshChunk(*target, neighbours, *m_registry));
         target->clearDirty();

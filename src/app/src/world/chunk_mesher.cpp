@@ -109,6 +109,11 @@ void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
         const FaceAxes ax = axesFor(face);
         const Chunk* other =
             neighbours.byFace.at(static_cast<std::size_t>(face));
+        const bool sealed = neighbours.sealed.at(static_cast<std::size_t>(face));
+        if (other == nullptr && sealed)
+        {
+            continue;
+        }
         const int inner = isPositive(face) ? kN - 1 : 0;
         const int outer = kN - 1 - inner;
 

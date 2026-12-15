@@ -29,6 +29,10 @@ struct ChunkVertex
 struct ChunkNeighbours
 {
     std::array<const Chunk*, kFaceCount> byFace{};
+    // Faces whose missing neighbour is the closed edge of the world rather
+    // than unloaded space (e.g. the underside of the lowest chunk): nothing
+    // can ever be seen through them, so no faces are drawn along that border.
+    std::array<bool, kFaceCount> sealed{};
 };
 
 struct ChunkMeshData
