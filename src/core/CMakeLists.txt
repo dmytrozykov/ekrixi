@@ -3,6 +3,8 @@
 add_library(ekrixi_core STATIC
     src/controls/free_fly_controller.cpp
     src/controls/input_state.cpp
+    src/controls/mouse_capture.cpp
+    src/controls/walk_controller.cpp
     src/core/application.cpp
     src/platform/window.cpp
 )

@@ -8,45 +8,18 @@ namespace
 
 using core::F32;
 
-// +1 when `positive` is held, -1 when `negative` is, 0 for neither or both.
-F32 axis(const InputState& input, SDL_Scancode positive, SDL_Scancode negative)
-{
-    return (input.isKeyDown(positive) ? 1.0F : 0.0F) -
-           (input.isKeyDown(negative) ? 1.0F : 0.0F);
-}
-
 } // namespace
 
-FreeFlyController::FreeFlyController(SDL_Window* window) : m_window(window) {}
-
-FreeFlyController::~FreeFlyController()
-{
-    setLooking(false);
-}
+FreeFlyController::FreeFlyController(SDL_Window* window) : m_mouse(window) {}
 
 FreeFlyController::Settings& FreeFlyController::settings()
 {
     return m_settings;
 }
 
-void FreeFlyController::setLooking(bool looking)
+void FreeFlyController::release()
 {
-    if (m_looking == looking)
-    {
-        return;
-    }
-    m_looking = looking;
-    // Relative mode hides the cursor and reports raw motion; the explicit grab
-    // additionally confines it to the window, which some backends (XWayland)
-    // don't do for relative mode alone.
-    if (!SDL_SetWindowMouseGrab(m_window, looking))
-    {
-        SDL_Log("SDL_SetWindowMouseGrab failed: %s", SDL_GetError());
-    }
-    if (!SDL_SetWindowRelativeMouseMode(m_window, looking))
-    {
-        SDL_Log("SDL_SetWindowRelativeMouseMode failed: %s", SDL_GetError());
-    }
+    m_mouse.set(false);
 }
 
 FlyMotion FreeFlyController::update(const InputState& input, F32 dt)
@@ -54,20 +27,20 @@ FlyMotion FreeFlyController::update(const InputState& input, F32 dt)
     FlyMotion motion;
 
     const bool wantLook = input.isMouseButtonDown(SDL_BUTTON_RIGHT);
-    const bool justStarted = wantLook && !m_looking;
-    setLooking(wantLook);
+    const bool justStarted = wantLook && !m_mouse.captured();
+    m_mouse.set(wantLook);
 
     // Skip the frame capture starts: the cursor jumps to the window center
     // and that motion isn't the user's.
-    if (m_looking && !justStarted)
+    if (m_mouse.captured() && !justStarted)
     {
         const MouseDelta delta = input.mouseDelta();
         motion.yaw = delta.x * m_settings.lookSensitivity;
         motion.pitch = -delta.y * m_settings.lookSensitivity;
     }
 
-    const F32 forwardAxis = axis(input, SDL_SCANCODE_W, SDL_SCANCODE_S);
-    const F32 rightAxis = axis(input, SDL_SCANCODE_D, SDL_SCANCODE_A);
+    const F32 forwardAxis = input.axis(SDL_SCANCODE_W, SDL_SCANCODE_S);
+    const F32 rightAxis = input.axis(SDL_SCANCODE_D, SDL_SCANCODE_A);
     const bool up =
         input.isKeyDown(SDL_SCANCODE_SPACE) || input.isKeyDown(SDL_SCANCODE_E);
     const bool down =

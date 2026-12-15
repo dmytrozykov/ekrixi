@@ -41,6 +41,10 @@ struct Settings
     // direction. Not saved.
     bool frustumCulling = true;
 
+    // Debug: true flies a free camera through the world instead of walking.
+    // Not saved.
+    bool flyMode = false;
+
     // Reads settings.json from the platform's per-user data directory (SDL's
     // pref path); missing or unreadable values keep their defaults.
     static Settings load();

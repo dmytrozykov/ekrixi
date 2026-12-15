@@ -1,11 +1,14 @@
 #ifndef EKRIXI_GAME_HPP
 #define EKRIXI_GAME_HPP
 
+#include <array>
 #include <memory>
 
 #include "controls/free_fly_controller.hpp"
+#include "controls/walk_controller.hpp"
 #include "core/application.hpp"
 #include "debug/debug_overlay.hpp"
+#include "player/player.hpp"
 #include "render/render.hpp"
 #include "settings.hpp"
 #include "world/block_registry.hpp"
@@ -16,7 +19,8 @@
 namespace ekrixi
 {
 
-// The game: an infinite world you fly around in.
+// The game: an infinite world you walk around in (or fly, from the debug
+// overlay).
 class Game final : public core::Application
 {
 public:
@@ -31,9 +35,18 @@ protected:
     void onShutdown() override;
 
 private:
-    // Replaces the world with a new one from m_setup and puts the camera back
+    // Replaces the world with a new one from m_setup and puts the player back
     // above its spawn.
     void generateWorld();
+    // Where the player starts: feet position above the nearest dry land.
+    [[nodiscard]] std::array<core::F64, 3> findSpawn() const;
+    // Switches between walking and flying when the setting changed.
+    void updateMode();
+    // Walking: turns the view, moves the player and puts the camera at its
+    // eyes.
+    void updateWalk(core::F32 dt);
+    // Flying: moves the camera directly.
+    void updateFly(core::F32 dt);
     // The camera must see as far as the world is loaded.
     void updateClipPlanes();
     // Tells the chunk renderer where the water is and clears to the water
@@ -58,6 +71,9 @@ private:
     debug::FrameTimings m_timings;
     render::Camera m_camera;
     std::unique_ptr<controls::FreeFlyController> m_controller;
+    std::unique_ptr<controls::WalkController> m_walk;
+    player::Player m_player;
+    bool m_flying = false; // the mode last applied; see updateMode()
 #if EKRIXI_DEBUG_OVERLAY
     debug::DebugOverlay m_debugOverlay;
 #endif

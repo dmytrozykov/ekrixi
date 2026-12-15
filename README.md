@@ -58,3 +58,13 @@ Face keys, most specific first: `east` (+X), `west` (-X), `top`, `bottom`,
 A texture name is the PNG's file name without the extension. Block ids are
 assigned at startup in file name order, so they are not stable between runs
 that add or remove blocks.
+
+Blocks are opaque and solid unless the file says `"opaque": false` (see-through,
+like water) or `"solid": false` (the player walks through it).
+
+## Controls
+
+W/A/S/D walk, Space jump, mouse to look. Tab releases the mouse (to use the
+debug overlay) and captures it again. Esc quits. The overlay's "Fly camera"
+checkbox switches to the free-fly camera: W/S/A/D move, Space/E up, Ctrl/Q down,
+Shift fast, hold the right mouse button to look.

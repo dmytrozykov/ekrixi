@@ -13,6 +13,7 @@ endif()
 add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     ${EKRIXI_ENTRY_SOURCE}
     src/game.cpp
+    src/player/player.cpp
     src/settings.cpp
     src/world/basic_generator.cpp
     src/world/block_registry.cpp

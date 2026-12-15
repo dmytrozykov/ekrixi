@@ -160,6 +160,24 @@ BlockId World::block(I32 x, I32 y, I32 z) const
                : kAir;
 }
 
+bool World::isSolid(I32 x, I32 y, I32 z) const
+{
+    const I32 chunkY = chunkCoord(y);
+    if (chunkY < m_config.minChunkY)
+    {
+        return true;
+    }
+    if (chunkY >= m_config.maxChunkY)
+    {
+        return false;
+    }
+    const Chunk* found =
+        chunk({.x = chunkCoord(x), .y = chunkY, .z = chunkCoord(z)});
+    return found == nullptr ||
+           m_registry->isSolid(
+               found->get(localCoord(x), localCoord(y), localCoord(z)));
+}
+
 void World::setBlock(I32 x, I32 y, I32 z, BlockId id)
 {
     const ChunkPos pos{

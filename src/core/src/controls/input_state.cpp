@@ -76,6 +76,12 @@ bool InputState::wasKeyPressed(SDL_Scancode key) const
     return inRange(key) && m_pressed.at(static_cast<std::size_t>(key));
 }
 
+core::F32 InputState::axis(SDL_Scancode positive, SDL_Scancode negative) const
+{
+    return (isKeyDown(positive) ? 1.0F : 0.0F) -
+           (isKeyDown(negative) ? 1.0F : 0.0F);
+}
+
 bool InputState::isMouseButtonDown(core::U8 button) const
 {
     return (m_mouseButtons & SDL_BUTTON_MASK(button)) != 0U;

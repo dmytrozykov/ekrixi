@@ -20,7 +20,8 @@ namespace ekrixi::world
 //
 // Blocks are opaque unless the file says "opaque": false (water). Opaque
 // blocks hide the faces of their neighbours; other blocks show their faces
-// toward everything but themselves and opaque blocks.
+// toward everything but themselves and opaque blocks. Blocks are solid (the
+// player can't walk through them) unless the file says "solid": false (water).
 //
 // Face keys, most specific first: east (+X), west (-X), top (+Y), bottom (-Y),
 // north (+Z), south (-Z), then "side" (the four horizontal faces), then "all".
@@ -55,6 +56,12 @@ public:
         return id < m_opaque.size() && m_opaque[id];
     }
 
+    // Solid blocks stop the player. Air never is.
+    [[nodiscard]] bool isSolid(BlockId id) const
+    {
+        return id < m_solid.size() && m_solid[id];
+    }
+
     // See-through blocks that are drawn (water), as opposed to air.
     [[nodiscard]] bool isTranslucent(BlockId id) const
     {
@@ -81,6 +88,8 @@ private:
     std::vector<std::string> m_textureNames;
     // Indexed by BlockId; air is not opaque.
     std::vector<bool> m_opaque{false};
+    // Indexed by BlockId; air is not solid.
+    std::vector<bool> m_solid{false};
 };
 
 } // namespace ekrixi::world

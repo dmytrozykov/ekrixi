@@ -108,6 +108,12 @@ public:
     // World block coordinates. Air when the block is not loaded.
     [[nodiscard]] BlockId block(core::I32 x, core::I32 y, core::I32 z) const;
 
+    // Whether the player is stopped at this block: solid blocks, and blocks
+    // that are not loaded yet, so nothing falls through terrain that has not
+    // streamed in. Below the lowest chunk row is solid too (a floor); above
+    // the highest row is open air.
+    [[nodiscard]] bool isSolid(core::I32 x, core::I32 y, core::I32 z) const;
+
     // Does nothing when the block is not loaded. Also marks the neighbouring
     // chunks dirty when the block is on a chunk border.
     void setBlock(core::I32 x, core::I32 y, core::I32 z, BlockId id);

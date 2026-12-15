@@ -31,6 +31,11 @@ public:
     [[nodiscard]] bool isKeyDown(SDL_Scancode key) const;
     [[nodiscard]] bool wasKeyPressed(SDL_Scancode key) const;
 
+    // +1 while `positive` is held, -1 while `negative` is, 0 for neither or
+    // both.
+    [[nodiscard]] core::F32 axis(SDL_Scancode positive,
+                                 SDL_Scancode negative) const;
+
     // `button` is SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, ...
     [[nodiscard]] bool isMouseButtonDown(core::U8 button) const;
 

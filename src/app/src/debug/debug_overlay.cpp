@@ -374,6 +374,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         }
         ImGui::Separator();
 
+        ImGui::Checkbox("Fly camera", &settings.flyMode);
+        ImGui::TextDisabled("Tab: release/capture the mouse");
         const bx::Vec3& pos = camera.position();
         ImGui::Text("Cam: (%.1f, %.1f, %.1f)", pos.x, pos.y, pos.z);
         ImGui::Text("Yaw %.0f  Pitch %.0f", bx::toDeg(camera.yaw()),

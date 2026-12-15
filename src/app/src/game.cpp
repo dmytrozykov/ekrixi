@@ -1,7 +1,10 @@
 #include "game.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdlib>
+#include <optional>
 #include <vector>
 
 #include <bx/math.h>
@@ -59,6 +62,7 @@ bool Game::onInit()
     }
 
     m_controller = std::make_unique<controls::FreeFlyController>(window());
+    m_walk = std::make_unique<controls::WalkController>(window());
 #if !EKRIXI_DEBUG_OVERLAY
     // Without the overlay there is no World tab to ask for a world from.
     generateWorld();
@@ -69,7 +73,14 @@ bool Game::onInit()
 
 void Game::onEvent(const SDL_Event& event)
 {
-    m_renderer->processEvent(event);
+    // While the mouse is captured it drives the view, not the UI, so a click
+    // must not land on a widget under the hidden cursor.
+    const bool mouseEvent = event.type >= SDL_EVENT_MOUSE_MOTION &&
+                            event.type <= SDL_EVENT_MOUSE_WHEEL;
+    if (!(mouseEvent && m_walk->captured()))
+    {
+        m_renderer->processEvent(event);
+    }
 
     switch (event.type)
     {
@@ -112,6 +123,59 @@ void Game::updateFrameBudget()
 void Game::onUpdate(F32 dt)
 {
     const core::U64 start = SDL_GetPerformanceCounter();
+    updateMode();
+    if (m_flying)
+    {
+        updateFly(dt);
+    }
+    else
+    {
+        updateWalk(dt);
+    }
+    m_timings.updateMs = msSince(start);
+}
+
+void Game::updateMode()
+{
+    if (m_settings.flyMode == m_flying)
+    {
+        return;
+    }
+    m_flying = m_settings.flyMode;
+    if (m_flying)
+    {
+        m_walk->setCaptured(
+            false); // flying looks while the right button is held
+        return;
+    }
+    // Land where the camera is: its eyes are the player's eyes.
+    const bx::Vec3 eye = m_camera.position();
+    m_player.setPosition({eye.x, eye.y - m_player.eyeHeight(), eye.z});
+    m_controller->release();
+    m_walk->setCaptured(true);
+}
+
+void Game::updateWalk(F32 dt)
+{
+    const controls::WalkMotion motion = m_walk->update(input());
+    m_camera.rotate(motion.yaw, motion.pitch);
+    if (!m_world)
+    {
+        return;
+    }
+
+    const world::World& world = *m_world;
+    m_player.update(dt, motion, m_camera.yaw(),
+                    [&world](core::I32 x, core::I32 y, core::I32 z)
+                    { return world.isSolid(x, y, z); });
+    const auto& feet = m_player.position();
+    m_camera.setPosition({static_cast<F32>(feet[0]),
+                          static_cast<F32>(feet[1] + m_player.eyeHeight()),
+                          static_cast<F32>(feet[2])});
+}
+
+void Game::updateFly(F32 dt)
+{
     const controls::FlyMotion motion = m_controller->update(input(), dt);
     m_camera.rotate(motion.yaw, motion.pitch);
 
@@ -125,7 +189,6 @@ void Game::onUpdate(F32 dt)
     {
         m_camera.translate(bx::mul(bx::normalize(wish), motion.distance));
     }
-    m_timings.updateMs = msSince(start);
 }
 
 void Game::generateWorld()
@@ -155,13 +218,73 @@ void Game::generateWorld()
         m_blocks, std::move(generator),
         world::WorldConfig{.viewRadius = m_settings.renderDistance});
 
-    // Start above the surface (at least above the sea), looking slightly down.
-    const auto terrain = m_world->generator().probe(0, 0);
-    const F64 ground = terrain ? terrain->height : 64.0;
+    // Start above the surface, looking slightly down, and drop in.
+    const std::array<F64, 3> spawn = findSpawn();
+    m_player.setPosition(spawn);
     m_camera = render::Camera();
-    m_camera.setPosition(
-        {0.0F, static_cast<F32>(std::max(ground, 64.0) + 20.0), 0.0F});
+    m_camera.setPosition({static_cast<F32>(spawn[0]),
+                          static_cast<F32>(spawn[1] + m_player.eyeHeight()),
+                          static_cast<F32>(spawn[2])});
     m_camera.rotate(0.0F, -0.3F);
+    if (!m_flying)
+    {
+        m_walk->setCaptured(true);
+    }
+}
+
+std::array<F64, 3> Game::findSpawn() const
+{
+    // Probes the terrain height at the middle of block column (x, z), or
+    // nothing when the generator has no terrain description.
+    const auto heightAt = [this](core::I32 x, core::I32 z)
+    {
+        const auto terrain = m_world->generator().probe(x, z);
+        return terrain ? std::optional<F64>(terrain->height) : std::nullopt;
+    };
+
+    // The sea can't be crossed yet (no swimming), so look outward from the
+    // origin, in rings, for dry land and fall back to the origin.
+    const bool hasSea = m_setup.kind == world::GeneratorKind::Basic;
+    const auto sea = static_cast<F64>(m_setup.basic.seaLevel);
+    constexpr int kRingStep = 8;
+    constexpr int kMaxRings = 32;
+    core::I32 bestX = 0;
+    core::I32 bestZ = 0;
+    for (int ring = 0; ring <= kMaxRings; ++ring)
+    {
+        bool found = false;
+        for (int dx = -ring; dx <= ring && !found; ++dx)
+        {
+            for (int dz = -ring; dz <= ring && !found; ++dz)
+            {
+                if (std::max(std::abs(dx), std::abs(dz)) != ring)
+                {
+                    continue;
+                }
+                const core::I32 x = dx * kRingStep;
+                const core::I32 z = dz * kRingStep;
+                const auto height = heightAt(x, z);
+                if (!hasSea || !height || *height > sea)
+                {
+                    bestX = x;
+                    bestZ = z;
+                    found = true;
+                }
+            }
+        }
+        if (found || !hasSea)
+        {
+            break;
+        }
+    }
+
+    // Top of the ground (the flat world's is known from its layers) and, if
+    // there is no dry land in reach, at least the sea.
+    const F64 ground =
+        hasSea ? std::max(heightAt(bestX, bestZ).value_or(sea), sea)
+               : static_cast<F64>(m_setup.flatStone + m_setup.flatDirt + 1);
+    return {static_cast<F64>(bestX) + 0.5, ground + 2.0,
+            static_cast<F64>(bestZ) + 0.5};
 }
 
 void Game::updateClipPlanes()
@@ -304,7 +427,9 @@ void Game::onRender()
 void Game::onShutdown()
 {
     m_settings.save();
-    m_controller.reset(); // releases the mouse grab while the window exists
+    // Release the mouse grab while the window exists.
+    m_controller.reset();
+    m_walk.reset();
     m_world.reset();
     m_chunkRenderer.reset();
     m_renderer.reset();

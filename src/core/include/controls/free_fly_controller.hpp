@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #include "controls/input_state.hpp"
+#include "controls/mouse_capture.hpp"
 #include "core/core.hpp"
 
 namespace ekrixi::controls
@@ -39,24 +40,19 @@ public:
     };
 
     explicit FreeFlyController(SDL_Window* window);
-    ~FreeFlyController();
-
-    FreeFlyController(const FreeFlyController&) = delete;
-    FreeFlyController& operator=(const FreeFlyController&) = delete;
-    FreeFlyController(FreeFlyController&&) = delete;
-    FreeFlyController& operator=(FreeFlyController&&) = delete;
 
     Settings& settings();
+
+    // Lets go of the mouse. Call when this controller stops being updated, as
+    // it only releases the capture when the right button is up in update().
+    void release();
 
     // `dt` is the frame time in seconds.
     [[nodiscard]] FlyMotion update(const InputState& input, core::F32 dt);
 
 private:
-    void setLooking(bool looking);
-
-    SDL_Window* m_window;
+    MouseCapture m_mouse;
     Settings m_settings;
-    bool m_looking = false;
 };
 
 } // namespace ekrixi::controls
