@@ -190,6 +190,44 @@ bool Menu::bindData(Rml::Context& context)
             setup->kind = static_cast<world::GeneratorKind>(kind);
         });
     model.Bind("seed", &m_seedText);
+    model.RegisterArray<std::vector<std::string>>();
+    model.Bind("tab", &m_tab);
+    model.Bind("key_labels", &m_keyLabels);
+    model.Bind("key_names", &m_keyNames);
+    m_keyLabels.assign(controls::kKeyActionLabels.begin(),
+                       controls::kKeyActionLabels.end());
+    updateKeyNames();
+    model.BindEventCallback("set_tab",
+                            [this](Rml::DataModelHandle handle, Rml::Event&,
+                                   const Rml::VariantList& args)
+                            {
+                                m_tab = args.empty() ? 0 : args[0].Get<int>();
+                                m_rebinding = -1;
+                                updateKeyNames();
+                                handle.DirtyVariable("tab");
+                            });
+    model.BindEventCallback(
+        "rebind",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            const int index = args.empty() ? -1 : args[0].Get<int>();
+            m_rebinding = index >= 0 && index < static_cast<int>(
+                                                    controls::kKeyActionCount)
+                              ? index
+                              : -1;
+            updateKeyNames();
+        });
+    model.BindEventCallback(
+        "reset_keys",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+        {
+            m_settings->keys = controls::KeyBindings{};
+            m_rebinding = -1;
+            updateKeyNames();
+        });
+    model.BindEventCallback(
+        "reset_graphics", [this](Rml::DataModelHandle, Rml::Event&,
+                                 const Rml::VariantList&) { resetGraphics(); });
     model.Bind("paused", &m_paused);
 
     const auto choose = [this](Action action)
@@ -278,6 +316,9 @@ void Menu::openSettings()
     m_settingsFrom = m_screen == Screen::Pause ? Screen::Pause : Screen::Main;
     updateResolutions();
     m_seen = *m_settings;
+    m_tab = 0;
+    m_rebinding = -1;
+    updateKeyNames();
     show(Screen::Settings);
 }
 
@@ -316,6 +357,7 @@ void Menu::back()
     {
         return;
     }
+    m_rebinding = -1;
     m_settings->save();
     show(m_settingsFrom);
 }
@@ -347,6 +389,35 @@ void Menu::updateResolutions()
     m_model.DirtyVariable("resolution");
 }
 
+void Menu::updateKeyNames()
+{
+    m_keyNames.resize(controls::kKeyActionCount);
+    for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
+    {
+        m_keyNames[i] = static_cast<int>(i) == m_rebinding
+                            ? "Press a key..."
+                            : SDL_GetScancodeName(m_settings->keys.keys[i]);
+    }
+    // Called once while binding, before the handle exists.
+    if (m_model)
+    {
+        m_model.DirtyVariable("key_names");
+    }
+}
+
+void Menu::resetGraphics()
+{
+    const Settings defaults;
+    m_settings->renderDistance = defaults.renderDistance;
+    m_settings->vsync = defaults.vsync;
+    m_settings->leafStyle = defaults.leafStyle;
+    m_settings->screenMode = defaults.screenMode;
+    m_settings->width = defaults.width;
+    m_settings->height = defaults.height;
+    updateResolutions();
+    m_model.DirtyAllVariables();
+}
+
 Menu::Action Menu::takeAction()
 {
     const Action action = m_action;
@@ -356,6 +427,23 @@ Menu::Action Menu::takeAction()
 
 bool Menu::processEvent(const SDL_Event& event)
 {
+    if (m_rebinding >= 0)
+    {
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+        {
+            if (event.key.scancode != SDL_SCANCODE_ESCAPE)
+            {
+                m_settings->keys.rebind(static_cast<std::size_t>(m_rebinding),
+                                        event.key.scancode);
+            }
+            m_rebinding = -1;
+            updateKeyNames();
+        }
+        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)
+        {
+            return true;
+        }
+    }
     return m_context != nullptr && processRmlEvent(*m_context, m_window, event);
 }
 

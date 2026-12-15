@@ -16,7 +16,8 @@ void WalkController::setCaptured(bool captured)
     m_mouse.set(captured);
 }
 
-WalkMotion WalkController::update(const InputState& input)
+WalkMotion WalkController::update(const InputState& input,
+                                  const KeyBindings& keys)
 {
     if (input.wasKeyPressed(SDL_SCANCODE_TAB))
     {
@@ -41,9 +42,10 @@ WalkMotion WalkController::update(const InputState& input)
         motion.pitch = -delta.y * m_settings.lookSensitivity;
     }
 
-    motion.forward = input.axis(SDL_SCANCODE_W, SDL_SCANCODE_S);
-    motion.right = input.axis(SDL_SCANCODE_D, SDL_SCANCODE_A);
-    motion.jump = input.isKeyDown(SDL_SCANCODE_SPACE);
+    motion.forward =
+        input.axis(keys[KeyAction::Forward], keys[KeyAction::Back]);
+    motion.right = input.axis(keys[KeyAction::Right], keys[KeyAction::Left]);
+    motion.jump = input.isKeyDown(keys[KeyAction::Jump]);
     return motion;
 }
 

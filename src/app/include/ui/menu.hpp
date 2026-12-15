@@ -78,6 +78,11 @@ public:
     // on the other screens.
     void back();
 
+    // True while the controls tab waits for the key to bind. Game must then
+    // hand key presses to processEvent() and treat them as nothing else (not
+    // even Escape, which cancels the wait).
+    [[nodiscard]] bool capturingKey() const { return m_rebinding >= 0; }
+
     // What the player chose since the last call.
     [[nodiscard]] Action takeAction();
 
@@ -103,11 +108,20 @@ private:
     // Fills the resolution list for the settings screen: what the display
     // supports plus the current one.
     void updateResolutions();
+    // Fills m_keyNames from the settings and the key being rebound.
+    void updateKeyNames();
+    void resetGraphics();
 
     SDL_Window* m_window = nullptr;
     Settings* m_settings = nullptr;
     world::WorldSetup* m_setup = nullptr;
     std::string m_seedText;
+    // Settings screen tab: 0 graphics, 1 controls.
+    int m_tab = 0;
+    // The key action waiting for a key, or -1.
+    int m_rebinding = -1;
+    std::vector<std::string> m_keyLabels;
+    std::vector<std::string> m_keyNames;
     // The settings as the settings screen last showed them.
     Settings m_seen;
     RmlSystem m_system;

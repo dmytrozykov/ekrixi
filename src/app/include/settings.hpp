@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "controls/key_bindings.hpp"
 #include "world/tree_crown.hpp"
 
 namespace ekrixi
@@ -44,6 +45,8 @@ struct Settings
     // Camera clip planes (near and far).
     float nearClip = 0.1F;
     float farClip = 10000.0F;
+
+    controls::KeyBindings keys;
 
     // Debug: false draws and streams every chunk in range, ignoring the view
     // direction. Not saved.

@@ -99,6 +99,14 @@ void Game::onEvent(const SDL_Event& event)
         m_renderer->processEvent(event);
     }
 
+    // The controls tab is waiting for a key: it gets every key press.
+    if (m_menu.capturingKey() &&
+        (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP))
+    {
+        m_menu.processEvent(event);
+        return;
+    }
+
     // The menu gets what the debug overlay, which is drawn over it, doesn't
     // want. Escape and F2 are handled below, not by the menu.
     if (m_menu.visible())
@@ -132,8 +140,10 @@ void Game::onEvent(const SDL_Event& event)
         {
             handleEscape();
         }
-        else if (event.key.key == SDLK_E && !event.key.repeat &&
-                 m_state == GameState::Playing && m_world && !m_flying)
+        else if (event.key.scancode ==
+                     m_settings.keys[controls::KeyAction::Inventory] &&
+                 !event.key.repeat && m_state == GameState::Playing &&
+                 m_world && !m_flying)
         {
             setInventoryOpen(!m_hud.inventoryOpen());
         }
@@ -386,7 +396,8 @@ void Game::updateMode()
 
 void Game::updateWalk(F32 dt)
 {
-    const controls::WalkMotion motion = m_walk->update(input());
+    const controls::WalkMotion motion =
+        m_walk->update(input(), m_settings.keys);
     if (m_hud.inventoryOpen() && m_walk->captured())
     {
         m_walk->setCaptured(false); // Tab must not take the cursor back
@@ -493,7 +504,8 @@ void Game::updateEdit(F32 dt)
 
 void Game::updateFly(F32 dt)
 {
-    const controls::FlyMotion motion = m_controller->update(input(), dt);
+    const controls::FlyMotion motion =
+        m_controller->update(input(), m_settings.keys, dt);
     m_camera.rotate(motion.yaw, motion.pitch);
 
     const bx::Vec3 forward = m_camera.forward();

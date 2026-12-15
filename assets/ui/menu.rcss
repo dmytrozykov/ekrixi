@@ -80,6 +80,35 @@ button:active
     background-color: #55638a;
 }
 
+/* Tab strip of the settings screen. */
+.tabs
+{
+    display: flex;
+    flex-direction: row;
+    margin-bottom: 12dp;
+    border-bottom: 2dp #3a3f4b;
+}
+
+.tab
+{
+    padding: 6dp 18dp;
+    margin-bottom: -2dp;
+    color: #9aa0ad;
+    border-bottom: 2dp #3a3f4b;
+}
+
+.tab:hover
+{
+    color: #ffffff;
+    cursor: pointer;
+}
+
+.tab.active
+{
+    color: #ffffff;
+    border-bottom-color: #7fa6ff;
+}
+
 /* One labelled control of the settings screen. */
 .row
 {
@@ -288,4 +317,14 @@ input.text:focus
 input.text selection
 {
     background-color: #44506a;
+}
+
+/* A key binding button of the controls tab. */
+.row button.key
+{
+    width: 100%;
+    margin: 0;
+    height: 34dp;
+    line-height: 34dp;
+    font-size: 20dp;
 }

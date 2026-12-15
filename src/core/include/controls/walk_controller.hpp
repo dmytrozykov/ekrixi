@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #include "controls/input_state.hpp"
+#include "controls/key_bindings.hpp"
 #include "controls/mouse_capture.hpp"
 #include "core/core.hpp"
 
@@ -20,11 +21,12 @@ struct WalkMotion
     // (horizontally).
     core::F32 forward = 0.0F;
     core::F32 right = 0.0F;
-    bool jump = false; // Space is held
+    bool jump = false; // the jump key is held
 };
 
 // First-person walking controls:
-//   W/S forward/back, A/D strafe, Space jump, mouse to look.
+//   W/S forward/back, A/D strafe, Space jump (these keys are the defaults of
+//   KeyBindings), mouse to look.
 //   The mouse is captured while walking; Tab releases it (to use the debug
 //   overlay) and captures it again.
 class WalkController
@@ -44,7 +46,8 @@ public:
 
     [[nodiscard]] bool captured() const { return m_mouse.captured(); }
 
-    [[nodiscard]] WalkMotion update(const InputState& input);
+    [[nodiscard]] WalkMotion update(const InputState& input,
+                                    const KeyBindings& keys);
 
 private:
     MouseCapture m_mouse;

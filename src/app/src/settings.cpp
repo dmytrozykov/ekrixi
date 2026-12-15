@@ -140,6 +140,25 @@ Settings Settings::load()
         settings.farClip = farClipIt->get<float>();
     }
 
+    const auto keysIt = json.find("keys");
+    if (keysIt != json.end() && keysIt->is_object())
+    {
+        for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
+        {
+            const auto it = keysIt->find(controls::kKeyActionLabels[i]);
+            if (it == keysIt->end() || !it->is_string())
+            {
+                continue;
+            }
+            const SDL_Scancode key =
+                SDL_GetScancodeFromName(it->get<std::string>().c_str());
+            if (key != SDL_SCANCODE_UNKNOWN)
+            {
+                settings.keys.rebind(i, key);
+            }
+        }
+    }
+
     // Keep the clip planes usable: near > 0 and far beyond near.
     settings.nearClip = std::max(settings.nearClip, Settings::kMinNearClip);
     if (!(settings.farClip > settings.nearClip))
@@ -172,6 +191,13 @@ void Settings::save() const
         screenModeStr = "fullscreenWindowed";
     }
 
+    nlohmann::json keysJson = nlohmann::json::object();
+    for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
+    {
+        keysJson[controls::kKeyActionLabels[i]] =
+            SDL_GetScancodeName(keys.keys[i]);
+    }
+
     file << nlohmann::json{{"renderDistance", renderDistance},
                            {"screenMode", screenModeStr},
                            {"width", width},
@@ -181,7 +207,8 @@ void Settings::save() const
                                              ? "mesh"
                                              : "texture"},
                            {"nearClip", nearClip},
-                           {"farClip", farClip}}
+                           {"farClip", farClip},
+                           {"keys", keysJson}}
                 .dump(2)
          << '\n';
 }

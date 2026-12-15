@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #include "controls/input_state.hpp"
+#include "controls/key_bindings.hpp"
 #include "controls/mouse_capture.hpp"
 #include "core/core.hpp"
 
@@ -48,7 +49,8 @@ public:
     void release();
 
     // `dt` is the frame time in seconds.
-    [[nodiscard]] FlyMotion update(const InputState& input, core::F32 dt);
+    [[nodiscard]] FlyMotion update(const InputState& input,
+                                   const KeyBindings& keys, core::F32 dt);
 
 private:
     MouseCapture m_mouse;
