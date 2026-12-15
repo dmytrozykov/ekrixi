@@ -34,6 +34,7 @@ public:
 private:
     friend class Renderer;
     friend class ImGuiBackend;
+    friend class RmlRenderer;
 
     core::U16 m_program = kInvalidHandle;
 };

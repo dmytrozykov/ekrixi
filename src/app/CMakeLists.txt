@@ -17,6 +17,9 @@ add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     src/player/player.cpp
     src/settings.cpp
     src/ui/hud.cpp
+    src/ui/menu.cpp
+    src/ui/rml_input.cpp
+    src/ui/rml_system.cpp
     src/world/basic_generator.cpp
     src/world/block_registry.cpp
     src/world/chunk.cpp
@@ -51,6 +54,7 @@ target_link_libraries(ekrixi PRIVATE
     ekrixi_core
     ekrixi_render
     nlohmann_json::nlohmann_json
+    RmlUi::RmlUi
     Threads::Threads
 )
 

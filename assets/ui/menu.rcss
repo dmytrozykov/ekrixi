@@ -1,0 +1,291 @@
+body
+{
+    font-family: "Noto Sans";
+    font-size: 20dp;
+    color: #e8e8e8;
+    width: 100%;
+    height: 100%;
+}
+
+/* Full-window layer; the pause menu dims the frozen world behind it. */
+.screen
+{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}
+
+.screen.dim
+{
+    background-color: #000000a0;
+}
+
+.panel
+{
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 420dp;
+    padding: 28dp 32dp;
+    background-color: #1c1f26e6;
+    border: 2dp #3a3f4b;
+    border-radius: 10dp;
+}
+
+h1
+{
+    font-size: 44dp;
+    font-weight: bold;
+    text-align: center;
+    margin-bottom: 24dp;
+    color: #ffffff;
+}
+
+h2
+{
+    font-size: 30dp;
+    font-weight: bold;
+    text-align: center;
+    margin-bottom: 18dp;
+    color: #ffffff;
+}
+
+button
+{
+    display: block;
+    height: 46dp;
+    margin: 6dp 0;
+    line-height: 46dp;
+    text-align: center;
+    font-size: 22dp;
+    color: #e8e8e8;
+    background-color: #2f3542;
+    border: 2dp #454c5c;
+    border-radius: 6dp;
+    cursor: pointer;
+}
+
+button:hover, button:focus
+{
+    background-color: #44506a;
+    border-color: #7fa6ff;
+    color: #ffffff;
+}
+
+button:active
+{
+    background-color: #55638a;
+}
+
+/* One labelled control of the settings screen. */
+.row
+{
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin: 8dp 0;
+}
+
+.row label
+{
+    width: 45%;
+}
+
+.row .control
+{
+    width: 55%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.value
+{
+    width: 56dp;
+    text-align: right;
+    color: #9fb4e8;
+}
+
+input.range
+{
+    flex: 1 1 auto;
+    height: 24dp;
+}
+
+input.range slidertrack
+{
+    height: 6dp;
+    margin-top: 9dp;
+    background-color: #454c5c;
+    border-radius: 3dp;
+}
+
+input.range sliderbar
+{
+    width: 18dp;
+    height: 24dp;
+    margin-left: -9dp;
+    background-color: #7fa6ff;
+    border-radius: 6dp;
+}
+
+input.range sliderbar:hover, input.range sliderbar:active
+{
+    background-color: #a9c3ff;
+}
+
+input.range sliderarrowdec, input.range sliderarrowinc
+{
+    display: none;
+}
+
+input.checkbox
+{
+    width: 26dp;
+    height: 26dp;
+    background-color: #2f3542;
+    border: 2dp #454c5c;
+    border-radius: 4dp;
+    cursor: pointer;
+}
+
+input.checkbox:hover
+{
+    border-color: #7fa6ff;
+}
+
+input.checkbox:checked
+{
+    background-color: #7fa6ff;
+}
+
+select
+{
+    display: block;
+    width: 100%;
+    height: 34dp;
+    line-height: 34dp;
+    padding: 0 10dp;
+    background-color: #2f3542;
+    border: 2dp #454c5c;
+    border-radius: 4dp;
+    cursor: pointer;
+}
+
+select:hover
+{
+    border-color: #7fa6ff;
+}
+
+select selectvalue
+{
+    display: block;
+}
+
+select selectarrow
+{
+    width: 16dp;
+}
+
+select selectbox
+{
+    width: 100%;
+    margin-top: 2dp;
+    background-color: #242833;
+    border: 2dp #454c5c;
+    border-radius: 4dp;
+    max-height: 260dp;
+}
+
+select option
+{
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 4dp 10dp;
+    white-space: nowrap;
+}
+
+select option:hover
+{
+    color: #ffffff;
+}
+
+select option:checked
+{
+    color: #7fa6ff;
+}
+
+select:disabled, .disabled
+{
+    opacity: 0.4;
+}
+
+/* Scrollbar of the dropdown list. Without a size it covers the whole list and
+   swallows every click. */
+scrollbarvertical
+{
+    width: 12dp;
+}
+
+scrollbarvertical slidertrack
+{
+    width: 12dp;
+    background-color: #1c1f26;
+}
+
+scrollbarvertical sliderbar
+{
+    width: 12dp;
+    background-color: #454c5c;
+    border-radius: 6dp;
+}
+
+scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active
+{
+    background-color: #7fa6ff;
+}
+
+scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc
+{
+    display: none;
+}
+
+/* Bottom right corner of the main menu; the text is set from code. */
+#version
+{
+    position: absolute;
+    right: 16dp;
+    bottom: 12dp;
+    font-size: 16dp;
+    color: #1c1f26;
+}
+
+input.text
+{
+    display: block;
+    width: 100%;
+    height: 34dp;
+    line-height: 34dp;
+    padding: 0 10dp;
+    box-sizing: border-box;
+    background-color: #2f3542;
+    border: 2dp #454c5c;
+    border-radius: 4dp;
+    color: #e8e8e8;
+    cursor: text;
+}
+
+input.text:focus
+{
+    border-color: #7fa6ff;
+}
+
+input.text selection
+{
+    background-color: #44506a;
+}

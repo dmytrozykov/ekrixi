@@ -11,6 +11,7 @@
 
 #include "render/imgui_backend.hpp"
 #include "render/native_window.hpp"
+#include "render/rml_renderer.hpp"
 
 namespace ekrixi::render
 {
@@ -107,7 +108,9 @@ Renderer::~Renderer()
 {
     if (m_initialized)
     {
-        m_imgui.reset(); // frees GPU resources, so it must go before bgfx
+        // Both free GPU resources, so they must go before bgfx.
+        m_rml.reset();
+        m_imgui.reset();
         if (m_pullUniform != kInvalidHandle)
         {
             bgfx::destroy(bgfx::UniformHandle{m_pullUniform});
@@ -163,6 +166,13 @@ bool Renderer::init(const RendererDesc& desc)
     {
         SDL_Log("Failed to set up ImGui");
         return false; // the destructor tears bgfx down
+    }
+
+    m_rml = std::make_unique<RmlRenderer>();
+    if (!m_rml->init())
+    {
+        SDL_Log("Failed to set up the menu renderer");
+        return false;
     }
 
     bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
@@ -387,6 +397,14 @@ bool Renderer::supportsPulling()
 {
     constexpr U64 kNeeded = BGFX_CAPS_VERTEX_ID | BGFX_CAPS_COMPUTE;
     return (bgfx::getCaps()->supported & kNeeded) == kNeeded;
+}
+
+void Renderer::beginUi()
+{
+    // The pending draw has bgfx state set that a submit on another view
+    // would pick up.
+    flushDraw(false);
+    m_rml->beginFrame(m_width, m_height);
 }
 
 void Renderer::endFrame()

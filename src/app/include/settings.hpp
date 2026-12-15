@@ -2,6 +2,8 @@
 #define EKRIXI_SETTINGS_HPP
 
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 namespace ekrixi
 {
@@ -13,8 +15,9 @@ enum class ScreenMode : std::uint8_t
     Fullscreen,
 };
 
-// Player-facing options. Owned by Game, which applies them each frame; for now
-// the debug overlay's Settings tab is the only thing that edits them.
+// Player-facing options. Owned by Game, which applies them each frame. The menu's
+// settings screen edits the ones a player is meant to change; the debug overlay's
+// Settings tab edits all of them, including the debug ones below.
 struct Settings
 {
     static constexpr int kMinRenderDistance = 2;
@@ -44,6 +47,11 @@ struct Settings
     // Debug: true flies a free camera through the world instead of walking.
     // Not saved.
     bool flyMode = false;
+
+    // Resolutions the primary display supports, largest first, without
+    // duplicates for different refresh rates.
+    [[nodiscard]] static std::vector<std::pair<int, int>>
+    supportedResolutions();
 
     // Reads settings.json from the platform's per-user data directory (SDL's
     // pref path); missing or unreadable values keep their defaults.

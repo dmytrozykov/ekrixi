@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <bx/math.h>
+#include <imgui.h>
 
 #include "world/basic_generator.hpp"
 #include "world/flat_generator.hpp"
@@ -67,14 +68,21 @@ bool Game::onInit()
     }
 
     m_hotbar.fill(m_blocks);
-    m_hud.init(m_blocks, m_hotbar);
 
     m_controller = std::make_unique<controls::FreeFlyController>(window());
     m_walk = std::make_unique<controls::WalkController>(window());
-#if !EKRIXI_DEBUG_OVERLAY
-    // Without the overlay there is no World tab to ask for a world from.
-    generateWorld();
-#endif
+
+    // The world is made when the player presses Play.
+    if (!m_menu.init(window(), *m_renderer, m_settings, m_setup))
+    {
+        return false;
+    }
+    // The HUD borrows the menu's RmlUi setup.
+    if (!m_hud.init(window(), *m_renderer, m_blocks, m_hotbar))
+    {
+        return false;
+    }
+    m_menu.show(ui::Menu::Screen::Main);
     updateFrameBudget();
     return true;
 }
@@ -90,13 +98,37 @@ void Game::onEvent(const SDL_Event& event)
         m_renderer->processEvent(event);
     }
 
+    // The menu gets what the debug overlay, which is drawn over it, doesn't
+    // want. Escape and F2 are handled below, not by the menu.
+    if (m_menu.visible())
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool keyEvent = event.type == SDL_EVENT_KEY_DOWN ||
+                              event.type == SDL_EVENT_KEY_UP ||
+                              event.type == SDL_EVENT_TEXT_INPUT;
+        const bool isHotkey = event.type == SDL_EVENT_KEY_DOWN &&
+                              (event.key.key == SDLK_ESCAPE ||
+                               event.key.key == SDLK_F2);
+        if (!(mouseEvent && io.WantCaptureMouse) &&
+            !(keyEvent && io.WantCaptureKeyboard) && !isHotkey)
+        {
+            m_menu.processEvent(event);
+        }
+    }
+
     switch (event.type)
     {
     case SDL_EVENT_KEY_DOWN:
-        if (event.key.key == SDLK_ESCAPE)
+        if (event.key.key == SDLK_ESCAPE && !event.key.repeat)
         {
-            quit();
+            handleEscape();
         }
+#if EKRIXI_DEBUG_OVERLAY
+        else if (event.key.key == SDLK_F2 && !event.key.repeat)
+        {
+            m_showDebug = !m_showDebug;
+        }
+#endif
         else if (event.key.key == SDLK_V && !event.key.repeat)
         {
             m_settings.vsync = !m_settings.vsync;
@@ -108,11 +140,93 @@ void Game::onEvent(const SDL_Event& event)
         break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         m_renderer->resize(event.window.data1, event.window.data2);
+        m_menu.resize();
+        m_hud.resize();
+        break;
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+        m_menu.resize();
+        m_hud.resize();
         break;
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         updateFrameBudget();
         break;
     default:
+        break;
+    }
+}
+
+void Game::handleEscape()
+{
+    if (m_menu.screen() == ui::Menu::Screen::Settings ||
+        m_menu.screen() == ui::Menu::Screen::NewWorld)
+    {
+        m_menu.back();
+    }
+    else if (m_state == GameState::Playing)
+    {
+        pauseGame();
+    }
+    else if (m_state == GameState::Paused)
+    {
+        resumeGame();
+    }
+}
+
+void Game::startGame()
+{
+    generateWorld();
+    m_state = GameState::Playing;
+    m_menu.show(ui::Menu::Screen::None);
+}
+
+void Game::pauseGame()
+{
+    m_state = GameState::Paused;
+    // A fly-look in progress holds the mouse too.
+    m_controller->release();
+    m_walk->setCaptured(false);
+    m_menu.show(ui::Menu::Screen::Pause);
+}
+
+void Game::resumeGame()
+{
+    m_state = GameState::Playing;
+    m_menu.show(ui::Menu::Screen::None);
+    if (!m_flying)
+    {
+        m_walk->setCaptured(true);
+    }
+    // The click on Continue must not also break the block under the crosshair.
+    m_editCooldown = kEditRepeat;
+}
+
+void Game::enterMainMenu()
+{
+    m_world.reset();
+    m_chunkRenderer->clear();
+    m_target.reset();
+    m_state = GameState::MainMenu;
+    m_walk->setCaptured(false);
+    m_menu.show(ui::Menu::Screen::Main);
+}
+
+void Game::applyMenuAction()
+{
+    switch (m_menu.takeAction())
+    {
+    case ui::Menu::Action::Play:
+        startGame();
+        break;
+    case ui::Menu::Action::Resume:
+        resumeGame();
+        break;
+    case ui::Menu::Action::MainMenu:
+        enterMainMenu();
+        break;
+    case ui::Menu::Action::Exit:
+        quit();
+        break;
+    case ui::Menu::Action::None:
         break;
     }
 }
@@ -131,6 +245,13 @@ void Game::updateFrameBudget()
 void Game::onUpdate(F32 dt)
 {
     const core::U64 start = SDL_GetPerformanceCounter();
+    if (m_state != GameState::Playing)
+    {
+        // Menus: the world, if there is one, stands still.
+        m_target.reset();
+        m_timings.updateMs = msSince(start);
+        return;
+    }
     updateMode();
     if (m_flying)
     {
@@ -475,15 +596,20 @@ void Game::onRender()
 
     bool generate = false;
 #if EKRIXI_DEBUG_OVERLAY
-    generate = m_debugOverlay.draw(*m_renderer, m_camera, m_world.get(),
-                                   m_settings, m_setup, m_timings);
+    if (m_showDebug)
+    {
+        generate = m_debugOverlay.draw(*m_renderer, m_camera, m_world.get(),
+                                       m_settings, m_setup, m_timings);
+    }
 #endif
 
-    if (m_world)
+    // Under the menu, so it only shows while playing.
+    if (m_world && m_state == GameState::Playing)
     {
-        m_hud.draw(m_hotbar, m_target, m_targetExposed, m_camera,
+        m_hud.draw(*m_renderer, m_hotbar, m_target, m_targetExposed, m_camera,
                    m_renderer->aspect(), !m_flying && m_walk->captured());
     }
+    m_menu.render(*m_renderer);
 
     // Everything but the world, up to handing the frame to bgfx; bgfx's own
     // submit is in its stats, and the wait for vsync is not work.
@@ -498,7 +624,11 @@ void Game::onRender()
     // After the frame is submitted, so nothing it drew is freed.
     if (generate)
     {
-        generateWorld();
+        startGame();
+    }
+    else
+    {
+        applyMenuAction();
     }
 
     if (m_settings.screenMode != m_prevScreenSettings.screenMode ||
@@ -512,6 +642,8 @@ void Game::onRender()
 void Game::onShutdown()
 {
     m_settings.save();
+    // The menu draws through the renderer, so it goes first.
+    m_menu.shutdown();
     // Release the mouse grab while the window exists.
     m_controller.reset();
     m_walk.reset();

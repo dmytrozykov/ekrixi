@@ -1,0 +1,51 @@
+<rml>
+<head>
+    <title>Settings</title>
+    <link type="text/rcss" href="menu.rcss"/>
+</head>
+<body data-model="menu">
+    <div class="screen" data-class-dim="paused">
+        <div class="panel">
+            <h2>Settings</h2>
+
+            <div class="row">
+                <label>Render distance</label>
+                <div class="control">
+                    <input type="range" class="range" data-value="render_distance"
+                           min="2" max="16" step="1"/>
+                    <span class="value">{{ render_distance }}</span>
+                </div>
+            </div>
+
+            <div class="row">
+                <label>VSync</label>
+                <div class="control">
+                    <input type="checkbox" class="checkbox" data-checked="vsync"/>
+                </div>
+            </div>
+
+            <div class="row">
+                <label>Screen mode</label>
+                <div class="control">
+                    <select data-value="screen_mode">
+                        <option value="0">Windowed</option>
+                        <option value="1">Fullscreen Windowed</option>
+                        <option value="2">Fullscreen</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row" data-class-disabled="screen_mode == 1">
+                <label>Resolution</label>
+                <div class="control">
+                    <select id="resolution" data-value="resolution"
+                            data-attrif-disabled="screen_mode == 1">
+                    </select>
+                </div>
+            </div>
+
+            <button data-event-click="back">Back</button>
+        </div>
+    </div>
+</body>
+</rml>

@@ -1,10 +1,12 @@
 #include "ui/hud.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <string>
 
-#include <imgui.h>
+#include "render/renderer.hpp"
+#include "render/rml_renderer.hpp"
 
 namespace ekrixi::ui
 {
@@ -13,26 +15,6 @@ namespace
 {
 
 using core::F32;
-
-constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 230);
-constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 160);
-constexpr ImU32 kSlotFill = IM_COL32(0, 0, 0, 120);
-constexpr ImU32 kSlotBorder = IM_COL32(40, 40, 40, 220);
-
-void drawCrosshair(ImDrawList& list, const ImVec2& center)
-{
-    constexpr F32 kArm = 9.0F;
-    constexpr F32 kGap = 2.0F;
-    const auto line = [&](const ImVec2& a, const ImVec2& b)
-    {
-        list.AddLine(a, b, kShadow, 4.0F);
-        list.AddLine(a, b, kWhite, 2.0F);
-    };
-    line({center.x - kArm, center.y}, {center.x - kGap, center.y});
-    line({center.x + kGap, center.y}, {center.x + kArm, center.y});
-    line({center.x, center.y - kArm}, {center.x, center.y - kGap});
-    line({center.x, center.y + kGap}, {center.x, center.y + kArm});
-}
 
 // Edges of a unit cube as pairs of corner indices; bit 0 of a corner index is
 // +X, bit 1 is +Y, bit 2 is +Z.
@@ -49,13 +31,19 @@ constexpr std::array<std::array<int, 2>, 12> kCubeEdges = {{{0, 1},
                                                             {2, 6},
                                                             {3, 7}}};
 
+struct Vec2
+{
+    F32 x = 0.0F;
+    F32 y = 0.0F;
+};
+
 struct Projected
 {
-    ImVec2 pos;
+    Vec2 pos;
     bool visible = false;
 };
 
-Projected project(const std::array<F32, 16>& viewProj, const ImVec2& screen,
+Projected project(const std::array<F32, 16>& viewProj, const Vec2& screen,
                   F32 x, F32 y, F32 z)
 {
     const auto row = [&](std::size_t col)
@@ -113,9 +101,11 @@ bool edgeVisible(const world::RayHit& hit, const world::FaceMask& exposed,
     return false;
 }
 
-void drawOutline(ImDrawList& list, const world::RayHit& hit,
-                 const world::FaceMask& exposed, const render::Camera& camera,
-                 F32 aspect, const ImVec2& screen)
+// Lays the 12 edge elements along the visible edges of the block looked at;
+// the others are hidden.
+void placeOutline(const std::array<Rml::Element*, 12>& elements,
+                  const world::RayHit& hit, const world::FaceMask& exposed,
+                  const render::Camera& camera, F32 aspect, const Vec2& screen)
 {
     std::array<F32, 16> view{};
     std::array<F32, 16> proj{};
@@ -137,27 +127,83 @@ void drawOutline(ImDrawList& list, const world::RayHit& hit,
                        (((i & 4U) != 0U) ? 1.0F + kGrow : -kGrow);
         corners.at(i) = project(viewProj, screen, cx, cy, cz);
     }
-    for (const auto& edge : kCubeEdges)
+    for (std::size_t i = 0; i < kCubeEdges.size(); ++i)
     {
+        const auto& edge = kCubeEdges.at(i);
+        Rml::Element& element = *elements.at(i);
         const Projected& a = corners.at(static_cast<std::size_t>(edge.at(0)));
         const Projected& b = corners.at(static_cast<std::size_t>(edge.at(1)));
-        if (a.visible && b.visible &&
-            edgeVisible(hit, exposed, camera.position(), edge))
+        if (!(a.visible && b.visible &&
+              edgeVisible(hit, exposed, camera.position(), edge)))
         {
-            list.AddLine(a.pos, b.pos, IM_COL32(0, 0, 0, 200), 2.0F);
+            element.SetProperty("display", "none");
+            continue;
         }
+        const F32 dx = b.pos.x - a.pos.x;
+        const F32 dy = b.pos.y - a.pos.y;
+        // The element is 2 px thick and turns around its left-middle point.
+        element.SetProperty("display", "block");
+        element.SetProperty("left", std::to_string(a.pos.x) + "px");
+        element.SetProperty("top", std::to_string(a.pos.y - 1.0F) + "px");
+        element.SetProperty("width", std::to_string(std::hypot(dx, dy)) + "px");
+        element.SetProperty(
+            "transform", "rotate(" + std::to_string(std::atan2(dy, dx)) + "rad)");
     }
 }
 
 } // namespace
 
-void Hud::init(const world::BlockRegistry& registry,
+bool Hud::init(SDL_Window* window, render::Renderer& renderer,
+               const world::BlockRegistry& registry,
                const player::Hotbar& hotbar)
 {
     reset();
+    m_window = window;
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(window, &width, &height);
+    m_context = Rml::CreateContext("hud", Rml::Vector2i(width, height),
+                                   &renderer.uiRenderer());
+    if (m_context == nullptr)
+    {
+        SDL_Log("Failed to create the HUD context");
+        return false;
+    }
+    m_document = m_context->LoadDocument("assets/ui/hud.rml");
+    if (m_document == nullptr)
+    {
+        SDL_Log("Failed to load assets/ui/hud.rml");
+        return false;
+    }
+    m_document->Show();
+
+    m_crosshair = m_document->GetElementById("crosshair");
+    Rml::Element* outline = m_document->GetElementById("outline");
+    if (m_crosshair == nullptr || outline == nullptr)
+    {
+        SDL_Log("assets/ui/hud.rml has no crosshair or outline");
+        return false;
+    }
+    for (Rml::Element*& edge : m_edges)
+    {
+        Rml::ElementPtr element = m_document->CreateElement("div");
+        element->SetClass("edge", true);
+        edge = outline->AppendChild(std::move(element));
+    }
+
     for (std::size_t i = 0; i < player::Hotbar::kSlots; ++i)
     {
+        m_slots.at(i) = m_document->GetElementById("slot" + std::to_string(i));
         const world::BlockId id = hotbar.slot(i);
+        Rml::Element* icon =
+            m_document->GetElementById("icon" + std::to_string(i));
+        if (icon == nullptr)
+        {
+            continue;
+        }
+        // An <img> without a picture draws a white square, so it stays hidden
+        // unless the slot has a block with a texture.
+        icon->SetProperty("display", "none");
         if (id == world::kAir)
         {
             continue;
@@ -167,74 +213,75 @@ void Hud::init(const world::BlockRegistry& registry,
         {
             continue;
         }
-        const std::string& name = registry.textureNames().at(layer - 1U);
-        m_icons.at(i) =
-            render::Texture::load2D("assets/textures/blocks/" + name + ".ktx",
-                                    render::TextureFilter::Point);
+        // A rooted path; RmlRenderer::LoadTexture reads the .ktx.
+        icon->SetAttribute("src", "/assets/textures/blocks/" +
+                                      registry.textureNames().at(layer - 1U) +
+                                      ".ktx");
+        icon->SetProperty("display", "block");
     }
+    return true;
 }
 
 void Hud::reset()
 {
-    for (render::Texture& icon : m_icons)
-    {
-        icon.destroy();
-    }
+    m_context = nullptr;
+    m_document = nullptr;
+    m_crosshair = nullptr;
+    m_slots = {};
+    m_edges = {};
 }
 
-void Hud::draw(const player::Hotbar& hotbar,
+void Hud::resize()
+{
+    if (m_context == nullptr)
+    {
+        return;
+    }
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(m_window, &width, &height);
+    m_context->SetDimensions(Rml::Vector2i(width, height));
+}
+
+void Hud::draw(render::Renderer& renderer, const player::Hotbar& hotbar,
                const std::optional<world::RayHit>& target,
                const world::FaceMask& exposed, const render::Camera& camera,
-               F32 aspect, bool crosshair) const
+               F32 aspect, bool crosshair)
 {
-    ImDrawList& list = *ImGui::GetForegroundDrawList();
-    const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    if (screen.x <= 0.0F || screen.y <= 0.0F)
+    if (m_context == nullptr || m_document == nullptr)
+    {
+        return;
+    }
+    const Rml::Vector2i size = m_context->GetDimensions();
+    if (size.x <= 0 || size.y <= 0)
     {
         return;
     }
 
-    if (crosshair)
+    m_crosshair->SetProperty("display", crosshair ? "block" : "none");
+    if (crosshair && target)
     {
-        drawCrosshair(list, {screen.x * 0.5F, screen.y * 0.5F});
-        if (target)
+        placeOutline(m_edges, *target, exposed, camera, aspect,
+                     {static_cast<F32>(size.x), static_cast<F32>(size.y)});
+    }
+    else
+    {
+        for (Rml::Element* edge : m_edges)
         {
-            drawOutline(list, *target, exposed, camera, aspect, screen);
+            edge->SetProperty("display", "none");
+        }
+    }
+    for (std::size_t i = 0; i < m_slots.size(); ++i)
+    {
+        if (m_slots.at(i) != nullptr)
+        {
+            m_slots.at(i)->SetClass("selected", i == hotbar.selected());
         }
     }
 
-    const F32 slot = std::clamp(screen.y * 0.07F, 32.0F, 72.0F);
-    const F32 gap = slot * 0.08F;
-    const auto count = static_cast<F32>(player::Hotbar::kSlots);
-    const F32 width = (count * slot) + ((count - 1.0F) * gap);
-    const F32 left = (screen.x - width) * 0.5F;
-    const F32 top = screen.y - slot - (screen.y * 0.03F);
-    const F32 pad = slot * 0.12F;
-
-    for (std::size_t i = 0; i < player::Hotbar::kSlots; ++i)
-    {
-        const F32 x = left + (static_cast<F32>(i) * (slot + gap));
-        const ImVec2 min{x, top};
-        const ImVec2 max{x + slot, top + slot};
-        list.AddRectFilled(min, max, kSlotFill);
-        if (m_icons.at(i).valid())
-        {
-            list.AddImage(static_cast<ImTextureID>(m_icons.at(i).imguiId()),
-                          {min.x + pad, min.y + pad},
-                          {max.x - pad, max.y - pad});
-        }
-        if (i == hotbar.selected())
-        {
-            list.AddRect(min, max, kWhite, 0.0F, 0, 4.0F);
-        }
-        else
-        {
-            list.AddRect(min, max, kSlotBorder, 0.0F, 0, 2.0F);
-        }
-        const std::string label = std::to_string(i + 1);
-        list.AddText({min.x + (slot * 0.08F), min.y + (slot * 0.04F)}, kWhite,
-                     label.c_str());
-    }
+    m_context->Update();
+    renderer.beginUi();
+    m_context->Render();
 }
 
 } // namespace ekrixi::ui

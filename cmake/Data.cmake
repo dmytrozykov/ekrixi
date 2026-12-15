@@ -1,14 +1,17 @@
 # ekrixi_copy_data(<target> ASSET_DIR <dir>)
 #
-# Copies the data files the game reads at runtime, <dir>/blocks/*.json, to
-# <build>/assets/blocks/ (next to the executable, like the cooked textures).
+# Copies the data files the game reads at runtime, <dir>/blocks/*.json and
+# everything under <dir>/ui/ (RmlUi documents, style sheets, fonts), to
+# <build>/assets/ (next to the executable, like the cooked textures).
 function(ekrixi_copy_data TARGET)
     cmake_parse_arguments(ARG "" "ASSET_DIR" "" ${ARGN})
     if(NOT ARG_ASSET_DIR)
         message(FATAL_ERROR "ekrixi_copy_data: ASSET_DIR is required")
     endif()
 
-    file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${ARG_ASSET_DIR}/blocks/*.json)
+    file(GLOB_RECURSE sources CONFIGURE_DEPENDS
+        ${ARG_ASSET_DIR}/blocks/*.json
+        ${ARG_ASSET_DIR}/ui/*)
     set(outputs "")
     foreach(src ${sources})
         file(RELATIVE_PATH rel ${ARG_ASSET_DIR} ${src})

@@ -1,8 +1,11 @@
 #include "settings.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <span>
 #include <string>
 
 #include <SDL3/SDL.h>
@@ -46,6 +49,29 @@ void parseScreenMode(const nlohmann::json& json, Settings& settings)
 }
 
 } // namespace
+
+std::vector<std::pair<int, int>> Settings::supportedResolutions()
+{
+    std::vector<std::pair<int, int>> resolutions;
+    int count = 0;
+    SDL_DisplayMode** modes =
+        SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
+    if (modes != nullptr)
+    {
+        for (const SDL_DisplayMode* mode :
+             std::span(modes, static_cast<std::size_t>(count)))
+        {
+            const std::pair<int, int> size{mode->w, mode->h};
+            if (std::ranges::find(resolutions, size) == resolutions.end())
+            {
+                resolutions.push_back(size);
+            }
+        }
+    }
+    SDL_free(static_cast<void*>(modes));
+    std::ranges::sort(resolutions, std::greater<>());
+    return resolutions;
+}
 
 Settings Settings::load()
 {

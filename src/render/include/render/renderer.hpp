@@ -18,6 +18,7 @@ namespace ekrixi::render
 {
 
 class ImGuiBackend;
+class RmlRenderer;
 
 struct RendererDesc
 {
@@ -131,6 +132,16 @@ public:
     // Forwards a window event to the UI. Call for every event.
     void processEvent(const SDL_Event& event);
 
+    // The render interface for an Rml context, which is drawn with
+    // beginUi(). The context must be destroyed before the Renderer.
+    [[nodiscard]] RmlRenderer& uiRenderer() const { return *m_rml; }
+
+    // Starts the RmlUi pass: submits what is drawn so far and sets up the view
+    // for the window's size. Call between beginFrame() and endFrame(), after
+    // the world, then render the context; what it draws lands over the world
+    // and under ImGui.
+    void beginUi();
+
     // Draws the UI and presents the frame.
     void endFrame();
 
@@ -171,6 +182,7 @@ private:
 
     PendingDraw m_pending;
     std::unique_ptr<ImGuiBackend> m_imgui;
+    std::unique_ptr<RmlRenderer> m_rml;
     // The uniform of shaders/pull.sh.
     core::U16 m_pullUniform = kInvalidHandle;
     bool m_initialized = false;

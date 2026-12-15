@@ -127,10 +127,16 @@ void ImGuiBackend::updateTexture(ImTextureData& texture)
     {
     case ImTextureStatus_WantCreate:
     {
+        // Created without data and filled afterwards: bgfx makes a texture
+        // that is created with data immutable, and ImGui keeps adding glyphs
+        // to this one (WantUpdates below).
         const bgfx::TextureHandle handle = bgfx::createTexture2D(
             static_cast<U16>(texture.Width), static_cast<U16>(texture.Height),
             false, 1, bgfx::TextureFormat::RGBA8,
-            BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
+            BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, nullptr);
+        bgfx::updateTexture2D(
+            handle, 0, 0, 0, 0, static_cast<U16>(texture.Width),
+            static_cast<U16>(texture.Height),
             bgfx::copy(texture.GetPixels(),
                        static_cast<U32>(texture.GetSizeInBytes())));
         texture.SetTexID(toTextureId(handle));

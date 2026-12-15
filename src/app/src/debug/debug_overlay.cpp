@@ -444,24 +444,7 @@ bool DebugOverlay::draw(render::Renderer& renderer,
 
         if (m_resolutions.empty())
         {
-            int count = 0;
-            SDL_DisplayMode** modes =
-                SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
-            if (modes != nullptr)
-            {
-                for (const SDL_DisplayMode* mode :
-                     std::span(modes, static_cast<std::size_t>(count)))
-                {
-                    const std::pair<int, int> size{mode->w, mode->h};
-                    if (std::ranges::find(m_resolutions, size) ==
-                        m_resolutions.end())
-                    {
-                        m_resolutions.push_back(size);
-                    }
-                }
-            }
-            SDL_free(static_cast<void*>(modes));
-            std::ranges::sort(m_resolutions, std::greater<>());
+            m_resolutions = Settings::supportedResolutions();
         }
         const std::string current = std::to_string(settings.width) + " x " +
                                     std::to_string(settings.height);

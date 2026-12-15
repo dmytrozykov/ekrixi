@@ -2,6 +2,7 @@
 #define EKRIXI_GAME_HPP
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 
@@ -14,6 +15,7 @@
 #include "render/render.hpp"
 #include "settings.hpp"
 #include "ui/hud.hpp"
+#include "ui/menu.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk_renderer.hpp"
 #include "world/raycast.hpp"
@@ -23,8 +25,17 @@
 namespace ekrixi
 {
 
-// The game: an infinite world you walk around in (or fly, from the debug
-// overlay).
+// Where the player is: in a menu with no world, in the world, or in the world
+// with the pause menu open.
+enum class GameState : std::uint8_t
+{
+    MainMenu,
+    Playing,
+    Paused,
+};
+
+// The game: starts at the main menu; Play drops you into an infinite world you
+// walk around in (or fly, from the debug overlay).
 class Game final : public core::Application
 {
 public:
@@ -39,6 +50,16 @@ protected:
     void onShutdown() override;
 
 private:
+    // Escape: opens the pause menu, or goes back one menu.
+    void handleEscape();
+    // Starts a world and plays in it.
+    void startGame();
+    void pauseGame();
+    void resumeGame();
+    // Throws the world away and shows the main menu.
+    void enterMainMenu();
+    // Does what the player chose in the menu, if anything.
+    void applyMenuAction();
     // Replaces the world with a new one from m_setup and puts the player back
     // above its spawn.
     void generateWorld();
@@ -70,6 +91,8 @@ private:
     std::unique_ptr<world::ChunkRenderer> m_chunkRenderer;
 
     Settings m_settings;
+    GameState m_state = GameState::MainMenu;
+    ui::Menu m_menu;
     Settings m_prevScreenSettings; // For detecting changes
     world::BlockRegistry m_blocks;
     world::WorldSetup m_setup;
@@ -91,6 +114,8 @@ private:
     bool m_flying = false; // the mode last applied; see updateMode()
 #if EKRIXI_DEBUG_OVERLAY
     debug::DebugOverlay m_debugOverlay;
+    // Toggled with F2.
+    bool m_showDebug = false;
 #endif
 };
 

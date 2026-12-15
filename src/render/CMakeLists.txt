@@ -11,6 +11,7 @@ add_library(ekrixi_render STATIC
     src/render/mesh.cpp
     src/render/range_allocator.cpp
     src/render/renderer.cpp
+    src/render/rml_renderer.cpp
     src/render/shader.cpp
     src/render/texture.cpp
 )
@@ -32,9 +33,10 @@ target_include_directories(ekrixi_render PRIVATE src)
 
 # bx is public because Camera exposes bx::Vec3; bgfx and bimg stay private.
 # imgui is public because the app builds its UI with it directly; Renderer owns
-# the context and the frame.
+# the context and the frame. RmlUi is public because RmlRenderer is an
+# Rml::RenderInterface that the app hands to its Rml context.
 target_link_libraries(ekrixi_render
-    PUBLIC ekrixi_core bgfx::bx imgui::imgui
+    PUBLIC ekrixi_core bgfx::bx imgui::imgui RmlUi::RmlUi
     PRIVATE bgfx::bgfx bgfx::bimg
 )
 
