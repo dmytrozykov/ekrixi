@@ -1,4 +1,5 @@
 {
+  "hand_breakable": false,
   "material": "soil",
   "textures": {
     "all": "dirt"

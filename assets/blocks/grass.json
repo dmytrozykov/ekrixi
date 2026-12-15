@@ -1,4 +1,5 @@
 {
+  "hand_breakable": false,
   "material": "soil",
   "textures": {
     "top": "grass_top",
