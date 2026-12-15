@@ -14,7 +14,13 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 include(Shaders)
 include(Textures)
 
-add_executable(ekrixi src/main.cpp src/assets/texture_cache.cpp)
+add_executable(ekrixi
+    src/main.cpp
+    src/assets/texture_cache.cpp
+    src/controls/free_fly_controller.cpp
+    src/controls/input_state.cpp
+    src/render/camera.cpp
+)
 
 ekrixi_compile_shaders(ekrixi SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders)
 ekrixi_compile_textures(ekrixi ASSET_DIR ${CMAKE_SOURCE_DIR}/assets)
