@@ -41,7 +41,7 @@ public:
     // `name` is a vec4 uniform in the shader.
     void setVector(std::string_view name, const Vec4& value);
 
-    void setState(const RenderState& state) { m_state = state; }
+    void setState(const RenderState& state);
 
     [[nodiscard]] const RenderState& state() const { return m_state; }
 
@@ -66,6 +66,9 @@ private:
 
     const Shader* m_shader = nullptr;
     RenderState m_state;
+    // Renewed by every change, from a counter shared by all materials, so the
+    // Renderer can tell whether what it bound for an earlier draw still holds.
+    core::U32 m_revision = 0;
     std::vector<TextureSlot> m_textures;
     std::vector<VectorParam> m_vectors;
 };

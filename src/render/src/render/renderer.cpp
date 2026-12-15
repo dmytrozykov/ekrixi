@@ -247,24 +247,14 @@ const typename Entries::value_type* findByName(const Entries& entries,
 
 } // namespace
 
-// Draws through bgfx's global state, so it is not const in spirit.
-// NOLINTNEXTLINE(readability-make-member-function-const)
-void Renderer::drawMesh(const Mesh& mesh, const Material& material,
-                        const Mat4& transform,
-                        const MaterialPropertyBlock* overrides)
+bool Renderer::canDraw(const Material& material)
 {
-    if (mesh.empty() || material.m_shader == nullptr ||
-        !material.m_shader->valid())
-    {
-        return;
-    }
+    return material.m_shader != nullptr && material.m_shader->valid();
+}
 
-    bgfx::setTransform(transform.m.data());
-    bgfx::setVertexBuffer(0, bgfx::VertexBufferHandle{mesh.m_vertexBuffer});
-    // bgfx's own wireframe flag would outline the UI too, so draw the edges.
-    bgfx::setIndexBuffer(bgfx::IndexBufferHandle{
-        m_wireframe ? mesh.m_lineIndexBuffer : mesh.m_indexBuffer});
-
+void Renderer::bindMaterial(const Material& material,
+                            const MaterialPropertyBlock* overrides) const
+{
     U32 stage = 0;
     for (const auto& slot : material.m_textures)
     {
@@ -297,11 +287,87 @@ void Renderer::drawMesh(const Mesh& mesh, const Material& material,
         state |= BGFX_STATE_PT_LINES;
     }
     bgfx::setState(state);
-    bgfx::submit(kMainView, bgfx::ProgramHandle{material.m_shader->m_program});
+}
+
+void Renderer::flushDraw(bool keepMaterial)
+{
+    if (!m_pending.active)
+    {
+        return;
+    }
+    // Keeping the bindings and state also keeps the draw's uniforms: bgfx
+    // only moves past them when it discards the state.
+    constexpr U8 kKeepMaterial =
+        BGFX_DISCARD_ALL & ~(BGFX_DISCARD_BINDINGS | BGFX_DISCARD_STATE);
+    bgfx::submit(kMainView, bgfx::ProgramHandle{m_pending.program}, 0,
+                 keepMaterial ? kKeepMaterial : BGFX_DISCARD_ALL);
+    m_pending.active = false;
+}
+
+void Renderer::beginDraw(const Material& material,
+                         const MaterialPropertyBlock* overrides,
+                         const Mat4& transform)
+{
+    // A block can change between draws without bgfx or us knowing, so draws
+    // with one always bind their own values.
+    const bool sameMaterial = m_pending.active && m_pending.shareable &&
+                              overrides == nullptr &&
+                              m_pending.material == &material &&
+                              m_pending.revision == material.m_revision &&
+                              m_pending.wireframe == m_wireframe;
+    flushDraw(sameMaterial);
+    if (!sameMaterial)
+    {
+        bindMaterial(material, overrides);
+    }
+    bgfx::setTransform(transform.m.data());
+    m_pending = {.active = true,
+                 .shareable = overrides == nullptr,
+                 .wireframe = m_wireframe,
+                 .program = material.m_shader->m_program,
+                 .material = &material,
+                 .revision = material.m_revision};
+}
+
+void Renderer::drawMesh(const Mesh& mesh, const Material& material,
+                        const Mat4& transform,
+                        const MaterialPropertyBlock* overrides)
+{
+    if (mesh.empty() || !canDraw(material))
+    {
+        return;
+    }
+
+    beginDraw(material, overrides, transform);
+    bgfx::setVertexBuffer(0, bgfx::VertexBufferHandle{mesh.m_vertexBuffer});
+    // bgfx's own wireframe flag would outline the UI too, so draw the edges.
+    bgfx::setIndexBuffer(bgfx::IndexBufferHandle{
+        m_wireframe ? mesh.m_lineIndexBuffer : mesh.m_indexBuffer});
+}
+
+void Renderer::drawMesh(const PooledMesh& mesh, const Material& material,
+                        const Mat4& transform,
+                        const MaterialPropertyBlock* overrides)
+{
+    if (mesh.empty() || !canDraw(material))
+    {
+        return;
+    }
+
+    beginDraw(material, overrides, transform);
+    bgfx::setVertexBuffer(0,
+                          bgfx::DynamicVertexBufferHandle{mesh.m_vertexBuffer},
+                          mesh.m_firstVertex, mesh.m_vertexCount);
+    // The edges follow the triangles in the pool, twice as many indices.
+    bgfx::setIndexBuffer(
+        bgfx::DynamicIndexBufferHandle{mesh.m_indexBuffer},
+        m_wireframe ? mesh.m_firstIndex + mesh.m_indexCount : mesh.m_firstIndex,
+        m_wireframe ? mesh.m_indexCount * 2 : mesh.m_indexCount);
 }
 
 void Renderer::endFrame()
 {
+    flushDraw(false);
     m_imgui->render();
     bgfx::frame();
 }

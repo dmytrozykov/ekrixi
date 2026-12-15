@@ -8,6 +8,7 @@
 #include "render/material.hpp"
 #include "render/material_property_block.hpp"
 #include "render/mesh.hpp"
+#include "render/mesh_pool.hpp"
 #include "render/types.hpp"
 
 struct SDL_Window;
@@ -87,7 +88,17 @@ public:
     // replaces some of the material's values for this draw only. Does nothing
     // for an empty mesh. The mesh, material and everything they refer to must
     // stay alive until endFrame().
+    //
+    // Draws in a row with the same material and no overrides share its
+    // texture bindings, uniforms and state rather than setting them again;
+    // drawing them one after another is cheapest.
     void drawMesh(const Mesh& mesh, const Material& material,
+                  const Mat4& transform,
+                  const MaterialPropertyBlock* overrides = nullptr);
+
+    // The same for a mesh kept in a MeshPool. Meshes of one pool page also
+    // share their buffers.
+    void drawMesh(const PooledMesh& mesh, const Material& material,
                   const Mat4& transform,
                   const MaterialPropertyBlock* overrides = nullptr);
 
@@ -104,6 +115,35 @@ public:
     [[nodiscard]] FrameStats stats() const;
 
 private:
+    // The last draw, set up in bgfx but not submitted yet: whether it can
+    // leave its material bound depends on the draw after it.
+    struct PendingDraw
+    {
+        bool active = false;
+        // Drawn without overrides, so its material's values are bound as is.
+        bool shareable = false;
+        bool wireframe = false;
+        core::U16 program = kInvalidHandle;
+        const Material* material = nullptr;
+        core::U32 revision = 0;
+    };
+
+    [[nodiscard]] static bool canDraw(const Material& material);
+
+    void bindMaterial(const Material& material,
+                      const MaterialPropertyBlock* overrides) const;
+
+    // Submits the pending draw, if any; `keepMaterial` leaves its textures,
+    // uniforms and state set for the next draw.
+    void flushDraw(bool keepMaterial);
+
+    // Submits the previous draw and sets up the material and transform of a
+    // new one; the caller then sets its buffers.
+    void beginDraw(const Material& material,
+                   const MaterialPropertyBlock* overrides,
+                   const Mat4& transform);
+
+    PendingDraw m_pending;
     std::unique_ptr<ImGuiBackend> m_imgui;
     bool m_initialized = false;
     core::U32 m_resetFlags = 0;

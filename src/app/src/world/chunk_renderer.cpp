@@ -36,6 +36,8 @@ static_assert(sizeof(ChunkVertex) == 28,
 
 } // namespace
 
+ChunkRenderer::ChunkRenderer() : m_pool(chunkLayout()) {}
+
 bool ChunkRenderer::init(const BlockRegistry& registry)
 {
     m_shader = render::Shader::load("chunk");
@@ -71,8 +73,8 @@ void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
         return;
     }
 
-    render::Mesh& mesh = m_meshes[position];
-    if (!mesh.upload<ChunkVertex>(data.vertices, chunkLayout(), data.indices))
+    render::PooledMesh& mesh = m_meshes[position];
+    if (!m_pool.upload<ChunkVertex>(mesh, data.vertices, data.indices))
     {
         SDL_Log("Failed to upload the mesh of chunk (%d, %d, %d)",
                 static_cast<int>(position.x), static_cast<int>(position.y),

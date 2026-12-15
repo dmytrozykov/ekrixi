@@ -11,15 +11,16 @@
 namespace ekrixi::world
 {
 
-// Draws chunks: keeps one GPU mesh per chunk, plus the shader, block texture
-// array and material they all share. It is the world's side of the render
-// module and the only place that knows how a chunk vertex is laid out.
+// Draws chunks: keeps one GPU mesh per chunk, all in one shared MeshPool,
+// plus the shader, block texture array and material they all share. It is the
+// world's side of the render module and the only place that knows how a chunk
+// vertex is laid out.
 //
 // Must be created after the render::Renderer and destroyed before it.
 class ChunkRenderer
 {
 public:
-    ChunkRenderer() = default;
+    ChunkRenderer();
     ~ChunkRenderer() = default;
 
     ChunkRenderer(const ChunkRenderer&) = delete;
@@ -47,11 +48,12 @@ public:
 
 private:
     // Declared so that, destroyed in reverse order, the material goes before
-    // the shader and texture it refers to.
+    // the shader and texture it refers to, and the meshes before their pool.
     render::Shader m_shader;
     render::Texture m_textures;
     render::Material m_material;
-    std::unordered_map<ChunkPos, render::Mesh, ChunkPosHash> m_meshes;
+    render::MeshPool m_pool;
+    std::unordered_map<ChunkPos, render::PooledMesh, ChunkPosHash> m_meshes;
 };
 
 } // namespace ekrixi::world
