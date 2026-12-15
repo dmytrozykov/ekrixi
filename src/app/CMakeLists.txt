@@ -35,7 +35,9 @@ endif()
 # or GPU, a library so the tests can link it.
 add_library(ekrixi_gameplay STATIC
     src/gameplay/break_progress.cpp
+    src/gameplay/camera_bob.cpp
     src/gameplay/drop_world.cpp
+    src/gameplay/health.cpp
     src/gameplay/inventory.cpp
 )
 

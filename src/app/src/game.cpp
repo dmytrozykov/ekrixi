@@ -79,7 +79,7 @@ bool Game::onInit()
         return false;
     }
     // The HUD borrows the menu's RmlUi setup.
-    if (!m_hud.init(window(), *m_renderer, m_blocks, m_inventory))
+    if (!m_hud.init(window(), *m_renderer, m_blocks, m_inventory, m_health))
     {
         return false;
     }
@@ -412,11 +412,27 @@ void Game::updateWalk(F32 dt)
     m_player.update(dt, motion, m_camera.yaw(),
                     [&world](core::I32 x, core::I32 y, core::I32 z)
                     { return world.isSolid(x, y, z); });
+    m_health.damage(gameplay::fallDamage(m_player.takeLanding()));
+    if (m_health.dead())
+    {
+        m_health.reset();
+        m_bob = {};
+        m_breaking.reset();
+        m_player.setPosition(findSpawn());
+    }
     const auto& feet = m_player.position();
     m_camera.setPosition({static_cast<F32>(feet[0]),
                           static_cast<F32>(feet[1] + m_player.eyeHeight()),
                           static_cast<F32>(feet[2])});
-    updateEdit(dt);
+    updateEdit(dt); // aims from the real eye position
+
+    // Sway the view after aiming; the next frame starts from the real eye
+    // again.
+    const auto& vel = m_player.velocity();
+    const auto bob = m_bob.update(
+        dt, static_cast<F32>(std::hypot(vel[0], vel[2])), m_player.onGround());
+    m_camera.translate(bx::add(bx::mul(m_camera.right(), bob.right),
+                               bx::Vec3{0.0F, bob.up, 0.0F}));
 }
 
 void Game::updateEdit(F32 dt)
@@ -527,6 +543,7 @@ void Game::generateWorld()
     m_chunkRenderer->clear();
     m_hud.setInventoryOpen(false);
     m_inventory = {};
+    m_health.reset();
     m_breaking.reset();
     m_drops.clear();
     m_particles.clear();

@@ -9,6 +9,7 @@
 #include <RmlUi/Core/EventListener.h>
 #include <SDL3/SDL.h>
 
+#include "gameplay/health.hpp"
 #include "gameplay/inventory.hpp"
 #include "render/camera.hpp"
 #include "world/block_registry.hpp"
@@ -23,21 +24,21 @@ namespace ekrixi::ui
 {
 
 // What is drawn over the world while playing: a crosshair, the outline of the
-// block looked at and the hotbar. An RmlUi document (assets/ui/hud.rml) in a
-// context of its own, so Menu must be initialised first (it sets RmlUi up and
-// shuts it down, which also frees the context). Draw it between
-// Renderer::beginFrame() and endFrame(), before the menu.
+// block looked at, the hotbar and the health bar over it. An RmlUi document
+// (assets/ui/hud.rml) in a context of its own, so Menu must be initialised
+// first (it sets RmlUi up and shuts it down, which also frees the context).
+// Draw it between Renderer::beginFrame() and endFrame(), before the menu.
 class Hud
 {
 public:
     // Loads the documents. Slot icons show the top face of each block; they
     // are refreshed in draw() whenever the inventory changes, and dragging one
-    // slot onto another in the inventory screen changes `inventory`. Both
-    // `registry` and `inventory` must outlive the Hud. False (and logged) if
-    // loading fails.
+    // slot onto another in the inventory screen changes `inventory`. The bar
+    // above the hotbar shows `health`. `registry`, `inventory` and `health`
+    // must outlive the Hud. False (and logged) if loading fails.
     bool init(SDL_Window* window, render::Renderer& renderer,
               const world::BlockRegistry& registry,
-              gameplay::Inventory& inventory);
+              gameplay::Inventory& inventory, const gameplay::Health& health);
 
     // Forgets the documents. Does not touch RmlUi, whose shutdown frees them.
     void reset();
@@ -95,6 +96,7 @@ private:
     SDL_Window* m_window = nullptr;
     const world::BlockRegistry* m_registry = nullptr;
     gameplay::Inventory* m_inventory = nullptr;
+    const gameplay::Health* m_health = nullptr;
     // Version of the inventory last shown; empty before the first draw.
     std::optional<core::U32> m_shownVersion;
     Rml::Context* m_context = nullptr;
@@ -102,6 +104,12 @@ private:
     Rml::ElementDocument* m_inventoryDocument = nullptr;
     Rml::Element* m_crosshair = nullptr;
     Rml::Element* m_hotbar = nullptr;
+    Rml::Element* m_healthBar = nullptr;
+    Rml::Element* m_healthFill = nullptr;
+    Rml::Element* m_healthFlash = nullptr;
+    int m_lastHealth = -1;      // health at the last draw; -1 before
+    core::U64 m_flashStart = 0; // SDL_GetTicks() when health last dropped
+    bool m_flashing = false;
     bool m_inventoryOpen = false;
     DropListener m_dropListener;
     std::array<SlotView, gameplay::Inventory::kHotbar> m_hotbarSlots{};

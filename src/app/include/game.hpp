@@ -12,7 +12,9 @@
 #include "core/application.hpp"
 #include "debug/debug_overlay.hpp"
 #include "gameplay/break_progress.hpp"
+#include "gameplay/camera_bob.hpp"
 #include "gameplay/drop_world.hpp"
+#include "gameplay/health.hpp"
 #include "gameplay/inventory.hpp"
 #include "player/player.hpp"
 #include "render/render.hpp"
@@ -115,6 +117,8 @@ private:
     std::unique_ptr<controls::WalkController> m_walk;
     player::Player m_player;
     gameplay::Inventory m_inventory;
+    gameplay::Health m_health;
+    gameplay::CameraBob m_bob;
     gameplay::BreakProgress m_breaking;
     gameplay::DropWorld m_drops;
     render::ParticleSystem m_particles;

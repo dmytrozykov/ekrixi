@@ -33,17 +33,14 @@
     height: 76%;
 }
 
-.slot span
-{
-    position: absolute;
-    left: 8%;
-    top: 2%;
-}
-
+/* Item count: big, bold and outlined so it reads over any block texture. */
 .slot span.count
 {
-    left: auto;
-    top: auto;
-    right: 8%;
-    bottom: 2%;
+    position: absolute;
+    right: 6%;
+    bottom: 0%;
+    font-size: 20px;
+    font-weight: bold;
+    color: #ffffff;
+    font-effect: outline(2px #000000e0);
 }

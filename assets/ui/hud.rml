@@ -59,8 +59,52 @@
             bottom: 3%;
             width: 100%;
             display: flex;
+            flex-direction: column;
+        }
+
+        #slots
+        {
+            display: flex;
             flex-direction: row;
             justify-content: center;
+            width: 100%;
+        }
+
+        #health
+        {
+            position: relative;
+            box-sizing: border-box;
+            /* Left edge and width are set from the slots' by Hud::draw. */
+            width: 0px;
+            height: 1.4vh;
+            min-height: 10px;
+            margin-bottom: 0.8vh;
+            background-color: #00000078;
+            border: 2px #282828dc;
+        }
+
+        /* Fills the bar's inside from the left; its width is set in pixels by
+           Hud::draw (percentages do not resolve here). */
+        /* A white pulse over the bar when health drops; its alpha is set by
+           Hud::draw. */
+        #health-flash
+        {
+            position: absolute;
+            left: 0px;
+            top: 0px;
+            right: 0px;
+            bottom: 0px;
+            background-color: #ffffff00;
+        }
+
+        #health-fill
+        {
+            position: absolute;
+            left: 0px;
+            top: 0px;
+            bottom: 0px;
+            width: 0px;
+            background-color: #e03030;
         }
     </style>
 </head>
@@ -73,15 +117,18 @@
     </div>
     <div id="outline"></div>
     <div id="hotbar">
-        <div class="slot" id="slot0"><img id="icon0"/><span>1</span><span class="count" id="count0"></span></div>
-        <div class="slot" id="slot1"><img id="icon1"/><span>2</span><span class="count" id="count1"></span></div>
-        <div class="slot" id="slot2"><img id="icon2"/><span>3</span><span class="count" id="count2"></span></div>
-        <div class="slot" id="slot3"><img id="icon3"/><span>4</span><span class="count" id="count3"></span></div>
-        <div class="slot" id="slot4"><img id="icon4"/><span>5</span><span class="count" id="count4"></span></div>
-        <div class="slot" id="slot5"><img id="icon5"/><span>6</span><span class="count" id="count5"></span></div>
-        <div class="slot" id="slot6"><img id="icon6"/><span>7</span><span class="count" id="count6"></span></div>
-        <div class="slot" id="slot7"><img id="icon7"/><span>8</span><span class="count" id="count7"></span></div>
-        <div class="slot" id="slot8"><img id="icon8"/><span>9</span><span class="count" id="count8"></span></div>
+        <div id="health"><div id="health-fill"></div><div id="health-flash"></div></div>
+        <div id="slots">
+        <div class="slot" id="slot0"><img id="icon0"/><span class="count" id="count0"></span></div>
+        <div class="slot" id="slot1"><img id="icon1"/><span class="count" id="count1"></span></div>
+        <div class="slot" id="slot2"><img id="icon2"/><span class="count" id="count2"></span></div>
+        <div class="slot" id="slot3"><img id="icon3"/><span class="count" id="count3"></span></div>
+        <div class="slot" id="slot4"><img id="icon4"/><span class="count" id="count4"></span></div>
+        <div class="slot" id="slot5"><img id="icon5"/><span class="count" id="count5"></span></div>
+        <div class="slot" id="slot6"><img id="icon6"/><span class="count" id="count6"></span></div>
+        <div class="slot" id="slot7"><img id="icon7"/><span class="count" id="count7"></span></div>
+        <div class="slot" id="slot8"><img id="icon8"/><span class="count" id="count8"></span></div>
+        </div>
     </div>
 </body>
 </rml>

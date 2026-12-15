@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace ekrixi::player
 {
@@ -54,6 +55,13 @@ void Player::setPosition(const std::array<F64, 3>& feet)
     m_vel = {};
     m_jumpTimer = 0.0;
     m_onGround = false;
+    m_fallPeak = feet[1];
+    m_landedFall = 0.0;
+}
+
+F64 Player::takeLanding()
+{
+    return std::exchange(m_landedFall, 0.0);
 }
 
 void Player::update(F32 dt, const controls::WalkMotion& motion, F32 yaw,
@@ -71,6 +79,12 @@ void Player::update(F32 dt, const controls::WalkMotion& motion, F32 yaw,
 void Player::step(F64 dt, const controls::WalkMotion& motion, F64 yaw,
                   const SolidQuery& isSolid)
 {
+    if (m_onGround)
+    {
+        m_fallPeak = m_pos.at(1);
+    }
+    const bool wasOnGround = m_onGround;
+
     // Horizontal: head for the wanted velocity.
     const F64 forwardX = std::sin(yaw);
     const F64 forwardZ = std::cos(yaw);
@@ -138,6 +152,14 @@ void Player::step(F64 dt, const controls::WalkMotion& motion, F64 yaw,
     // Same order as Minecraft: Y, then X, then Z.
     const bool blockedY = moveAxis(1, dy, isSolid);
     m_onGround = blockedY && dy < 0.0;
+    if (!m_onGround)
+    {
+        m_fallPeak = std::max(m_fallPeak, m_pos.at(1));
+    }
+    else if (!wasOnGround)
+    {
+        m_landedFall += m_fallPeak - m_pos.at(1);
+    }
     if (blockedY)
     {
         m_vel.at(1) = 0.0;

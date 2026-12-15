@@ -5,11 +5,13 @@ add_executable(ekrixi_tests
     basic_generator_test.cpp
     block_registry_test.cpp
     break_progress_test.cpp
+    camera_bob_test.cpp
     chunk_mesher_test.cpp
     drop_world_test.cpp
     chunk_test.cpp
     flat_generator_test.cpp
     frustum_test.cpp
+    health_test.cpp
     key_bindings_test.cpp
     inventory_test.cpp
     noise_test.cpp

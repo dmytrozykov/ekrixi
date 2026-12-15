@@ -51,6 +51,11 @@ public:
 
     [[nodiscard]] bool onGround() const { return m_onGround; }
 
+    // How many blocks the player dropped in the landings since the last call
+    // (from the highest point to the ground), then forgets them. A jump's own
+    // height counts too: about 1.25 blocks.
+    [[nodiscard]] core::F64 takeLanding();
+
     // Whether the body overlaps the unit cube of block (x, y, z).
     [[nodiscard]] bool intersectsCell(core::I32 x, core::I32 y,
                                       core::I32 z) const;
@@ -87,6 +92,8 @@ private:
     std::array<core::F64, 3> m_pos{};
     std::array<core::F64, 3> m_vel{};
     core::F64 m_jumpTimer = 0.0;
+    core::F64 m_fallPeak = 0.0; // highest feet height since last on the ground
+    core::F64 m_landedFall = 0.0; // blocks fallen in landings not yet taken
     bool m_onGround = false;
 };
 

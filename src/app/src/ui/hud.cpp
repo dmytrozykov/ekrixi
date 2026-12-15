@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <string>
 
 #include <RmlUi/Core/Event.h>
@@ -159,12 +160,13 @@ void placeOutline(const std::array<Rml::Element*, 12>& elements,
 
 bool Hud::init(SDL_Window* window, render::Renderer& renderer,
                const world::BlockRegistry& registry,
-               gameplay::Inventory& inventory)
+               gameplay::Inventory& inventory, const gameplay::Health& health)
 {
     reset();
     m_window = window;
     m_registry = &registry;
     m_inventory = &inventory;
+    m_health = &health;
     m_dropListener.inventory = &inventory;
     int width = 0;
     int height = 0;
@@ -186,10 +188,16 @@ bool Hud::init(SDL_Window* window, render::Renderer& renderer,
 
     m_crosshair = m_document->GetElementById("crosshair");
     m_hotbar = m_document->GetElementById("hotbar");
+    m_healthFill = m_document->GetElementById("health-fill");
+    m_healthBar = m_document->GetElementById("health");
+    m_healthFlash = m_document->GetElementById("health-flash");
     Rml::Element* outline = m_document->GetElementById("outline");
-    if (m_crosshair == nullptr || outline == nullptr || m_hotbar == nullptr)
+    if (m_crosshair == nullptr || outline == nullptr || m_hotbar == nullptr ||
+        m_healthFill == nullptr || m_healthBar == nullptr ||
+        m_healthFlash == nullptr)
     {
-        SDL_Log("assets/ui/hud.rml has no crosshair or outline");
+        SDL_Log("assets/ui/hud.rml lacks the crosshair, outline, hotbar or "
+                "health bar");
         return false;
     }
     for (Rml::Element*& edge : m_edges)
@@ -309,6 +317,12 @@ void Hud::reset()
     m_inventoryDocument = nullptr;
     m_crosshair = nullptr;
     m_hotbar = nullptr;
+    m_healthFill = nullptr;
+    m_healthBar = nullptr;
+    m_healthFlash = nullptr;
+    m_lastHealth = -1;
+    m_flashing = false;
+    m_health = nullptr;
     m_registry = nullptr;
     m_inventory = nullptr;
     m_inventoryOpen = false;
@@ -395,6 +409,42 @@ void Hud::draw(render::Renderer& renderer,
         refreshSlots();
         m_shownVersion = m_inventory->version();
     }
+
+    // The bar spans the slots, wherever the layout put them.
+    Rml::Element& first = *m_hotbarSlots.front().frame;
+    Rml::Element& last = *m_hotbarSlots.back().frame;
+    const F32 left = first.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    const F32 right = last.GetAbsoluteOffset(Rml::BoxArea::Border).x +
+                      last.GetBox().GetSize(Rml::BoxArea::Border).x;
+    if (right > left)
+    {
+        m_healthBar->SetProperty("margin-left", std::to_string(left) + "px");
+        m_healthBar->SetProperty("width", std::to_string(right - left) + "px");
+    }
+    const F32 inner = m_healthBar->GetBox().GetSize(Rml::BoxArea::Content).x;
+    m_healthFill->SetProperty(
+        "width", std::to_string(inner * m_health->fraction()) + "px");
+
+    // Pulse white, fading out, whenever health drops.
+    constexpr F32 kFlashMs = 450.0F;
+    if (m_lastHealth >= 0 && m_health->current() < m_lastHealth)
+    {
+        m_flashStart = SDL_GetTicks();
+        m_flashing = true;
+    }
+    m_lastHealth = m_health->current();
+    F32 flash = 0.0F;
+    if (m_flashing)
+    {
+        const F32 t =
+            static_cast<F32>(SDL_GetTicks() - m_flashStart) / kFlashMs;
+        flash = std::clamp(1.0F - t, 0.0F, 1.0F);
+        m_flashing = flash > 0.0F;
+    }
+    std::array<char, 16> color{};
+    std::snprintf(color.data(), color.size(), "#ffffff%02x",
+                  static_cast<unsigned>(flash * flash * 220.0F));
+    m_healthFlash->SetProperty("background-color", color.data());
 
     m_context->Update();
     renderer.beginUi();
