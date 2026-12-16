@@ -1,33 +1,22 @@
 #ifndef EKRIXI_GAME_HPP
 #define EKRIXI_GAME_HPP
 
-#include <array>
 #include <cstdint>
 #include <memory>
-#include <optional>
-#include <random>
-#include <string>
 
-#include "controls/free_fly_controller.hpp"
-#include "controls/walk_controller.hpp"
 #include "core/application.hpp"
 #include "core/job_pool.hpp"
 #include "debug/debug_overlay.hpp"
-#include "gameplay/break_progress.hpp"
-#include "gameplay/camera_bob.hpp"
-#include "gameplay/drop_world.hpp"
-#include "gameplay/health.hpp"
-#include "gameplay/inventory.hpp"
-#include "gameplay/tree_fall.hpp"
-#include "player/player.hpp"
+#include "game_session.hpp"
+#include "interaction_system.hpp"
+#include "player/player_controller.hpp"
 #include "render/render.hpp"
 #include "settings.hpp"
 #include "ui/hud.hpp"
 #include "ui/menu.hpp"
 #include "world/block_registry.hpp"
-#include "world/raycast.hpp"
-#include "world/world.hpp"
 #include "world/world_setup.hpp"
+#include "world_effects.hpp"
 #include "world_renderer/world_render_system.hpp"
 
 namespace ekrixi
@@ -74,38 +63,8 @@ private:
     // Replaces the world with a new one from m_setup and puts the player back
     // above its spawn.
     void generateWorld();
-    // Where the player starts: feet position above the nearest dry land.
-    [[nodiscard]] std::array<core::F64, 3> findSpawn() const;
-    // Switches between walking and flying when the setting changed.
-    void updateMode();
-    // Walking: turns the view, moves the player and puts the camera at its
-    // eyes.
+    // Walking: moves the player, then lets them act on what they look at.
     void updateWalk(core::F32 dt);
-    // Walking: selects hotbar slots, finds the block looked at, breaks it
-    // while the left button is held and places the selected block on a click
-    // (a held right button repeats).
-    void updateEdit(core::F32 dt);
-    // Breaks the block in `cell`: its drop, its debris, and whatever stood on
-    // it that needs it.
-    void breakBlock(const gameplay::Cell& cell);
-    // How many times longer chopping the block in `cell` takes for the tree it
-    // is part of: 1 for anything but a trunk, more the taller the tree.
-    [[nodiscard]] core::F32 chopFactor(const gameplay::Cell& cell) const;
-    // Cuts down the whole tree that the trunk block in `cell` belongs to: it
-    // stops being blocks and tips over as one piece.
-    void fellTree(const gameplay::Cell& cell);
-    // A felled tree has come to rest: it breaks into logs, leaves and sticks.
-    void landTree(const gameplay::FallingTree& tree);
-    // Leaves drifting down from the trees near the camera.
-    void updateLeaves(core::F32 dt);
-    // Throws out what breaking `block` gives, if the chance says so.
-    void spawnDrop(world::BlockId block, const gameplay::Cell& cell);
-    // Moves the items that dropped from broken blocks, and picks them up.
-    void updateDrops(core::F32 dt);
-    // Throws the pieces of the block that just broke in `cell` out of it.
-    void spawnDebris(world::BlockId block, const gameplay::Cell& cell);
-    // Flying: moves the camera directly.
-    void updateFly(core::F32 dt);
     // The camera must see as far as the world is loaded.
     void updateClipPlanes();
     // Tells the world render system where the water is and clears to the water
@@ -129,34 +88,14 @@ private:
     // After m_blocks, which the jobs read.
     core::JobPool m_jobs;
     world::WorldSetup m_setup;
-    // Null until the player generates one from the World tab.
-    std::unique_ptr<world::World> m_world;
+    // After m_jobs and m_setup, which its world uses.
+    GameSession m_session;
     debug::FrameTimings m_timings;
-    render::Camera m_camera;
-    std::unique_ptr<controls::FreeFlyController> m_controller;
-    std::unique_ptr<controls::WalkController> m_walk;
-    player::Player m_player;
-    gameplay::Inventory m_inventory;
-    gameplay::Health m_health;
-    gameplay::CameraBob m_bob;
-    gameplay::BreakProgress m_breaking;
-    gameplay::DropWorld m_drops;
-    render::ParticleSystem m_particles;
-    // Leaves that drift down under trees, apart from the debris so that
-    // neither crowds out the other.
-    render::ParticleSystem m_leafParticles;
-    gameplay::TreeFalls m_treeFalls;
-    std::mt19937 m_debrisRandom{1};
+    // Null until onInit().
+    std::unique_ptr<WorldEffects> m_effects;
+    std::unique_ptr<InteractionSystem> m_interaction;
+    std::unique_ptr<player::PlayerController> m_controller;
     ui::Hud m_hud;
-    // The block the crosshair is on, if it is within reach.
-    std::optional<world::RayHit> m_target;
-    // The prompt for m_target ("[RMB] Pick up Stone"), or empty.
-    std::string m_hint;
-    // Which faces of m_target no opaque block covers.
-    world::FaceMask m_targetExposed{};
-    // Seconds until a held mouse button places again, or breaks.
-    core::F32 m_editCooldown = 0.0F;
-    bool m_flying = false; // the mode last applied; see updateMode()
 #if EKRIXI_DEBUG_OVERLAY
     debug::DebugOverlay m_debugOverlay;
     // Toggled with F2.

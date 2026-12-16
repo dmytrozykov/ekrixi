@@ -66,12 +66,16 @@ endif()
 add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     ${EKRIXI_ENTRY_SOURCE}
     src/game.cpp
+    src/game_session.cpp
+    src/interaction_system.cpp
     src/player/player.cpp
+    src/player/player_controller.cpp
     src/settings.cpp
     src/ui/hud.cpp
     src/ui/menu.cpp
     src/ui/rml_input.cpp
     src/ui/rml_system.cpp
+    src/world_effects.cpp
 )
 
 if(EKRIXI_DEBUG_OVERLAY)
