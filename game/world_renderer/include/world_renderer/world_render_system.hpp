@@ -6,6 +6,7 @@
 #include "world_renderer/block_renderer.hpp"
 #include "world_renderer/chunk_renderer.hpp"
 #include "world_renderer/particle_renderer.hpp"
+#include "world_renderer/terrain_lod_renderer.hpp"
 #include "world_renderer/vegetation_renderer.hpp"
 #include "world_renderer/world_render_resources.hpp"
 
@@ -25,6 +26,7 @@ public:
         : m_registry(&registry),
           m_vegetation(m_resources),
           m_chunks(registry, jobs, m_resources, m_vegetation),
+          m_terrain(registry, jobs, m_resources, m_vegetation),
           m_blocks(registry, m_resources),
           m_particles(registry, m_resources)
     {
@@ -50,6 +52,8 @@ public:
 
     [[nodiscard]] ChunkRenderer& chunks() { return m_chunks; }
 
+    [[nodiscard]] TerrainLodRenderer& terrain() { return m_terrain; }
+
     [[nodiscard]] VegetationRenderer& vegetation() { return m_vegetation; }
 
     [[nodiscard]] BlockRenderer& blocks() { return m_blocks; }
@@ -64,6 +68,7 @@ private:
     WorldRenderResources m_resources;
     VegetationRenderer m_vegetation;
     ChunkRenderer m_chunks;
+    TerrainLodRenderer m_terrain;
     BlockRenderer m_blocks;
     ParticleRenderer m_particles;
 };

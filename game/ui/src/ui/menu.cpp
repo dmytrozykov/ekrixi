@@ -77,9 +77,11 @@ bool changed(const Settings& a, const Settings& b)
     return a.renderDistance != b.renderDistance || a.vsync != b.vsync ||
            a.screenMode != b.screenMode || a.width != b.width ||
            a.height != b.height || a.leafStyle != b.leafStyle ||
-           a.particleQuality != b.particleQuality || a.monitor != b.monitor ||
-           a.graphicsApi != b.graphicsApi || a.gpu != b.gpu ||
-           a.keys.keys != b.keys.keys;
+           a.particleQuality != b.particleQuality ||
+           a.lodQuality != b.lodQuality ||
+           a.vegetationQuality != b.vegetationQuality ||
+           a.monitor != b.monitor || a.graphicsApi != b.graphicsApi ||
+           a.gpu != b.gpu || a.keys.keys != b.keys.keys;
 }
 
 } // namespace
@@ -197,6 +199,25 @@ bool Menu::bindData(Rml::Context& context)
                 value.Get<int>(), 0, static_cast<int>(ParticleQuality::High));
             commands->push(
                 SetParticleQuality{static_cast<ParticleQuality>(quality)});
+        });
+    model.BindFunc(
+        "lod_quality", [settings](Rml::Variant& value)
+        { value = static_cast<int>(settings->lodQuality); },
+        [commands](const Rml::Variant& value)
+        {
+            const int quality = std::clamp(
+                value.Get<int>(), 0, static_cast<int>(DetailQuality::VeryHigh));
+            commands->push(SetLodQuality{static_cast<DetailQuality>(quality)});
+        });
+    model.BindFunc(
+        "vegetation_quality", [settings](Rml::Variant& value)
+        { value = static_cast<int>(settings->vegetationQuality); },
+        [commands](const Rml::Variant& value)
+        {
+            const int quality = std::clamp(
+                value.Get<int>(), 0, static_cast<int>(DetailQuality::VeryHigh));
+            commands->push(
+                SetVegetationQuality{static_cast<DetailQuality>(quality)});
         });
     model.BindFunc(
         "vsync", [settings](Rml::Variant& value) { value = settings->vsync; },
@@ -629,9 +650,9 @@ void Menu::render(render::Renderer& renderer)
             updateResolutions();
         }
         for (const char* name :
-             {"render_distance", "particle_quality", "leaf_style", "vsync",
-              "screen_mode", "resolution", "monitor", "graphics_api", "gpu",
-              "restart_needed"})
+             {"render_distance", "particle_quality", "lod_quality",
+              "vegetation_quality", "leaf_style", "vsync", "screen_mode",
+              "resolution", "monitor", "graphics_api", "gpu", "restart_needed"})
         {
             m_model.DirtyVariable(name);
         }

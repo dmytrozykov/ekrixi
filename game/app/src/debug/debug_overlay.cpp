@@ -26,6 +26,7 @@
 #include "world/world.hpp"
 #include "world/world_setup.hpp"
 #include "world_renderer/chunk_renderer.hpp"
+#include "world_renderer/terrain_lod_renderer.hpp"
 
 using ekrixi::ScreenMode;
 
@@ -168,6 +169,80 @@ core::U64 randomSeed()
 
 constexpr double kMiB = 1024.0 * 1024.0;
 
+// A combo that picks a preset; true when the player picked one.
+bool presetCombo(const char* label, DetailQuality& quality)
+{
+    constexpr std::array<const char*, 4> kNames = {"Low", "Medium", "High",
+                                                   "Very High"};
+    int picked = static_cast<int>(quality);
+    if (!ImGui::Combo(label, &picked, kNames.data(),
+                      static_cast<int>(kNames.size())))
+    {
+        return false;
+    }
+    quality = static_cast<DetailQuality>(picked);
+    return true;
+}
+
+void lodSection(Settings& settings)
+{
+    if (!ImGui::CollapsingHeader("Level of detail"))
+    {
+        return;
+    }
+    DetailQuality quality = settings.lodQuality;
+    if (presetCombo("Preset##lod", quality))
+    {
+        settings.setLodQuality(quality);
+    }
+    world_renderer::LodSettings& lod = settings.lod;
+    ImGui::Checkbox("Terrain LOD", &lod.terrainLod);
+    constexpr std::array<const char*, world_renderer::kMaxLodLevel> kEnds = {
+        "Level 0 end", "Level 1 end", "Level 2 end", "Level 3 end"};
+    // Level 0 is loaded two chunks wider than this, up to the old limit.
+    int low = 1;
+    for (std::size_t i = 0; i < lod.levelEnd.size(); ++i)
+    {
+        const int high = i == 0 ? Settings::kMaxFullDetailDistance - 2 : 128;
+        ImGui::SliderInt(kEnds.at(i), &lod.levelEnd.at(i), 1, high,
+                         "%d chunks");
+        lod.levelEnd.at(i) = std::max(lod.levelEnd.at(i), low);
+        low = lod.levelEnd.at(i) + 1;
+    }
+    ImGui::SliderFloat("Simple trees from", &lod.treeSimpleDistance, 0.0F,
+                       512.0F, "%.0f blocks");
+    ImGui::SliderFloat("Tree sprites from", &lod.treeSpriteDistance, 0.0F,
+                       1024.0F, "%.0f blocks");
+    ImGui::SliderFloat("Simple items from", &lod.itemLowDistance, 0.0F, 128.0F,
+                       "%.0f blocks");
+    ImGui::SliderFloat("Items fade from", &lod.itemFadeStart, 0.0F, 256.0F,
+                       "%.0f blocks");
+    ImGui::SliderFloat("Items gone at", &lod.itemFadeEnd, 0.0F, 256.0F,
+                       "%.0f blocks");
+    lod.itemFadeEnd = std::max(lod.itemFadeEnd, lod.itemFadeStart);
+}
+
+void vegetationSection(Settings& settings)
+{
+    if (!ImGui::CollapsingHeader("Vegetation"))
+    {
+        return;
+    }
+    DetailQuality quality = settings.vegetationQuality;
+    if (presetCombo("Preset##vegetation", quality))
+    {
+        settings.setVegetationQuality(quality);
+    }
+    world_renderer::VegetationLodSettings& grass = settings.vegetation;
+    ImGui::SliderFloat("Simple grass from", &grass.lowDistance, 0.0F, 128.0F,
+                       "%.0f blocks");
+    ImGui::SliderFloat("Grass fades from", &grass.fadeStart, 0.0F, 256.0F,
+                       "%.0f blocks");
+    ImGui::SliderFloat("Grass gone at", &grass.fadeEnd, 0.0F, 256.0F,
+                       "%.0f blocks");
+    grass.fadeEnd = std::max(grass.fadeEnd, grass.fadeStart);
+}
+
 } // namespace
 
 bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
@@ -282,6 +357,7 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
 bool DebugOverlay::draw(render::Renderer& renderer,
                         const render::Camera& camera, world::World* world,
                         world_renderer::ChunkRenderer& chunks,
+                        const world_renderer::TerrainLodStats& tiles,
                         const jobs::JobSystem& jobs, Settings& settings,
                         world::WorldSetup& setup, const FrameTimings& timings)
 {
@@ -468,6 +544,10 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                     rs.meshedChunks);
         ImGui::Text("In flight: %d columns, %d meshes", ws.columnsInFlight,
                     rs.meshesInFlight);
+        ImGui::Text("Far tiles: %zu meshes (%zu drawn), %d pending, "
+                    "%d in flight, %d failed",
+                    tiles.meshes, tiles.drawn, tiles.pending, tiles.inFlight,
+                    tiles.failed);
         const jobs::CpuBudget& cpus = jobs.budget();
         ImGui::Text("Workers: %d (%d usable CPUs, %d reserved)", cpus.workers,
                     cpus.usable, cpus.reserved);
@@ -517,6 +597,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
             settings.leafStyle =
                 static_cast<world_renderer::LeafStyle>(leafStyle);
         }
+        lodSection(settings);
+        vegetationSection(settings);
 
         ImGui::SeparatorText("Screen");
         constexpr std::array<const char*, 3> kScreenModes = {

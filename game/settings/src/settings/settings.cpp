@@ -90,6 +90,21 @@ void parseParticleQuality(const nlohmann::json& json, Settings& settings)
     }
 }
 
+void parseDetail(const nlohmann::json& json, Settings& settings)
+{
+    const auto lodIt = json.find("lodQuality");
+    if (lodIt != json.end() && lodIt->is_string())
+    {
+        settings.setLodQuality(parseDetailQuality(lodIt->get<std::string>()));
+    }
+    const auto vegetationIt = json.find("vegetationQuality");
+    if (vegetationIt != json.end() && vegetationIt->is_string())
+    {
+        settings.setVegetationQuality(
+            parseDetailQuality(vegetationIt->get<std::string>()));
+    }
+}
+
 void parseKeys(const nlohmann::json& json, Settings& settings)
 {
     const auto keysIt = json.find("keys");
@@ -243,6 +258,7 @@ Settings Settings::load()
     }
 
     parseParticleQuality(json, settings);
+    parseDetail(json, settings);
     readFloat(json, "nearClip", settings.nearClip);
     readFloat(json, "farClip", settings.farClip);
     parseKeys(json, settings);
@@ -311,6 +327,9 @@ void Settings::save() const
                                 ? "mesh"
                                 : "texture"},
                            {"particleQuality", qualityStr},
+                           {"lodQuality", detailQualityKey(lodQuality)},
+                           {"vegetationQuality",
+                            detailQualityKey(vegetationQuality)},
                            {"nearClip", nearClip},
                            {"farClip", farClip},
                            {"keys", keysJson}}

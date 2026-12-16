@@ -280,6 +280,10 @@ void Game::applyUiCommands()
         { m_settings.renderDistance = c.chunks; },
         [this](const ui::SetParticleQuality& c)
         { m_settings.particleQuality = c.quality; },
+        [this](const ui::SetLodQuality& c)
+        { m_settings.setLodQuality(c.quality); },
+        [this](const ui::SetVegetationQuality& c)
+        { m_settings.setVegetationQuality(c.quality); },
         [this](const ui::SetVsync& c) { m_settings.vsync = c.enabled; },
         [this](const ui::SetLeafStyle& c) { m_settings.leafStyle = c.style; },
         [this](const ui::SetScreenMode& c) { m_settings.screenMode = c.mode; },
@@ -300,6 +304,8 @@ void Game::applyUiCommands()
             m_settings.renderDistance = defaults.renderDistance;
             m_settings.leafStyle = defaults.leafStyle;
             m_settings.particleQuality = defaults.particleQuality;
+            m_settings.setLodQuality(defaults.lodQuality);
+            m_settings.setVegetationQuality(defaults.vegetationQuality);
             m_settings.graphicsApi = defaults.graphicsApi;
             m_settings.gpu = defaults.gpu;
         },
@@ -449,12 +455,18 @@ void Game::updateStreaming()
     }
     // Before the frustum, which depends on the far plane.
     updateClipPlanes();
-    world->setViewRadius(m_settings.renderDistance);
+    world->setViewRadius(world_renderer::fullDetailRadius(
+        m_settings.renderDistance, m_settings.lod));
     const bx::Vec3 eye = m_controller->camera().position();
     const world::ColumnPriority priority =
         world_renderer::viewPriority(*world, eye, viewFrustum());
     world->update(eye, priority);
     m_worldRender->chunks().schedule(*world, eye, priority);
+    m_lodSelection = world_renderer::selectLod(
+        world::chunkContaining(eye), m_settings.renderDistance, m_settings.lod,
+        world->config().minChunkY, world->config().maxChunkY);
+    m_worldRender->terrain().schedule(*world, m_lodSelection, eye,
+                                      viewFrustum());
 }
 
 render::Frustum Game::viewFrustum() const
@@ -475,7 +487,8 @@ void Game::generateWorld()
     m_hud.setInventoryOpen(false);
     m_interaction->cancelBreaking();
     m_effects->clear();
-    m_session.start(m_settings.renderDistance);
+    m_session.start(world_renderer::fullDetailRadius(m_settings.renderDistance,
+                                                     m_settings.lod));
     m_controller->spawn(m_session.player());
 }
 
@@ -584,13 +597,33 @@ core::F64 Game::prepareRender()
     updateWater();
     m_worldRender->vegetation().setLeafStyle(m_settings.leafStyle);
     m_worldRender->chunks().setFaceCulling(m_settings.faceCulling);
+    m_worldRender->chunks().setLod(m_settings.lod, m_settings.vegetation);
     const world::World* world = m_session.world();
     if (world == nullptr)
     {
         return 0.0;
     }
     const core::U64 start = SDL_GetPerformanceCounter();
-    m_worldRender->chunks().uploadFinished(*world);
+    world_renderer::ChunkRenderer& chunks = m_worldRender->chunks();
+    world_renderer::TerrainLodRenderer& terrain = m_worldRender->terrain();
+    chunks.uploadFinished(*world);
+    // Far tiles get what is left of the stream budget.
+    const F64 left = std::max(chunks.streamBudgetMs() -
+                                  world->stats().generateMs - msSince(start),
+                              0.0);
+    terrain.uploadFinished(
+        SDL_GetPerformanceCounter() +
+        static_cast<core::U64>(
+            left * static_cast<F64>(SDL_GetPerformanceFrequency()) / 1000.0));
+    terrain.setFaceCulling(m_settings.faceCulling);
+    m_lodDraw = world_renderer::planLodDraw(
+        m_lodSelection,
+        [&](int level, core::I32 x, core::I32 z)
+        {
+            return level == 0 ? chunks.columnReady(*world, x, z)
+                              : terrain.ready(level, x, z, m_lodSelection);
+        });
+    terrain.keep(m_lodSelection, m_lodDraw);
     const F64 uploadMs = msSince(start);
     m_effects->uploadPending();
     return uploadMs;
@@ -599,8 +632,15 @@ core::F64 Game::prepareRender()
 void Game::renderWorld(const render::Frustum& frustum)
 {
     ZoneScopedN("Game::renderWorld");
-    m_worldRender->chunks().draw(*m_renderer, frustum,
-                                 m_controller->camera().position());
+    const bx::Vec3 eye = m_controller->camera().position();
+    const world_renderer::LodCover cover(m_lodDraw);
+    world_renderer::ChunkRenderer& chunks = m_worldRender->chunks();
+    world_renderer::TerrainLodRenderer& terrain = m_worldRender->terrain();
+    chunks.drawOpaque(*m_renderer, frustum, eye, cover);
+    terrain.drawOpaque(*m_renderer, frustum, eye, m_lodDraw, cover);
+    // Tiles are farther away than chunks, so their water goes first.
+    terrain.drawWater(*m_renderer);
+    chunks.drawWater(*m_renderer);
     const gameplay::BreakProgress& breaking = m_interaction->breaking();
     if (breaking.cell())
     {
@@ -626,7 +666,8 @@ bool Game::renderUi()
     if (m_showDebug)
     {
         generate = m_debugOverlay.draw(*m_renderer, camera, world,
-                                       m_worldRender->chunks(), m_jobs,
+                                       m_worldRender->chunks(),
+                                       m_worldRender->terrain().stats(), m_jobs,
                                        m_settings, m_setup, m_timings);
     }
 #endif

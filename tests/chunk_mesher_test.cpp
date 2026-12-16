@@ -299,13 +299,15 @@ TEST_CASE("a prop is one record and hides nothing", "[mesher][props]")
     const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
     // The stone block shows all six faces: the pebble above it hides none.
     CHECK(mesh.visibleFaces == 6);
-    REQUIRE(mesh.props == 2);
-    REQUIRE(mesh.propData.size() == 2 * kPropWords);
+    REQUIRE(mesh.props == 1);
+    REQUIRE(mesh.propData.size() == kPropWords);
+    // Grass has a list of its own: it has its own distances.
+    REQUIRE(mesh.grass == 1);
+    REQUIRE(mesh.grassData.size() == kPropWords);
 
-    // Cells are visited in y, z, x order: the tuft (y = 5) first.
-    const ekrixi::core::U32 grass = mesh.propData.at(0);
+    const ekrixi::core::U32 grass = mesh.grassData.at(0);
     CHECK(((grass >> 15U) & 3U) == 2U); // kind: grass
-    const ekrixi::core::U32 pebble = mesh.propData.at(kPropWords);
+    const ekrixi::core::U32 pebble = mesh.propData.at(0);
     CHECK((pebble & 31U) == 5U);
     CHECK(((pebble >> 5U) & 31U) == 6U);
     CHECK(((pebble >> 10U) & 31U) == 5U);
@@ -320,12 +322,12 @@ TEST_CASE("a prop looks the same each time its chunk is meshed",
     chunk.set(4, 4, 4, TestBlocks::kTallGrass);
     const ChunkMeshData first = meshChunk(chunk, {}, blocks.registry);
     const ChunkMeshData second = meshChunk(chunk, {}, blocks.registry);
-    CHECK(first.propData == second.propData);
+    CHECK(first.grassData == second.grassData);
 
     // A tuft elsewhere gets other random bits.
     Chunk other(ChunkPos{.x = 4, .y = 1, .z = -2});
     other.set(4, 4, 4, TestBlocks::kTallGrass);
-    CHECK(meshChunk(other, {}, blocks.registry).propData != first.propData);
+    CHECK(meshChunk(other, {}, blocks.registry).grassData != first.grassData);
 }
 
 TEST_CASE("opaque quads are counted per face", "[mesher][faces]")
@@ -510,4 +512,110 @@ TEST_CASE("the clumps of leaves of a mesh are found in world coordinates",
         CHECK(spot.radius < 3.0F);
     }
     CHECK(leafSpots(ChunkMeshData{}, at).empty());
+}
+
+TEST_CASE("each crown has a sprite of its whole tree", "[mesher][crown][lod]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    for (int y = 3; y < 8; ++y)
+    {
+        chunk.set(10, y, 12, TestBlocks::kTreeLog);
+    }
+
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    REQUIRE(mesh.treeData.size() == kTreeWords);
+    CHECK(mesh.hexData.empty());
+    CHECK(mesh.trunkHexData.size() == kHexWords);
+
+    const core::U32 at = mesh.treeData.at(0);
+    CHECK(static_cast<int>(at & 1023U) - kTreePackOrigin == 10);
+    CHECK(static_cast<int>((at >> 10U) & 1023U) - kTreePackOrigin == 3);
+    CHECK(static_cast<int>((at >> 20U) & 1023U) - kTreePackOrigin == 12);
+    const core::U32 size = mesh.treeData.at(1);
+    CHECK((size & 255U) == 5U);
+    CHECK(((size >> 8U) & 255U) >= 5U); // the crown tops the trunk
+    CHECK(((size >> 16U) & 255U) > 0U);
+    const auto layers = blocks.registry.crown(TestBlocks::kTreeLog);
+    REQUIRE(layers);
+    CHECK((mesh.treeData.at(2) & 0xFFFFU) == layers->leaves);
+    CHECK((mesh.treeData.at(2) >> 16U) == layers->bark);
+}
+
+TEST_CASE("the sprite of a trunk from the chunk below starts there",
+          "[mesher][crown][lod]")
+{
+    const TestBlocks blocks;
+    Chunk lower(ChunkPos{.x = 0, .y = 0, .z = 0});
+    Chunk upper(ChunkPos{.x = 0, .y = 1, .z = 0});
+    lower.set(2, 30, 2, TestBlocks::kTreeLog);
+    lower.set(2, 31, 2, TestBlocks::kTreeLog);
+    upper.set(2, 0, 2, TestBlocks::kTreeLog);
+
+    ChunkNeighbours neighbours;
+    neighbours.byFace.at(static_cast<std::size_t>(Face::NegY)) = &lower;
+    const ChunkMeshData mesh = meshChunk(upper, neighbours, blocks.registry);
+    REQUIRE(mesh.treeData.size() == kTreeWords);
+    CHECK(static_cast<int>((mesh.treeData.at(0) >> 10U) & 1023U) -
+              kTreePackOrigin ==
+          -2);
+    CHECK((mesh.treeData.at(1) & 255U) == 3U);
+}
+
+TEST_CASE("placed logs are not trunks", "[mesher][crown][lod]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(4, 4, 4, TestBlocks::kLog);
+
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry);
+    CHECK(mesh.hexData.size() == kHexWords);
+    CHECK(mesh.trunkHexData.empty());
+    CHECK(mesh.treeData.empty());
+}
+
+TEST_CASE("the level of detail is written into each quad", "[mesher][lod]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(5, 5, 5, TestBlocks::kStone);
+
+    const ChunkMeshData mesh = meshChunk(chunk, {}, blocks.registry, {}, 3);
+    REQUIRE(mesh.quads == 6);
+    for (std::size_t i = 1; i < mesh.quadData.size(); i += kQuadWords)
+    {
+        CHECK(((mesh.quadData.at(i) >> 16U) & 7U) == 3U);
+    }
+}
+
+TEST_CASE("a face hidden by the neighbour is a skirt", "[mesher][lod]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(31, 5, 5, TestBlocks::kStone);
+    Chunk east(ChunkPos{.x = 1});
+    east.set(0, 5, 5, TestBlocks::kStone);
+
+    ChunkNeighbours neighbours;
+    neighbours.byFace.at(static_cast<std::size_t>(Face::PosX)) = &east;
+    const ChunkMeshData mesh = meshChunk(chunk, neighbours, blocks.registry);
+    CHECK(mesh.quads == 5);
+    CHECK(mesh.skirtQuadData.size() == kQuadWords);
+    CHECK(mesh.skirtFaceQuads.at(static_cast<std::size_t>(Face::PosX)) == 1);
+}
+
+TEST_CASE("water and faces inside the chunk make no skirts", "[mesher][lod]")
+{
+    const TestBlocks blocks;
+    Chunk chunk;
+    chunk.set(31, 5, 5, TestBlocks::kWater);
+    chunk.set(8, 8, 8, TestBlocks::kStone);
+    chunk.set(9, 8, 8, TestBlocks::kStone);
+    Chunk east(ChunkPos{.x = 1});
+    east.set(0, 5, 5, TestBlocks::kWater);
+
+    ChunkNeighbours neighbours;
+    neighbours.byFace.at(static_cast<std::size_t>(Face::PosX)) = &east;
+    const ChunkMeshData mesh = meshChunk(chunk, neighbours, blocks.registry);
+    CHECK(mesh.skirtQuadData.empty());
 }

@@ -80,7 +80,7 @@
                     <label>Render distance</label>
                     <div class="control">
                         <input type="range" class="range" data-value="render_distance"
-                               min="2" max="16" step="1"/>
+                               min="2" max="64" step="1"/>
                         <span class="value">{{ render_distance }}</span>
                     </div>
                 </div>
@@ -92,6 +92,30 @@
                             <option value="0">Low</option>
                             <option value="1">Medium</option>
                             <option value="2">High</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <label>Level of detail</label>
+                    <div class="control">
+                        <select data-value="lod_quality">
+                            <option value="0">Low</option>
+                            <option value="1">Medium</option>
+                            <option value="2">High</option>
+                            <option value="3">Very High</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <label>Vegetation</label>
+                    <div class="control">
+                        <select data-value="vegetation_quality">
+                            <option value="0">Low</option>
+                            <option value="1">Medium</option>
+                            <option value="2">High</option>
+                            <option value="3">Very High</option>
                         </select>
                     </div>
                 </div>

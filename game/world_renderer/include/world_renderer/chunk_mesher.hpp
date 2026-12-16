@@ -28,6 +28,8 @@ namespace ekrixi::world_renderer
 //            bits 20..24  height - 1
 //            bits 25..27  face (the Face enum)
 //   word 1   bits  0..15  layer in the block texture array
+//            bits 16..18  level of detail: every coordinate and size above is
+//                         in cells of 1 << level blocks (see LodTilePos)
 //
 // The rest of the bits are free for per-quad data such as light.
 constexpr core::U32 kQuadWords = 2;
@@ -50,7 +52,7 @@ constexpr core::U32 kQuadWords = 2;
 constexpr core::U32 kHexWords = 3;
 
 // Props (pebbles, sticks, tall grass, see isProp) are one record of kPropWords
-// words each, expanded by shaders/vs_prop.sc into a small shape standing in the
+// words each, expanded by shaders/prop.sh into a small shape standing in the
 // cell. Keep the two in step.
 //
 //   word 0   bits  0..4   x of the cell
@@ -82,23 +84,37 @@ struct ChunkMeshData
     std::vector<core::U32> quadData;
     // Quads of quadData per Face.
     std::array<core::U32, content::kFaceCount> faceQuads{};
+    // Skirts: opaque side faces hidden only by an opaque block of the
+    // neighbouring chunk, laid out like quadData and faceQuads (the Y faces
+    // have none). Drawn where the neighbour across a side is not drawn at the
+    // same level of detail, to close the cracks between the two.
+    std::vector<core::U32> skirtQuadData;
+    std::array<core::U32, content::kFaceCount> skirtFaceQuads{};
     // The same for translucent blocks (water), drawn in a later pass.
     std::vector<core::U32> translucentQuadData;
     // kHexWords words per vertical run of a hexagonal block, drawn in the
     // opaque pass.
     std::vector<core::U32> hexData;
-    // Runs in hexData.
+    // The same for the trunks of trees (blocks with a crown), which far away
+    // are replaced by sprites.
+    std::vector<core::U32> trunkHexData;
+    // Runs in hexData and trunkHexData.
     core::U32 hexRuns = 0;
-    // kPropWords words per prop, drawn in the opaque pass.
+    // kPropWords words per pebble or stick, drawn in the opaque pass.
     std::vector<core::U32> propData;
     // Props in propData.
     core::U32 props = 0;
+    // The same for tall grass.
+    std::vector<core::U32> grassData;
+    core::U32 grass = 0;
     // The branches and leaf blobs that grow from the top of tree trunks:
     // kBranchWords and kBlobWords words per record, see crown_packing.hpp.
     std::vector<core::U32> branchData;
     std::vector<core::U32> blobData;
     // Trunks that have a crown in this chunk.
     core::U32 crowns = 0;
+    // kTreeWords words per crown: the whole tree as a sprite.
+    std::vector<core::U32> treeData;
     // Block faces that are seen, before greedy merging.
     core::U32 visibleFaces = 0;
     // Quads emitted after greedy merging, of both lists.
@@ -148,14 +164,17 @@ faceRuns(const std::array<core::U32, content::kFaceCount>& faceQuads,
 // by up to kCrownReachSide and kCrownReachUp blocks.
 //
 // Blocks that aren't cubes never produce quads and don't hide the faces of
-// their neighbours; they produce hexData (trunks) or propData (props) instead.
+// their neighbours; they produce hexData (trunks) or propData and grassData
+// (props) instead.
+//
+// `lod` is the level of detail of the chunk's cells, written into each quad.
 //
 // The quads wind so that the front face is clockwise seen from outside, so
 // render with BGFX_STATE_CULL_CCW.
 ChunkMeshData meshChunk(const world::Chunk& chunk,
                         const ChunkNeighbours& neighbours,
                         const content::BlockRegistry& registry,
-                        const world::TreeCrownParams& crown = {});
+                        const world::TreeCrownParams& crown = {}, int lod = 0);
 
 // A clump of leaves, in world coordinates.
 struct LeafSpot

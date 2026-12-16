@@ -24,9 +24,10 @@ bool WorldRenderResources::init(const BlockRegistry& registry)
 
     m_chunkShader = render::Shader::load(worldShaders(), "chunk");
     m_hexShader = render::Shader::load(worldShaders(), "hex");
+    m_waterShader = render::Shader::load(worldShaders(), "water");
     m_debrisShader = render::Shader::load(worldShaders(), "debris");
     if (!m_chunkShader.valid() || !m_hexShader.valid() ||
-        !m_debrisShader.valid())
+        !m_waterShader.valid() || !m_debrisShader.valid())
     {
         return false;
     }

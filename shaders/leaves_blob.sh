@@ -11,16 +11,18 @@
 
 // Blobs of leaves on tree crowns, by vertex pulling. A record of b_pull is a
 // ball, as described at kBlobWords in world_renderer/crown_packing.hpp; keep the two in
-// step. The ball is an octahedron with each of its 8 faces cut into 9
-// triangles (an octasphere): 72 triangles, 216 vertices, or 432 in the
-// wireframe view. Every point of the lattice is pushed onto a sphere, then in
+// step. The ball is an octahedron with each of its 8 faces cut into
+// SUBDIVISIONS^2 triangles (an octasphere): 3 by default, which is 72 triangles,
+// 216 vertices (432 in the wireframe view), or 1 far away, which is 8. Every point of the lattice is pushed onto a sphere, then in
 // or out by a random amount taken from the integer lattice position, so the two
 // faces that share a point move it together and the surface has no cracks.
 // Faces are flat shaded.
 //
 // Front faces are clockwise seen from outside, like the chunk quads.
 
+#ifndef SUBDIVISIONS
 #define SUBDIVISIONS 3
+#endif
 #define LUMPINESS 0.28 // how much a point may move, as a fraction of the radius
 
 // A point of the record: 10 bits per axis, 1/16 blocks, from -16.
@@ -52,7 +54,8 @@ uvec3 latticePoint(uint i, uint j)
 void main()
 {
     bool wire = u_pull.y > 0.5;
-    uint perRun = wire ? 432u : 216u;
+    uint perFace = uint(SUBDIVISIONS * SUBDIVISIONS);
+    uint perRun = perFace * (wire ? 48u : 24u);
     uint vertex = uint(gl_VertexID);
     uint run = vertex / perRun;
     uint n = vertex - run * perRun;
@@ -76,8 +79,8 @@ void main()
 
     uint tri = slot / 3u;
     uint corner = slot - tri * 3u;
-    uint face = tri / 9u;
-    uint t = tri - face * 9u;
+    uint face = tri / perFace;
+    uint t = tri - face * perFace;
 
     // The signs of the face: which octant it is in.
     vec3 signs = vec3((face & 1u) == 0u ? 1.0 : -1.0,

@@ -217,8 +217,7 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
     const BasicGeneratorParams& p = m_params;
     const I32 x0 = cx * kSize;
     const I32 z0 = cz * kSize;
-    const int band =
-        static_cast<int>(std::ceil(p.maxOverhang * p.surfaceFalloff)) + 2;
+    const int band = noiseBand();
 
     // 1. The maps, every kCellXZ blocks.
     std::array<Maps, static_cast<std::size_t>(kGridXZ) * kGridXZ> grid{};
@@ -309,19 +308,8 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
                 {
                     continue;
                 }
-                const F64 wy = static_cast<F64>(ky * kCellY);
-                const F64 mix =
-                    clamp01(0.5 + (1.2 * m_selector.sample(wx, wy, wz)));
-                F64 value = 0.0;
-                if (mix < 1.0)
-                {
-                    value += (1.0 - mix) * m_limitLow.sample(wx, wy, wz);
-                }
-                if (mix > 0.0)
-                {
-                    value += mix * m_limitHigh.sample(wx, wy, wz);
-                }
-                noise.at(noiseIndex(i, ky, k)) = std::clamp(value, -1.0, 1.0);
+                noise.at(noiseIndex(i, ky, k)) =
+                    terrainNoise(wx, static_cast<F64>(ky * kCellY), wz);
             }
         }
     }
@@ -391,6 +379,95 @@ std::vector<BlockId> BasicGenerator::buildColumn(I32 cx, I32 cz) const
     return blocks;
 }
 
+F64 BasicGenerator::terrainNoise(F64 x, F64 y, F64 z) const
+{
+    const F64 mix = clamp01(0.5 + (1.2 * m_selector.sample(x, y, z)));
+    F64 value = 0.0;
+    if (mix < 1.0)
+    {
+        value += (1.0 - mix) * m_limitLow.sample(x, y, z);
+    }
+    if (mix > 0.0)
+    {
+        value += mix * m_limitHigh.sample(x, y, z);
+    }
+    return std::clamp(value, -1.0, 1.0);
+}
+
+F64 BasicGenerator::noiseAround(F64 x, F64 y, F64 z, NoiseCache& cache) const
+{
+    const auto gx = static_cast<I32>(std::floor(x / kCellXZ));
+    const auto gy = static_cast<I32>(std::floor(y / kCellY));
+    const auto gz = static_cast<I32>(std::floor(z / kCellXZ));
+    const F64 tx = (x / kCellXZ) - static_cast<F64>(gx);
+    const F64 ty = (y / kCellY) - static_cast<F64>(gy);
+    const F64 tz = (z / kCellXZ) - static_cast<F64>(gz);
+
+    const auto corner = [&](int dx, int dy, int dz)
+    {
+        const ChunkPos at{.x = gx + dx, .y = gy + dy, .z = gz + dz};
+        const auto found = cache.find(at);
+        if (found != cache.end())
+        {
+            return found->second;
+        }
+        const F64 value = terrainNoise(static_cast<F64>(at.x * kCellXZ),
+                                       static_cast<F64>(at.y * kCellY),
+                                       static_cast<F64>(at.z * kCellXZ));
+        cache.emplace(at, value);
+        return value;
+    };
+    return lerp(lerp(lerp(corner(0, 0, 0), corner(1, 0, 0), tx),
+                     lerp(corner(0, 0, 1), corner(1, 0, 1), tx), tz),
+                lerp(lerp(corner(0, 1, 0), corner(1, 1, 0), tx),
+                     lerp(corner(0, 1, 1), corner(1, 1, 1), tx), tz),
+                ty);
+}
+
+int BasicGenerator::noiseBand() const
+{
+    return static_cast<int>(
+               std::ceil(m_params.maxOverhang * m_params.surfaceFalloff)) +
+           2;
+}
+
+BasicGenerator::Cover BasicGenerator::coverAt(I32 wx, I32 wz, int y) const
+{
+    const BasicGeneratorParams& p = m_params;
+    const U64 hash = hashColumn(m_jitterSeed, wx, wz);
+    const F64 jitter = (hashUnit(hash) * 2.0) - 1.0;
+    const F64 jitter2 = (hashUnit(mix64(hash)) * 2.0) - 1.0;
+
+    const int depth = static_cast<int>(
+        p.dirtDepth +
+        (m_dirt.sample(static_cast<F64>(wx), static_cast<F64>(wz)) *
+         p.dirtVariation) +
+        (jitter * 0.25));
+    BlockId top = m_blocks.grass;
+    BlockId filler = m_blocks.dirt;
+    if (depth <= 0)
+    {
+        top = m_blocks.stone;
+        filler = m_blocks.stone;
+    }
+    else if (y >= p.seaLevel - 4 && y <= p.seaLevel + 1)
+    {
+        const auto fx = static_cast<F64>(wx);
+        const auto fz = static_cast<F64>(wz);
+        if (m_gravel.sample(fx, fz) + (jitter * 0.2) > p.gravelThreshold)
+        {
+            top = m_blocks.gravel;
+            filler = m_blocks.gravel;
+        }
+        else if (m_sand.sample(fx, fz) + (jitter2 * 0.2) > p.sandThreshold)
+        {
+            top = m_blocks.sand;
+            filler = m_blocks.sand;
+        }
+    }
+    return {.top = top, .filler = filler, .depth = std::max(depth, 0)};
+}
+
 // Grass and dirt over the stone, top-down like Minecraft alpha: the first stone
 // under air or water is the surface, and the dirt layer reaches a few blocks
 // down from it. Beaches get sand and gravel instead.
@@ -418,43 +495,11 @@ void BasicGenerator::layerSurface(std::vector<BlockId>& blocks, I32 x0, I32 z0,
 
         if (remaining == -1)
         {
-            const U64 hash = hashColumn(m_jitterSeed, wx, wz);
-            const F64 jitter = (hashUnit(hash) * 2.0) - 1.0;
-            const F64 jitter2 = (hashUnit(mix64(hash)) * 2.0) - 1.0;
-
-            const int depth = static_cast<int>(
-                p.dirtDepth +
-                (m_dirt.sample(static_cast<F64>(wx), static_cast<F64>(wz)) *
-                 p.dirtVariation) +
-                (jitter * 0.25));
-            BlockId top = m_blocks.grass;
-            filler = m_blocks.dirt;
-            if (depth <= 0)
-            {
-                top = m_blocks.stone;
-                filler = m_blocks.stone;
-            }
-            else if (y >= p.seaLevel - 4 && y <= p.seaLevel + 1)
-            {
-                const auto fx = static_cast<F64>(wx);
-                const auto fz = static_cast<F64>(wz);
-                if (m_gravel.sample(fx, fz) + (jitter * 0.2) >
-                    p.gravelThreshold)
-                {
-                    top = m_blocks.gravel;
-                    filler = m_blocks.gravel;
-                }
-                else if (m_sand.sample(fx, fz) + (jitter2 * 0.2) >
-                         p.sandThreshold)
-                {
-                    top = m_blocks.sand;
-                    filler = m_blocks.sand;
-                }
-            }
-
-            remaining = std::max(depth, 0);
+            const Cover cover = coverAt(wx, wz, y);
+            filler = cover.filler;
+            remaining = cover.depth;
             // Under water the top block is the filler: no underwater grass.
-            block = y >= p.seaLevel - 1 ? top : filler;
+            block = y >= p.seaLevel - 1 ? cover.top : filler;
         }
         else if (remaining > 0)
         {
@@ -681,6 +726,238 @@ void BasicGenerator::generateColumn(std::span<Chunk* const> chunks) const
     {
         fillFromColumn(*chunk, column, m_blocks);
     }
+}
+
+std::optional<int> BasicGenerator::grassTop(I32 wx, I32 wz,
+                                            NoiseCache& cache) const
+{
+    const BasicGeneratorParams& p = m_params;
+    const F64 x = static_cast<F64>(wx) + 0.5;
+    const F64 z = static_cast<F64>(wz) + 0.5;
+    const Surface s = surfaceAt(x, z, mapsAround(x, z));
+    const int band = noiseBand();
+    const int lo = std::clamp(static_cast<int>(std::floor(s.height)) - band, 0,
+                              kTerrainHeight);
+    const int hi = std::clamp(static_cast<int>(std::ceil(s.height)) + band, 0,
+                              kTerrainHeight);
+    if (hi < p.seaLevel)
+    {
+        return std::nullopt; // water on top
+    }
+
+    // Down to the highest stone; below the band everything is stone.
+    int top = hi - 1;
+    for (; top >= lo; --top)
+    {
+        const F64 y = static_cast<F64>(top) + 0.5;
+        const F64 depth = s.height - y;
+        const F64 density =
+            (noiseAround(x, y, z, cache) * s.overhang) +
+            ((depth > 0.0 ? 4.0 * depth : depth) / p.surfaceFalloff);
+        if (density > 0.0)
+        {
+            break;
+        }
+        if (top < p.seaLevel)
+        {
+            return std::nullopt;
+        }
+    }
+    if (top < 0 || top < p.seaLevel - 1 ||
+        coverAt(wx, wz, top).top != m_blocks.grass)
+    {
+        return std::nullopt;
+    }
+    return top;
+}
+
+std::vector<TreeSpot> BasicGenerator::treesIn(I32 x0, I32 z0, int size) const
+{
+    std::vector<TreeSpot> trees;
+    const I32 cell = m_params.treeCell;
+    if (cell < 2)
+    {
+        return trees;
+    }
+    NoiseCache cache;
+    for (I32 cellZ = floorDiv(z0, cell); cellZ <= floorDiv(z0 + size - 1, cell);
+         ++cellZ)
+    {
+        for (I32 cellX = floorDiv(x0, cell);
+             cellX <= floorDiv(x0 + size - 1, cell); ++cellX)
+        {
+            const std::optional<Trunk> trunk = trunkInSquare(cellX, cellZ);
+            if (!trunk || trunk->x < x0 || trunk->x >= x0 + size ||
+                trunk->z < z0 || trunk->z >= z0 + size)
+            {
+                continue;
+            }
+            const std::optional<int> top = grassTop(trunk->x, trunk->z, cache);
+            if (!top || *top + trunk->height >= kTerrainHeight)
+            {
+                continue;
+            }
+            trees.push_back({.x = trunk->x,
+                             .y = *top + 1,
+                             .z = trunk->z,
+                             .height = trunk->height,
+                             .trunk = m_blocks.log});
+        }
+    }
+    return trees;
+}
+
+bool BasicGenerator::cellSolid(const CellColumn& column, I32 base, int size,
+                               NoiseCache& cache) const
+{
+    if (base < 0)
+    {
+        return true;
+    }
+    if (base >= kTerrainHeight)
+    {
+        return false;
+    }
+    const Surface& s = column.surface;
+    const F64 y = static_cast<F64>(base) + (size * 0.5);
+    const int band = noiseBand();
+    if (y < static_cast<int>(std::floor(s.height)) - band)
+    {
+        return true;
+    }
+    if (y >= static_cast<int>(std::ceil(s.height)) + band)
+    {
+        return false;
+    }
+    // Level 1 reads the noise between the grid points like full chunks do;
+    // coarser cells sample it directly.
+    const F64 n = size < kCellXZ ? noiseAround(column.x, y, column.z, cache)
+                                 : terrainNoise(column.x, y, column.z);
+    const F64 depth = s.height - y;
+    return (n * s.overhang) +
+               ((depth > 0.0 ? 4.0 * depth : depth) / m_params.surfaceFalloff) >
+           0.0;
+}
+
+void BasicGenerator::fillCells(const CellColumn& column, I32 y0, int size,
+                               NoiseCache& cache,
+                               std::span<BlockId, kSize + 2> blocks) const
+{
+    const BasicGeneratorParams& p = m_params;
+    const auto wx = static_cast<I32>(std::floor(column.x));
+    const auto wz = static_cast<I32>(std::floor(column.z));
+    // The dirt depends on what is above, so start higher than the apron.
+    const int extra =
+        static_cast<int>(
+            std::ceil((p.dirtDepth + std::abs(p.dirtVariation) + 1.0) / size)) +
+        1;
+
+    int under = -1; // cells under the surface; -1 in the air
+    Cover cover;
+    for (int j = kSize + extra; j >= -1; --j)
+    {
+        const I32 base = y0 + (j * size);
+        BlockId block = kAir;
+        if (base < 0)
+        {
+            block = m_blocks.stone;
+        }
+        else if (!cellSolid(column, base, size, cache))
+        {
+            under = -1;
+            const F64 centre = static_cast<F64>(base) + (size * 0.5);
+            block = centre < p.seaLevel ? m_blocks.water : kAir;
+        }
+        else if (under == -1)
+        {
+            under = 0;
+            const int surfaceY =
+                std::clamp(static_cast<int>(std::floor(column.surface.height)),
+                           base, base + size - 1);
+            cover = coverAt(wx, wz, surfaceY);
+            block = surfaceY >= p.seaLevel - 1 ? cover.top : cover.filler;
+        }
+        else
+        {
+            ++under;
+            block = under * size <= cover.depth ? cover.filler : m_blocks.stone;
+        }
+        if (j <= kSize)
+        {
+            blocks[static_cast<std::size_t>(j) + 1] = block;
+        }
+    }
+}
+
+LodTileData BasicGenerator::generateLod(const LodTilePos& position,
+                                        const BlockRegistry& /*registry*/) const
+{
+    const int size = 1 << position.level;
+    const int span = kSize * size; // blocks along the tile
+    const I32 x0 = position.x * span;
+    const I32 y0 = position.y * span;
+    const I32 z0 = position.z * span;
+
+    // The columns of cells, with a ring around them for the apron.
+    constexpr std::size_t kSide = std::size_t{kSize} + 2;
+    std::vector<CellColumn> columns;
+    columns.reserve(kSide * kSide);
+    F64 highest = 0.0;
+    for (int k = -1; k <= kSize; ++k)
+    {
+        for (int i = -1; i <= kSize; ++i)
+        {
+            const F64 x = static_cast<F64>(x0 + (i * size)) + (size * 0.5);
+            const F64 z = static_cast<F64>(z0 + (k * size)) + (size * 0.5);
+            // Cells wider than the grid of the maps sample them directly.
+            const Maps maps =
+                size > kCellXZ ? sampleMaps(x, z) : mapsAround(x, z);
+            const Surface surface = surfaceAt(x, z, maps);
+            highest = std::max(highest, surface.height);
+            columns.push_back({.surface = surface, .x = x, .z = z});
+        }
+    }
+
+    LodTileData data;
+    const I32 lowest = y0 - size; // of the apron
+    if (lowest >= static_cast<int>(std::ceil(highest)) + noiseBand() &&
+        lowest >= m_params.seaLevel)
+    {
+        data.cells =
+            makeLodCells(position, false, [](int, int, int) { return kAir; });
+        return data;
+    }
+
+    // Column after column, each from the bottom apron to the top one.
+    std::vector<BlockId> cells(kSide * kSide * kSide, kAir);
+    NoiseCache cache;
+    for (std::size_t n = 0; n < columns.size(); ++n)
+    {
+        fillCells(
+            columns[n], y0, size, cache,
+            std::span<BlockId>(cells).subspan(n * kSide, kSide).first<kSide>());
+    }
+    data.cells = makeLodCells(
+        position, true,
+        [&cells](int i, int j, int k)
+        {
+            const std::size_t column =
+                static_cast<std::size_t>(i + 1) +
+                (kSide * static_cast<std::size_t>(k + 1));
+            return cells.at((column * kSide) + static_cast<std::size_t>(j + 1));
+        });
+
+    if (m_blocks.log != kAir)
+    {
+        for (const TreeSpot& tree : treesIn(x0, z0, span))
+        {
+            if (tree.y >= y0 && tree.y < y0 + span)
+            {
+                data.trees.push_back(tree);
+            }
+        }
+    }
+    return data;
 }
 
 std::optional<TerrainProbe> BasicGenerator::probe(I32 x, I32 z) const

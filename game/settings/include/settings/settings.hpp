@@ -12,6 +12,7 @@
 #include "render/renderer.hpp"
 #include "settings/key_bindings.hpp"
 #include "world_renderer/crown_packing.hpp"
+#include "world_renderer/lod.hpp"
 
 namespace ekrixi
 {
@@ -45,6 +46,95 @@ enum class ParticleQuality : std::uint8_t
         break;
     }
     return 64;
+}
+
+// The presets of the "Level of detail" and "Vegetation" settings.
+enum class DetailQuality : std::uint8_t
+{
+    Low,
+    Medium,
+    High,
+    VeryHigh,
+};
+
+// The names detail qualities are saved under.
+[[nodiscard]] constexpr const char* detailQualityKey(DetailQuality quality)
+{
+    switch (quality)
+    {
+    case DetailQuality::Low:
+        return "low";
+    case DetailQuality::High:
+        return "high";
+    case DetailQuality::VeryHigh:
+        return "veryHigh";
+    case DetailQuality::Medium:
+        break;
+    }
+    return "medium";
+}
+
+// The inverse of detailQualityKey; Medium for anything else.
+[[nodiscard]] constexpr DetailQuality parseDetailQuality(std::string_view key)
+{
+    using enum DetailQuality;
+    for (const DetailQuality quality : {Low, High, VeryHigh})
+    {
+        if (key == detailQualityKey(quality))
+        {
+            return quality;
+        }
+    }
+    return Medium;
+}
+
+[[nodiscard]] constexpr world_renderer::LodSettings
+lodPreset(DetailQuality quality)
+{
+    switch (quality)
+    {
+    case DetailQuality::Low:
+        return {.levelEnd = {4, 8, 16, 32},
+                .treeSimpleDistance = 32.0F,
+                .treeSpriteDistance = 64.0F,
+                .itemLowDistance = 8.0F,
+                .itemFadeStart = 16.0F,
+                .itemFadeEnd = 24.0F};
+    case DetailQuality::High:
+        return {.levelEnd = {8, 16, 32, 64},
+                .treeSimpleDistance = 64.0F,
+                .treeSpriteDistance = 192.0F,
+                .itemLowDistance = 16.0F,
+                .itemFadeStart = 32.0F,
+                .itemFadeEnd = 48.0F};
+    case DetailQuality::VeryHigh:
+        return {.levelEnd = {12, 24, 48, 96},
+                .treeSimpleDistance = 96.0F,
+                .treeSpriteDistance = 256.0F,
+                .itemLowDistance = 24.0F,
+                .itemFadeStart = 48.0F,
+                .itemFadeEnd = 64.0F};
+    case DetailQuality::Medium:
+        break;
+    }
+    return {};
+}
+
+[[nodiscard]] constexpr world_renderer::VegetationLodSettings
+vegetationPreset(DetailQuality quality)
+{
+    switch (quality)
+    {
+    case DetailQuality::Low:
+        return {.lowDistance = 8.0F, .fadeStart = 16.0F, .fadeEnd = 24.0F};
+    case DetailQuality::High:
+        return {.lowDistance = 16.0F, .fadeStart = 32.0F, .fadeEnd = 56.0F};
+    case DetailQuality::VeryHigh:
+        return {.lowDistance = 24.0F, .fadeStart = 48.0F, .fadeEnd = 80.0F};
+    case DetailQuality::Medium:
+        break;
+    }
+    return {};
 }
 
 // The names graphics APIs are saved under.
@@ -88,14 +178,24 @@ parseGraphicsApi(std::string_view key)
 struct Settings
 {
     static constexpr int kMinRenderDistance = 2;
-    static constexpr int kMaxRenderDistance = 16;
+    static constexpr int kMaxRenderDistance = 64;
+    static constexpr int kMaxFullDetailDistance =
+        world_renderer::kMaxFullDetailDistance;
     static constexpr int kMinWindowSize = 320;
     static constexpr int kMaxWindowSize = 16384;
     static constexpr float kMinNearClip = 0.01F;
     static constexpr int kMaxWorkerThreads = 64;
 
-    // Columns around the viewer that are loaded and drawn, in chunks.
-    int renderDistance = 8;
+    // How far the world is drawn around the viewer, in chunks.
+    int renderDistance = 32;
+
+    // The saved presets, and the values in use. setLodQuality and
+    // setVegetationQuality keep them in step; the debug overlay tunes the
+    // values for the session.
+    DetailQuality lodQuality = DetailQuality::Medium;
+    world_renderer::LodSettings lod;
+    DetailQuality vegetationQuality = DetailQuality::Medium;
+    world_renderer::VegetationLodSettings vegetation;
 
     // How many particles breaking blocks throw up, and whether leaves drift
     // down from trees (and from how far).
@@ -138,6 +238,18 @@ struct Settings
     // Debug: true flies a free camera through the world instead of walking.
     // Not saved.
     bool flyMode = false;
+
+    void setLodQuality(DetailQuality quality)
+    {
+        lodQuality = quality;
+        lod = lodPreset(quality);
+    }
+
+    void setVegetationQuality(DetailQuality quality)
+    {
+        vegetationQuality = quality;
+        vegetation = vegetationPreset(quality);
+    }
 
     // Resolutions `display` supports, largest first, without duplicates for
     // different refresh rates.

@@ -3,6 +3,7 @@ add_library(game_world STATIC
     src/world/basic_generator.cpp
     src/world/chunk.cpp
     src/world/flat_generator.cpp
+    src/world/lod_tile.cpp
     src/world/noise.cpp
     src/world/raycast.cpp
     src/world/tree_crown.cpp

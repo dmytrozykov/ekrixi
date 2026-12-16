@@ -74,6 +74,11 @@ public:
         return m_hexShader;
     }
 
+    [[nodiscard]] const render::Shader& waterShader() const
+    {
+        return m_waterShader;
+    }
+
     [[nodiscard]] const render::Shader& debrisShader() const
     {
         return m_debrisShader;
@@ -95,6 +100,7 @@ public:
 private:
     render::Shader m_chunkShader;
     render::Shader m_hexShader;
+    render::Shader m_waterShader;
     render::Shader m_debrisShader;
     render::Texture m_textures;
     render::BufferPool m_pool;

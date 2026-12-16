@@ -47,6 +47,17 @@ constexpr core::U32 kBranchWords = 4;
 constexpr core::U32 kBlobWords = 3;
 constexpr core::F32 kCrownPackOrigin = 16.0F;
 
+// A whole tree as a sprite, for far away (shaders/vs_tree_sprite.sc). Keep the
+// two in step.
+//
+//   word 0  the cell of the trunk's lowest block: x, y and z in whole blocks
+//           from the mesh origin, plus kTreePackOrigin, 10 bits each
+//   word 1  bits 0..7 trunk height, 8..15 top of the crown above the base
+//           (blocks), 16..23 radius of the crown (1/4 blocks)
+//   word 2  bits 0..15 layer of the leaves, 16..31 layer of the bark
+constexpr core::U32 kTreeWords = 3;
+constexpr int kTreePackOrigin = 256;
+
 [[nodiscard]] core::U32 packCrownPoint(const std::array<core::F32, 3>& point);
 [[nodiscard]] std::array<core::F32, 3> unpackCrownPoint(core::U32 word);
 
@@ -55,6 +66,14 @@ constexpr core::F32 kCrownPackOrigin = 16.0F;
 void packCrown(const world::TreeCrown& crown, core::U16 barkLayer,
                core::U16 leafLayer, std::vector<core::U32>& branchWords,
                std::vector<core::U32>& blobWords);
+
+// Appends the sprite record of a tree with `crown`, whose trunk of
+// `trunkHeight` blocks starts in the cell `base`. The crown must be grown in
+// the same coordinates.
+void packTreeSprite(const world::TreeCrown& crown,
+                    const std::array<int, 3>& base, int trunkHeight,
+                    core::U16 barkLayer, core::U16 leafLayer,
+                    std::vector<core::U32>& words);
 
 } // namespace ekrixi::world_renderer
 

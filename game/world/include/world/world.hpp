@@ -158,6 +158,12 @@ public:
         return *m_generator;
     }
 
+    // For jobs, which may outlive the world.
+    [[nodiscard]] std::shared_ptr<const WorldGenerator> sharedGenerator() const
+    {
+        return m_generator;
+    }
+
     [[nodiscard]] const WorldConfig& config() const { return m_config; }
 
 private:

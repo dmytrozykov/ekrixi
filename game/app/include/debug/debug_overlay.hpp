@@ -33,6 +33,7 @@ struct WorldSetup;
 namespace ekrixi::world_renderer
 {
 class ChunkRenderer;
+struct TerrainLodStats;
 } // namespace ekrixi::world_renderer
 
 namespace ekrixi::debug
@@ -67,6 +68,7 @@ public:
     [[nodiscard]] bool draw(render::Renderer& renderer,
                             const render::Camera& camera, world::World* world,
                             world_renderer::ChunkRenderer& chunks,
+                            const world_renderer::TerrainLodStats& tiles,
                             const jobs::JobSystem& jobs, Settings& settings,
                             world::WorldSetup& setup,
                             const FrameTimings& timings);

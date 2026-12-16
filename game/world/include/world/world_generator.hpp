@@ -4,8 +4,10 @@
 #include <optional>
 #include <span>
 
+#include "content/block_registry.hpp"
 #include "core/core.hpp"
 #include "world/chunk.hpp"
+#include "world/lod_tile.hpp"
 
 namespace ekrixi::world
 {
@@ -46,6 +48,14 @@ public:
     // order. Same rules as generate(), and the same result as calling it for
     // each chunk, which is what the default does.
     virtual void generateColumn(std::span<Chunk* const> column) const;
+
+    // A tile of far terrain, at a level of detail of 1 or more. Same rules as
+    // generate(). The default generates every chunk the tile covers and
+    // downsamples them (see CellBlock), with no apron: it is slow, and the
+    // reference the generators that override it are tested against.
+    [[nodiscard]] virtual LodTileData
+    generateLod(const LodTilePos& position,
+                const content::BlockRegistry& registry) const;
 
     // Terrain description at world block (x, z), if this generator has one.
     [[nodiscard]] virtual std::optional<TerrainProbe> probe(core::I32 x,

@@ -28,6 +28,11 @@ constexpr render::PullLayout kFoliageLayout = {
     .wordsPerItem = kBlobWords,
     .triangleVertices = kFoliageLeaves * 12,
     .lineVertices = kFoliageLeaves * 24};
+// shaders/vs_leaves_simple.sc (8 triangles) and vs_tree_sprite.sc (a quad).
+constexpr render::PullLayout kSimpleBlobLayout = {
+    .wordsPerItem = kBlobWords, .triangleVertices = 24, .lineVertices = 48};
+constexpr render::PullLayout kTreeLayout = {
+    .wordsPerItem = kTreeWords, .triangleVertices = 6, .lineVertices = 12};
 
 } // namespace
 
@@ -37,8 +42,12 @@ bool VegetationRenderer::init()
     m_leavesShader = render::Shader::load(worldShaders(), "leaves");
     m_leafCoreShader = render::Shader::load(worldShaders(), "leafcore");
     m_foliageShader = render::Shader::load(worldShaders(), "foliage");
+    m_simpleLeavesShader =
+        render::Shader::load(worldShaders(), "leaves_simple");
+    m_spriteShader = render::Shader::load(worldShaders(), "tree_sprite");
     if (!m_branchShader.valid() || !m_leavesShader.valid() ||
-        !m_leafCoreShader.valid() || !m_foliageShader.valid())
+        !m_leafCoreShader.valid() || !m_foliageShader.valid() ||
+        !m_simpleLeavesShader.valid() || !m_spriteShader.valid())
     {
         return false;
     }
@@ -62,6 +71,12 @@ bool VegetationRenderer::init()
     m_foliageMaterial = render::Material(m_foliageShader);
     m_foliageMaterial.setTexture("s_texColor", textures);
     m_foliageMaterial.setState({.cull = render::CullMode::None});
+    m_simpleLeavesMaterial = render::Material(m_simpleLeavesShader);
+    m_simpleLeavesMaterial.setTexture("s_texColor", textures);
+    m_simpleLeavesMaterial.setState({.cull = render::CullMode::Back});
+    m_spriteMaterial = render::Material(m_spriteShader);
+    m_spriteMaterial.setTexture("s_texColor", textures);
+    m_spriteMaterial.setState({.cull = render::CullMode::None});
     return true;
 }
 
@@ -73,11 +88,23 @@ void VegetationRenderer::setWater(const WaterView& water)
     m_leavesMaterial.setVector("u_water", value);
     m_leafCoreMaterial.setVector("u_water", value);
     m_foliageMaterial.setVector("u_water", value);
+    m_simpleLeavesMaterial.setVector("u_water", value);
+    m_spriteMaterial.setVector("u_water", value);
 }
 
 void VegetationRenderer::drawCrowns(render::Renderer& renderer,
-                                    std::span<const CrownDraw> crowns) const
+                                    std::span<const CrownDraw> crowns,
+                                    bool simple) const
 {
+    if (simple)
+    {
+        for (const CrownDraw& crown : crowns)
+        {
+            renderer.drawPulled(*crown.blobs, kSimpleBlobLayout,
+                                m_simpleLeavesMaterial, crown.model);
+        }
+        return;
+    }
     for (const CrownDraw& crown : crowns)
     {
         renderer.drawPulled(*crown.branches, kBranchLayout, m_branchMaterial,
@@ -99,6 +126,16 @@ void VegetationRenderer::drawCrowns(render::Renderer& renderer,
     else
     {
         drawBlobs(kBlobLayout, m_leavesMaterial);
+    }
+}
+
+void VegetationRenderer::drawTreeSprites(
+    render::Renderer& renderer, std::span<const SpriteDraw> sprites) const
+{
+    for (const SpriteDraw& sprite : sprites)
+    {
+        renderer.drawPulled(*sprite.trees, kTreeLayout, m_spriteMaterial,
+                            sprite.model);
     }
 }
 

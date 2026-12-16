@@ -14,6 +14,8 @@
 #include "world/world.hpp"
 #include "world_renderer/chunk_mesh_queue.hpp"
 #include "world_renderer/chunk_mesher.hpp"
+#include "world_renderer/lod.hpp"
+#include "world_renderer/lod_selection.hpp"
 #include "world_renderer/vegetation_renderer.hpp"
 #include "world_renderer/world_render_resources.hpp"
 
@@ -112,16 +114,29 @@ public:
     // Call once a frame before draw().
     void setWater(const WaterView& water);
 
+    // The distances of the levels of detail, from the next draw() on.
+    void setLod(const LodSettings& lod,
+                const VegetationLodSettings& vegetation);
+
     // Whether draw() skips the opaque quads that face away from the viewer
     // of each chunk (see facesSeenFrom). Takes effect at the next draw().
     void setFaceCulling(bool enabled) { m_faceCulling = enabled; }
 
-    // Submits the chunk meshes inside `frustum` to the renderer's current
-    // frame: all the opaque quads, then the water of the chunks farthest from
-    // `viewer` first, so it blends correctly. Returns how many chunks were
+    // Whether every chunk of the column has a mesh that is up to date.
+    [[nodiscard]] bool columnReady(const world::World& world, core::I32 x,
+                                   core::I32 z) const;
+
+    // Submits to the renderer's current frame the opaque geometry of the
+    // chunk meshes inside `frustum` whose column `cover` draws, with skirts on
+    // the sides where it draws another level. Returns how many chunks were
     // submitted.
-    std::size_t draw(render::Renderer& renderer, const render::Frustum& frustum,
-                     const bx::Vec3& viewer);
+    std::size_t drawOpaque(render::Renderer& renderer,
+                           const render::Frustum& frustum,
+                           const bx::Vec3& viewer, const LodCover& cover);
+
+    // Then the water of the same chunks, farthest first, so it blends
+    // correctly. Call after drawOpaque(), in the same frame.
+    void drawWater(render::Renderer& renderer);
 
 private:
     struct ChunkMesh
@@ -129,16 +144,51 @@ private:
         render::PooledBuffer opaque;
         // Quads of `opaque` per Face, see ChunkMeshData::faceQuads.
         std::array<core::U32, content::kFaceCount> faceQuads{};
+        // See ChunkMeshData::skirtQuadData.
+        render::PooledBuffer skirts;
+        std::array<core::U32, content::kFaceCount> skirtFaceQuads{};
         render::PooledBuffer translucent;
-        // Hexagonal blocks (kHexWords words per run).
+        // Hexagonal blocks (kHexWords words per run), and apart from them the
+        // trunks of trees.
         render::PooledBuffer hex;
-        // Pebbles, sticks and tall grass (kPropWords words per prop).
+        render::PooledBuffer trunks;
+        // The trees as sprites (kTreeWords words each).
+        render::PooledBuffer trees;
+        // Pebbles and sticks, and tall grass (kPropWords words per prop).
         render::PooledBuffer props;
+        render::PooledBuffer grass;
         // Branches and leaf blobs of tree crowns (kBranchWords and kBlobWords
         // words per record). Their crowns can reach out of the chunk.
         render::PooledBuffer branches;
         render::PooledBuffer blobs;
     };
+
+    // A chunk to draw this frame.
+    struct Visible
+    {
+        const ChunkMesh* mesh = nullptr;
+        render::Mat4 model;
+        core::F32 distance = 0.0F; // squared, from the viewer to the centre
+        core::F32 nearest = 0.0F;  // squared, to the nearest point
+        core::U8 seen = 0;         // faces the viewer can see, see Face
+        core::U8 skirts = 0;       // faces that need skirts
+    };
+
+    // The steps of drawOpaque(), over the chunks collectVisible() picked.
+    void collectVisible(const render::Frustum& frustum, const bx::Vec3& viewer,
+                        const LodCover& cover);
+    void drawRuns(render::Renderer& renderer,
+                  const render::PooledBuffer& buffer,
+                  const std::array<core::U32, content::kFaceCount>& faceQuads,
+                  core::U8 faces, const render::Mat4& model) const;
+    void drawQuads(render::Renderer& renderer) const;
+    void drawHexes(render::Renderer& renderer) const;
+    void drawProps(render::Renderer& renderer,
+                   render::PooledBuffer ChunkMesh::* stream,
+                   core::F32 lowDistance, core::F32 fadeEnd,
+                   const render::Material& full,
+                   const render::Material& low) const;
+    void drawTrees(render::Renderer& renderer);
 
     // Replaces the GPU quads of the chunk at `position`. An empty mesh removes
     // them.
@@ -159,15 +209,25 @@ private:
         m_leafSpots;
 
     // Declared so that the materials go before the shaders.
-    render::Shader m_waterShader;
     render::Shader m_propShader;
+    render::Shader m_propLowShader;
     render::Material m_material;
     render::Material m_waterMaterial;
     render::Material m_hexMaterial;
+    // Pebbles and sticks fade over other distances than grass, so each has
+    // materials of its own.
     render::Material m_propMaterial;
+    render::Material m_propLowMaterial;
+    render::Material m_grassMaterial;
+    render::Material m_grassLowMaterial;
+    LodSettings m_lod;
+    VegetationLodSettings m_vegetationLod;
     bool m_faceCulling = true;
     // Scratch for draw(), kept so it doesn't allocate every frame.
+    std::vector<Visible> m_visible;
     std::vector<CrownDraw> m_crownDraws;
+    std::vector<CrownDraw> m_simpleCrownDraws;
+    std::vector<SpriteDraw> m_spriteDraws;
 
     std::unordered_map<world::ChunkPos, ChunkMesh, world::ChunkPosHash>
         m_meshes;

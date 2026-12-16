@@ -18,6 +18,8 @@ add_executable(ekrixi_tests
     key_bindings_test.cpp
     inventory_test.cpp
     job_system_test.cpp
+    lod_selection_test.cpp
+    lod_settings_test.cpp
     noise_test.cpp
     particle_system_test.cpp
     range_allocator_test.cpp

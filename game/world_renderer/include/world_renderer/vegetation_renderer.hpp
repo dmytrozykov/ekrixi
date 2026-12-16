@@ -21,6 +21,13 @@ struct CrownDraw
     render::Mat4 model;
 };
 
+// The tree sprites of one mesh to draw.
+struct SpriteDraw
+{
+    const render::PooledBuffer* trees = nullptr;
+    render::Mat4 model;
+};
+
 // Draws tree crowns (branches and leaves), and keeps the meshes of the trees
 // that have been cut loose and are falling.
 class VegetationRenderer
@@ -50,9 +57,15 @@ public:
     [[nodiscard]] LeafStyle leafStyle() const { return m_leafStyle; }
 
     // Submits all the branches, then all the leaves, so that the renderer keeps
-    // its bindings between meshes.
+    // its bindings between meshes. `simple` draws no branches and balls of few
+    // triangles, for crowns further away.
     void drawCrowns(render::Renderer& renderer,
-                    std::span<const CrownDraw> crowns) const;
+                    std::span<const CrownDraw> crowns,
+                    bool simple = false) const;
+
+    // Submits far trees, see packTreeSprite.
+    void drawTreeSprites(render::Renderer& renderer,
+                         std::span<const SpriteDraw> sprites) const;
 
     // Trees that have been cut loose and are falling: each is a mesh of its
     // own (see meshTree), drawn with a model matrix (column-major, 16 floats)
@@ -79,11 +92,15 @@ private:
     render::Shader m_leavesShader;
     render::Shader m_leafCoreShader;
     render::Shader m_foliageShader;
+    render::Shader m_simpleLeavesShader;
+    render::Shader m_spriteShader;
     render::Material m_hexMaterial;
     render::Material m_branchMaterial;
     render::Material m_leavesMaterial;
     render::Material m_leafCoreMaterial;
     render::Material m_foliageMaterial;
+    render::Material m_simpleLeavesMaterial;
+    render::Material m_spriteMaterial;
     LeafStyle m_leafStyle = LeafStyle::Texture;
 
     // Falling trees, by id.

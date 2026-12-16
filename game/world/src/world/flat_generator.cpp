@@ -64,4 +64,29 @@ void FlatGenerator::generate(Chunk& chunk) const
     }
 }
 
+LodTileData FlatGenerator::generateLod(const LodTilePos& position,
+                                       const BlockRegistry& registry) const
+{
+    const int size = 1 << position.level;
+    const core::I32 bottom = position.y * size * kChunkSize;
+
+    // Every cell of a row is the same, the apron included.
+    std::array<BlockId, std::size_t{kChunkSize} + 2> rows{};
+    for (int j = -1; j <= kChunkSize; ++j)
+    {
+        CellBlock cell(registry);
+        for (int y = 0; y < size; ++y)
+        {
+            cell.add(blockAt(bottom + (j * size) + y));
+        }
+        rows.at(static_cast<std::size_t>(j) + 1) = cell.block();
+    }
+
+    LodTileData data;
+    data.cells =
+        makeLodCells(position, true, [&rows](int /*i*/, int j, int /*k*/)
+                     { return rows.at(static_cast<std::size_t>(j) + 1); });
+    return data;
+}
+
 } // namespace ekrixi::world

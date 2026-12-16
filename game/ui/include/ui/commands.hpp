@@ -31,6 +31,16 @@ struct SetParticleQuality
     ParticleQuality quality{};
 };
 
+struct SetLodQuality
+{
+    DetailQuality quality{};
+};
+
+struct SetVegetationQuality
+{
+    DetailQuality quality{};
+};
+
 struct SetVsync
 {
     bool enabled = false;
@@ -126,9 +136,10 @@ struct Craft
 };
 
 using Command =
-    std::variant<SetRenderDistance, SetParticleQuality, SetVsync, SetLeafStyle,
-                 SetScreenMode, SetResolution, SetMonitor, SetGraphicsApi,
-                 SetGpu, ResetDisplay, RebindKey, ResetKeys, ResetGraphics,
+    std::variant<SetRenderDistance, SetParticleQuality, SetLodQuality,
+                 SetVegetationQuality, SetVsync, SetLeafStyle, SetScreenMode,
+                 SetResolution, SetMonitor, SetGraphicsApi, SetGpu,
+                 ResetDisplay, RebindKey, ResetKeys, ResetGraphics,
                  SaveSettings, SetGenerator, CreateWorld, Resume, LeaveWorld,
                  Exit, MoveStack, Craft>;
 
