@@ -20,14 +20,14 @@
 namespace ekrixi::world_renderer
 {
 
-// What the last update() and draw() did, for the debug overlay.
+// What the last frame's streaming and draw() did, for the debug overlay.
 struct WorldRenderStats
 {
     std::size_t meshes = 0;      // chunk meshes held on the GPU
     std::size_t drawnMeshes = 0; // inside the frustum, last frame
     int pendingMeshes = 0;       // dirty and ready to mesh, not meshing yet
     int meshesInFlight = 0;      // being meshed, or meshed and not uploaded yet
-    int meshedChunks = 0;        // uploaded this update
+    int meshedChunks = 0;        // uploaded this frame
     int workers = 0;             // threads meshing and generating
     core::F64 meshMs = 0.0;      // main thread time uploading meshes
 };
@@ -67,15 +67,19 @@ public:
     void reset(const world::TreeCrownParams& crown);
 
     // Call once a frame, after World::update: removes the meshes of unloaded
-    // chunks, uploads finished ones within the stream budget and starts meshing
-    // changed chunks, in the order `priority` gives.
-    void update(world::World& world, const bx::Vec3& viewer,
-                const world::ColumnPriority& priority);
+    // chunks and starts meshing changed chunks, in the order `priority` gives.
+    // Uploads nothing.
+    void schedule(world::World& world, const bx::Vec3& viewer,
+                  const world::ColumnPriority& priority);
 
-    // Milliseconds per update() call that the main thread spends on streaming:
-    // what World::update spent taking in columns, then uploading meshes. At
-    // least one mesh is uploaded per call, so a single slow upload can overrun
-    // the budget.
+    // Call once a frame, after schedule() and before draw(): uploads finished
+    // meshes within the stream budget.
+    void uploadFinished(const world::World& world);
+
+    // Milliseconds per frame that the main thread spends on streaming: what
+    // World::update spent taking in columns, then what uploadFinished() spends
+    // uploading meshes. At least one mesh is uploaded per call, so a single
+    // slow upload can overrun the budget.
     [[nodiscard]] core::F64 streamBudgetMs() const { return m_streamBudgetMs; }
 
     void setStreamBudgetMs(core::F64 ms);

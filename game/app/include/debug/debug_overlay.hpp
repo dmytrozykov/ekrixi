@@ -40,9 +40,9 @@ struct FrameTimings
 {
     core::F64 refreshHz = 60.0;
     core::F64 budgetMs = 1000.0 / 60.0;
-    core::F64 updateMs = 0.0; // Application::onUpdate (input, camera)
-    core::F64 worldMs = 0.0;  // World::update (streaming, meshing)
-    core::F64 renderMs = 0.0; // building the frame (draw calls, UI)
+    core::F64 updateMs = 0.0; // onUpdate without streaming (player, gameplay)
+    core::F64 worldMs = 0.0;  // streaming in onUpdate, plus mesh uploads
+    core::F64 renderMs = 0.0; // the rest of onRender (draw calls, UI)
 };
 
 // A collapsible ImGui window with renderer info, frame time and frame budget,

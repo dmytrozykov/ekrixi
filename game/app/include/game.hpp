@@ -70,8 +70,22 @@ private:
     // Replaces the world with a new one from m_setup and puts the player back
     // above its spawn.
     void generateWorld();
-    // Walking: moves the player, then lets them act on what they look at.
-    void updateWalk(core::F32 dt);
+    // Moves the player. True if they walked, so can act on what they look at.
+    bool updatePlayer(core::F32 dt);
+    // Block interaction, then what else moves in the world.
+    void updateGameplay(core::F32 dt, bool walked);
+    // Streams the world around the camera and starts its generation and meshing
+    // jobs.
+    void updateStreaming();
+    // Everything the draw calls need, GPU uploads included. Returns the
+    // milliseconds spent uploading chunk meshes.
+    core::F64 prepareRender();
+    void renderWorld(const render::Frustum& frustum);
+    void renderEffects();
+    // Debug overlay, HUD and menu. True when the overlay asks for a new world.
+    bool renderUi();
+    // What the camera sees; everything when frustum culling is off.
+    [[nodiscard]] render::Frustum viewFrustum() const;
     // The camera must see as far as the world is loaded.
     void updateClipPlanes();
     // Tells the world render system where the water is and clears to the water

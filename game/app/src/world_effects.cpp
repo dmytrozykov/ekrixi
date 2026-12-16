@@ -61,6 +61,15 @@ void WorldEffects::collectDrops(const player::Player& player,
                     inventory);
 }
 
+void WorldEffects::uploadPending()
+{
+    for (const auto& [id, mesh] : m_pendingTrees)
+    {
+        m_worldRender->vegetation().uploadTree(id, mesh);
+    }
+    m_pendingTrees.clear();
+}
+
 void WorldEffects::draw(render::Renderer& renderer)
 {
     for (const gameplay::DropView& drop : m_drops.views())
@@ -82,6 +91,7 @@ void WorldEffects::clear()
     m_particles.clear();
     m_leafParticles.clear();
     m_treeFalls.clear();
+    m_pendingTrees.clear();
 }
 
 void WorldEffects::spawnDrop(content::BlockId block, const gameplay::Cell& cell,
@@ -143,20 +153,22 @@ void WorldEffects::fellTree(const gameplay::Trunk& trunk,
     world::TreeCrown crown = world::growCrown(
         world::crownSeed(trunk.x, trunk.bottomY + trunk.height - 1, trunk.z),
         {0.5F, 0.0F, 0.5F}, trunk.height, m_setup->crown);
-    const world_renderer::ChunkMeshData mesh =
+    world_renderer::ChunkMeshData mesh =
         world_renderer::meshTree(*m_blocks, trunk.block, trunk.height, crown);
 
     // It falls away from the player.
     const core::U32 id = m_treeFalls.start(
         trunk, std::move(crown), (static_cast<F32>(trunk.x) + 0.5F) - eye.x,
         (static_cast<F32>(trunk.z) + 0.5F) - eye.z);
-    m_worldRender->vegetation().uploadTree(id, mesh);
+    m_pendingTrees.emplace_back(id, std::move(mesh));
     spawnDebris(trunk.block, {.x = trunk.x, .y = cell.y, .z = trunk.z});
 }
 
 void WorldEffects::landTree(const world::World& world,
                             const gameplay::FallingTree& tree)
 {
+    std::erase_if(m_pendingTrees, [&tree](const auto& pending)
+                  { return pending.first == tree.id; });
     m_worldRender->vegetation().removeTree(tree.id);
     const auto uniform = [this](F32 low, F32 high)
     {
