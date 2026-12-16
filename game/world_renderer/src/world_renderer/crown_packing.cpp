@@ -6,6 +6,8 @@
 namespace ekrixi::world_renderer
 {
 
+using namespace ekrixi::world;
+
 using core::F32;
 using core::U16;
 using core::U32;

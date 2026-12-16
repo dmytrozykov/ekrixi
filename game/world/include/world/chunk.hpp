@@ -13,8 +13,6 @@
 namespace ekrixi::world
 {
 
-using namespace ekrixi::content;
-
 // Blocks per chunk edge. One row of a chunk fits in a U32 bitmask, which the
 // mesher relies on.
 constexpr int kChunkSize = 32;
@@ -86,23 +84,23 @@ public:
                z < kChunkSize;
     }
 
-    [[nodiscard]] BlockId get(int x, int y, int z) const
+    [[nodiscard]] content::BlockId get(int x, int y, int z) const
     {
         const std::size_t i = index(x, y, z);
         return m_blocks ? m_blocks->at(i) : m_fill;
     }
 
     // Marks the chunk dirty (needs remeshing) if the block changes.
-    void set(int x, int y, int z, BlockId id);
+    void set(int x, int y, int z, content::BlockId id);
 
     // Makes every block `id` and releases the block array. Marks the chunk
     // dirty.
-    void fill(BlockId id);
+    void fill(content::BlockId id);
 
     // Replaces every block with `blocks`, laid out like the chunk's own array
     // (x fastest, then z, then y). Stays a uniform chunk when they are all the
     // same. Marks the chunk dirty.
-    void assign(std::span<const BlockId, kChunkVolume> blocks);
+    void assign(std::span<const content::BlockId, kChunkVolume> blocks);
 
     // A copy that stays unchanged however this chunk is edited afterwards.
     [[nodiscard]] Chunk snapshot() const { return *this; }
@@ -133,7 +131,7 @@ private:
                (static_cast<std::size_t>(y) * kChunkSize * kChunkSize);
     }
 
-    using Blocks = std::array<BlockId, kChunkVolume>;
+    using Blocks = std::array<content::BlockId, kChunkVolume>;
 
     // Makes the block array this chunk's own, creating it (filled with m_fill)
     // if there is none, or copying it if a snapshot may still share it.
@@ -141,7 +139,7 @@ private:
 
     // Null while every block is m_fill. Shared with snapshots; see above.
     std::shared_ptr<Blocks> m_blocks;
-    BlockId m_fill = kAir;
+    content::BlockId m_fill = content::kAir;
     ChunkPos m_position;
     int m_solidCount = 0;
     bool m_dirty = true;
@@ -153,9 +151,9 @@ struct ChunkSnapshot
 {
     Chunk chunk;
     // Indexed by Face; empty where nothing is loaded.
-    std::array<std::optional<Chunk>, kFaceCount> neighbours;
+    std::array<std::optional<Chunk>, content::kFaceCount> neighbours;
     // Faces on the closed edge of the world, where nothing will ever be loaded.
-    std::array<bool, kFaceCount> sealed{};
+    std::array<bool, content::kFaceCount> sealed{};
 };
 
 } // namespace ekrixi::world

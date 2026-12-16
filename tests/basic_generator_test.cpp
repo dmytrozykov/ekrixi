@@ -6,6 +6,7 @@
 
 #include "world/basic_generator.hpp"
 
+using namespace ekrixi::content;
 using namespace ekrixi::world;
 
 namespace

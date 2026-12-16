@@ -7,6 +7,7 @@
 #include "world_renderer/chunk_mesher.hpp"
 
 using ekrixi::test::TestBlocks;
+using namespace ekrixi::content;
 using namespace ekrixi::world;
 using namespace ekrixi::world_renderer;
 namespace core = ekrixi::core;

@@ -1,5 +1,5 @@
 # The game itself: the Game application, player, settings and debug UI, plus
-# the per-platform entry point. game/ui adds the menus and HUD.
+# the per-platform entry point.
 set(EKRIXI_ENTRY_SOURCE src/main_posix.cpp)
 set(EKRIXI_EXE_FLAGS "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
@@ -17,7 +17,6 @@ add_executable(ekrixi ${EKRIXI_EXE_FLAGS}
     src/interaction_system.cpp
     src/player/player.cpp
     src/player/player_controller.cpp
-    src/settings.cpp
     src/world_effects.cpp
 )
 
@@ -36,7 +35,9 @@ target_compile_definitions(ekrixi PRIVATE
 )
 
 target_link_libraries(ekrixi PRIVATE
-    game_world_render
+    game_ui
+    game_settings
+    game_world_renderer
     gameplay
     game_world
     game_content

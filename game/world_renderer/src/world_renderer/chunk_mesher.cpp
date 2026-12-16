@@ -10,6 +10,9 @@
 namespace ekrixi::world_renderer
 {
 
+using namespace ekrixi::content;
+using namespace ekrixi::world;
+
 namespace
 {
 

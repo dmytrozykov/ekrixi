@@ -2,9 +2,7 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cmath>
-#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -12,6 +10,8 @@
 
 namespace ekrixi::world
 {
+
+using namespace ekrixi::content;
 
 namespace
 {
@@ -41,6 +41,8 @@ std::vector<ChunkPos> wantedColumns(const ChunkPos& center, int radius,
 {
     const int outer = radius + reach;
     std::vector<std::pair<int, ChunkPos>> ranked;
+    const auto side = (2 * static_cast<std::size_t>(outer)) + 1;
+    ranked.reserve(side * side);
     for (int dz = -outer; dz <= outer; ++dz)
     {
         for (int dx = -outer; dx <= outer; ++dx)
@@ -77,19 +79,11 @@ ChunkPos chunkContaining(const bx::Vec3& position)
             .z = chunkCoord(static_cast<I32>(std::floor(position.z)))};
 }
 
-// Where the workers put finished columns.
-struct World::Streaming
+// A column the workers finished.
+struct World::Column
 {
-    struct Column
-    {
-        ChunkPos position; // y = 0
-        std::vector<std::unique_ptr<Chunk>> chunks;
-    };
-
-    std::mutex mutex;
-    std::vector<Column> columns; // finished, guarded by mutex
-    // Set when the world is gone, so queued jobs don't bother.
-    std::atomic<bool> cancelled = false;
+    ChunkPos position; // y = 0
+    std::vector<std::unique_ptr<Chunk>> chunks;
 };
 
 World::World(const BlockRegistry& registry, jobs::JobPool& jobs,
@@ -98,14 +92,14 @@ World::World(const BlockRegistry& registry, jobs::JobPool& jobs,
       m_jobs(&jobs),
       m_generator(std::move(generator)),
       m_config(config),
-      m_streaming(std::make_shared<Streaming>())
+      m_finished(std::make_shared<jobs::Outbox<Column>>())
 {
     setViewRadius(m_config.viewRadius);
 }
 
 World::~World()
 {
-    m_streaming->cancelled = true;
+    m_finished->cancel();
 }
 
 void World::setViewRadius(int radius)
@@ -266,13 +260,13 @@ void World::generateColumnAsync(const ChunkPos& column)
     // No try/catch on purpose: the generator throws only on std::bad_alloc or
     // a bug, and a dropped job would leave its column "in flight" forever.
     m_jobs->run(
-        [streaming = m_streaming, generator = m_generator, column, minY, maxY]
+        [finished = m_finished, generator = m_generator, column, minY, maxY]
         {
-            if (streaming->cancelled)
+            if (finished->cancelled())
             {
                 return;
             }
-            Streaming::Column result{.position = column, .chunks = {}};
+            Column result{.position = column, .chunks = {}};
             std::vector<Chunk*> raw;
             for (I32 y = minY; y < maxY; ++y)
             {
@@ -282,24 +276,19 @@ void World::generateColumnAsync(const ChunkPos& column)
             }
             generator->generateColumn(raw);
 
-            const std::scoped_lock lock(streaming->mutex);
-            streaming->columns.push_back(std::move(result));
+            finished->push(std::move(result));
         },
         jobs::JobPool::Priority::Normal);
 }
 
 void World::collectColumns(const ChunkPos& center)
 {
-    std::vector<Streaming::Column> done;
-    {
-        const std::scoped_lock lock(m_streaming->mutex);
-        done.swap(m_streaming->columns);
-    }
+    std::vector<Column> done = m_finished->take();
 
     const core::U64 start = SDL_GetPerformanceCounter();
     const int keep = m_config.viewRadius + 2;
     int taken = 0;
-    for (Streaming::Column& column : done)
+    for (Column& column : done)
     {
         m_generating.erase(column.position);
         // The viewer may have moved on while it was being made.

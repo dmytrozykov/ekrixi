@@ -3,6 +3,8 @@
 namespace ekrixi::world
 {
 
+using namespace ekrixi::content;
+
 void WorldGenerator::generateColumn(std::span<Chunk* const> column) const
 {
     for (Chunk* chunk : column)

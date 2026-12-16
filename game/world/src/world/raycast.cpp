@@ -8,6 +8,8 @@
 namespace ekrixi::world
 {
 
+using namespace ekrixi::content;
+
 namespace
 {
 

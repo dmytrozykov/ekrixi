@@ -10,8 +10,9 @@
 
 #include "core/core.hpp"
 #include "gameplay/crafting.hpp"
-#include "settings.hpp"
+#include "settings/settings.hpp"
 #include "world/world_setup.hpp"
+#include "world_renderer/crown_packing.hpp"
 
 // What the player asks for through the UI. Menu and Hud only read the game's
 // state; Game applies these to it.

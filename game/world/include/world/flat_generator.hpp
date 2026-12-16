@@ -10,12 +10,10 @@
 namespace ekrixi::world
 {
 
-using namespace ekrixi::content;
-
 // One band of a flat world.
 struct FlatLayer
 {
-    BlockId block = kAir;
+    content::BlockId block = content::kAir;
     int thickness = 0; // blocks
 };
 
@@ -29,10 +27,10 @@ public:
     void generate(Chunk& chunk) const override;
 
 private:
-    [[nodiscard]] BlockId blockAt(core::I32 y) const;
+    [[nodiscard]] content::BlockId blockAt(core::I32 y) const;
 
-    std::vector<BlockId> m_column; // block for each y in [0, size)
-    BlockId m_below = kAir;        // y < 0
+    std::vector<content::BlockId> m_column;   // block for each y in [0, size)
+    content::BlockId m_below = content::kAir; // y < 0
 };
 
 } // namespace ekrixi::world

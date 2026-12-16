@@ -14,13 +14,12 @@
 #include "content/block_registry.hpp"
 #include "core/core.hpp"
 #include "jobs/job_pool.hpp"
+#include "jobs/outbox.hpp"
 #include "world/chunk.hpp"
 #include "world/world_generator.hpp"
 
 namespace ekrixi::world
 {
-
-using namespace ekrixi::content;
 
 struct WorldConfig
 {
@@ -77,7 +76,7 @@ class World
 {
 public:
     // `registry` and `jobs` must outlive the world.
-    World(const BlockRegistry& registry, jobs::JobPool& jobs,
+    World(const content::BlockRegistry& registry, jobs::JobPool& jobs,
           std::unique_ptr<WorldGenerator> generator, WorldConfig config = {});
 
     // Jobs still queued do nothing.
@@ -105,7 +104,8 @@ public:
     takeSnapshot(const ChunkPos& position);
 
     // World block coordinates. Air when the block is not loaded.
-    [[nodiscard]] BlockId block(core::I32 x, core::I32 y, core::I32 z) const;
+    [[nodiscard]] content::BlockId block(core::I32 x, core::I32 y,
+                                         core::I32 z) const;
 
     // Whether the player is stopped at this block: solid blocks, and blocks
     // that are not loaded yet, so nothing falls through terrain that has not
@@ -115,7 +115,7 @@ public:
 
     // Does nothing when the block is not loaded. Also marks the neighbouring
     // chunks dirty when the block is on a chunk border.
-    void setBlock(core::I32 x, core::I32 y, core::I32 z, BlockId id);
+    void setBlock(core::I32 x, core::I32 y, core::I32 z, content::BlockId id);
 
     [[nodiscard]] int viewRadius() const { return m_config.viewRadius; }
 
@@ -133,7 +133,7 @@ public:
 private:
     [[nodiscard]] Chunk* chunkAt(const ChunkPos& position);
 
-    struct Streaming;
+    struct Column;
 
     void unloadFarColumns(const ChunkPos& center);
     // Takes in the columns the workers finished.
@@ -143,7 +143,7 @@ private:
                          const ColumnPriority& priority);
     void generateColumnAsync(const ChunkPos& column);
 
-    const BlockRegistry* m_registry;
+    const content::BlockRegistry* m_registry;
     jobs::JobPool* m_jobs;
     std::shared_ptr<const WorldGenerator> m_generator;
     WorldConfig m_config;
@@ -155,7 +155,7 @@ private:
     std::unordered_set<ChunkPos, ChunkPosHash> m_generating;
     WorldStats m_stats;
     // Shared with the jobs, which may outlive the world.
-    std::shared_ptr<Streaming> m_streaming;
+    std::shared_ptr<jobs::Outbox<Column>> m_finished;
 };
 
 } // namespace ekrixi::world

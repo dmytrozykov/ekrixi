@@ -12,7 +12,7 @@
 #include "gameplay/tree_fall.hpp"
 #include "player/player.hpp"
 #include "render/render.hpp"
-#include "settings.hpp"
+#include "settings/settings.hpp"
 #include "world/world.hpp"
 #include "world/world_setup.hpp"
 #include "world_renderer/world_render_system.hpp"
@@ -28,7 +28,8 @@ public:
     // All four must outlive the effects.
     WorldEffects(const content::BlockRegistry& blocks,
                  world_renderer::WorldRenderSystem& worldRender,
-                 const Settings& settings, const world::WorldSetup& setup);
+                 const ParticleQuality& quality,
+                 const world::WorldSetup& setup);
 
     // Advances everything by `dt` seconds.
     void update(core::F32 dt, const world::World& world,
@@ -45,9 +46,9 @@ public:
                    content::BlockId held);
     // Throws the pieces of the block that just broke in `cell` out of it.
     void spawnDebris(content::BlockId block, const gameplay::Cell& cell);
-    // Cuts down the whole tree that the trunk block in `cell` belongs to: it
-    // stops being blocks and tips over as one piece, away from `eye`.
-    void fellTree(world::World& world, const gameplay::Cell& cell,
+    // Tips over `trunk`, whose blocks the caller has removed, as one piece away
+    // from `eye`. `cell` is where it was chopped.
+    void fellTree(const gameplay::Trunk& trunk, const gameplay::Cell& cell,
                   const bx::Vec3& eye);
 
 private:
@@ -58,7 +59,7 @@ private:
 
     const content::BlockRegistry* m_blocks;
     world_renderer::WorldRenderSystem* m_worldRender;
-    const Settings* m_settings;
+    const ParticleQuality* m_quality;
     const world::WorldSetup* m_setup;
     gameplay::DropWorld m_drops;
     render::ParticleSystem m_particles;

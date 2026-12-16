@@ -5,6 +5,8 @@
 namespace ekrixi::world
 {
 
+using namespace ekrixi::content;
+
 FlatGenerator::FlatGenerator(const std::vector<FlatLayer>& layers)
     : m_below(layers.empty() ? kAir : layers.front().block)
 {

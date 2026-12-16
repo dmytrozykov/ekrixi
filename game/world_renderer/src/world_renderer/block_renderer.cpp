@@ -10,9 +10,13 @@
 
 #include "core/file.hpp"
 #include "world_renderer/debris_vertex.hpp"
+#include "world_renderer/world_shaders.hpp"
 
 namespace ekrixi::world_renderer
 {
+
+using namespace ekrixi::content;
+using namespace ekrixi::world;
 
 namespace
 {
@@ -191,7 +195,7 @@ void extrude(const Picture& picture, F32 layer,
 bool BlockRenderer::init()
 {
     const BlockRegistry& registry = *m_registry;
-    m_crackShader = render::Shader::load("crack");
+    m_crackShader = render::Shader::load(worldShaders(), "crack");
     if (!m_crackShader.valid())
     {
         return false;

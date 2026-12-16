@@ -5,8 +5,13 @@
 
 #include <SDL3/SDL.h>
 
+#include "world_renderer/world_shaders.hpp"
+
 namespace ekrixi::world_renderer
 {
+
+using namespace ekrixi::content;
+using namespace ekrixi::world;
 
 bool WorldRenderResources::init(const BlockRegistry& registry)
 {
@@ -17,9 +22,9 @@ bool WorldRenderResources::init(const BlockRegistry& registry)
         return false;
     }
 
-    m_chunkShader = render::Shader::load("chunk");
-    m_hexShader = render::Shader::load("hex");
-    m_debrisShader = render::Shader::load("debris");
+    m_chunkShader = render::Shader::load(worldShaders(), "chunk");
+    m_hexShader = render::Shader::load(worldShaders(), "hex");
+    m_debrisShader = render::Shader::load(worldShaders(), "debris");
     if (!m_chunkShader.valid() || !m_hexShader.valid() ||
         !m_debrisShader.valid())
     {

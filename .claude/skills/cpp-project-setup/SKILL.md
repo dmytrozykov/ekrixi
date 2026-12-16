@@ -52,12 +52,15 @@ Layering, lowest first; never depend upward. The engine never includes game code
 | `game_content` | `game/content` | block and item definitions, registries loaded from `assets/` |
 | `game_world` | `game/world` | chunks, generation, streaming. CPU only |
 | `gameplay` | `game/gameplay` | inventory, crafting, break timing, dropped items (links `engine_physics` privately). CPU only |
-| `game_world_render` | `game/world_renderer` | chunk meshing, mesh jobs, GPU resources and draw submission for the world |
-| `ekrixi` | `game/app`, `game/ui` | player, settings, UI, debug overlay, entry points |
+| `game_world_renderer` | `game/world_renderer` | chunk meshing, mesh jobs, GPU resources and draw submission for the world |
+| `game_settings` | `game/settings` | player options and key bindings |
+| `game_ui` | `game/ui` | RmlUi menus and HUD; queues commands, never includes the app |
+| `ekrixi` | `game/app` | player, debug overlay, entry points |
 
 `game_content`, `game_world` and `gameplay` never link `engine_render`. Each directory has
-`include/<module>/` (public headers), `src/<module>/`, and its own `CMakeLists.txt`;
-`game/ui` adds its sources to `ekrixi`.
+its own `CMakeLists.txt`, `include/` and `src/`. Libraries put public headers in
+`include/<module>/`; `engine/core` groups them by topic (`core/`, `controls/`, `platform/`) and
+the `ekrixi` executable keeps its own at the `include/` root.
 
 ## Common changes
 
@@ -68,8 +71,9 @@ Layering, lowest first; never depend upward. The engine never includes game code
 - **Dependency:** add it to `vcpkg.json`, `find_package(... CONFIG REQUIRED)`, then link it
   `PRIVATE` unless its types appear in public headers. Add Linux system packages to both
   `README.md` and `.github/workflows/ci.yml`. Patched ports live in `ports/`.
-- **Shader:** add `shaders/{vs,fs,cs}_<name>.sc`; CMake finds and embeds it. Declare new
-  attributes in `shaders/varying.def.sc`.
+- **Shader:** add `{vs,fs,cs}_<name>.sc` to `shaders/` (game) or `engine/render/shaders/`
+  (ImGui, RmlUi); CMake finds and embeds it. Declare new attributes in that directory's
+  `varying.def.sc`.
 - **Block or UI asset:** drop it into `assets/`; no CMake edit needed (see `README.md`).
 
 ## Presets
@@ -87,13 +91,15 @@ cmake --preset debug && cmake --build --preset debug
 
 ## Check before commit
 
-CI runs these (formatting and clang-tidy use LLVM 21):
+CI runs these (formatting and clang-tidy use LLVM 21). While implementing a feature, give
+clang-tidy only the changed files (for a changed header, a `.cpp` that includes it); CI checks
+the whole tree.
 
 ```sh
 git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run -Werror
 cmake --build --preset debug
 ctest --preset debug
-jq -r '.[].file' build/debug/compile_commands.json | grep -E "^$(pwd)/(engine|game)/" |
+jq -r '.[].file' build/debug/compile_commands.json | grep -F -e "$(pwd)/engine/" -e "$(pwd)/game/" |
   xargs clang-tidy -p build/debug --quiet --warnings-as-errors='*'
 ```
 
@@ -119,7 +125,7 @@ build them. CI runs them on all three platforms.
 - Tests must not need a window or GPU. `raycast` against loaded chunks, the renderer and UI are
   not covered.
 - Code in the `ekrixi` executable cannot be linked by tests. Content, world and gameplay code
-  is in `game_content`, `game_world` and `gameplay`, meshing in `game_world_render`; move other
+  is in `game_content`, `game_world` and `gameplay`, meshing in `game_world_renderer`; move other
   code into a library before testing it.
 - Block fixtures are in `tests/fixtures/blocks/`.
 

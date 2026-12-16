@@ -4,8 +4,8 @@
 #include <SDL3/SDL.h>
 
 #include "controls/input_state.hpp"
-#include "controls/key_bindings.hpp"
 #include "controls/mouse_capture.hpp"
+#include "controls/move_keys.hpp"
 #include "core/core.hpp"
 
 namespace ekrixi::controls
@@ -50,7 +50,7 @@ public:
 
     // `dt` is the frame time in seconds.
     [[nodiscard]] FlyMotion update(const InputState& input,
-                                   const KeyBindings& keys, core::F32 dt);
+                                   const MoveKeys& keys, core::F32 dt);
 
 private:
     MouseCapture m_mouse;

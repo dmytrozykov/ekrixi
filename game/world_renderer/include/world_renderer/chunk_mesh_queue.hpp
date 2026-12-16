@@ -10,6 +10,7 @@
 
 #include "core/core.hpp"
 #include "jobs/job_pool.hpp"
+#include "jobs/outbox.hpp"
 #include "render/frustum.hpp"
 #include "world/world.hpp"
 #include "world_renderer/chunk_mesher.hpp"
@@ -17,23 +18,21 @@
 namespace ekrixi::world_renderer
 {
 
-using namespace ekrixi::world;
-
 // The order to load and mesh columns in for a camera at `viewer`: chunks in
 // `frustum` first, nearest first, then the ones just outside it and the ones
 // next to the viewer; the rest are not wanted. For World::update and
 // ChunkMeshQueue::start. Keeps what it needs from `world` by value.
-[[nodiscard]] ColumnPriority viewPriority(const World& world,
-                                          const bx::Vec3& viewer,
-                                          const render::Frustum& frustum);
+[[nodiscard]] world::ColumnPriority
+viewPriority(const world::World& world, const bx::Vec3& viewer,
+             const render::Frustum& frustum);
 
 // Meshes the changed chunks of a world on a JobPool. CPU only: it takes chunk
 // snapshots in and gives ChunkMeshData out. One thread calls its members.
 class ChunkMeshQueue
 {
 public:
-    // `registry` and `jobs` must outlive the queue.
-    ChunkMeshQueue(const BlockRegistry& registry, jobs::JobPool& jobs);
+    // `jobs` must outlive the queue, and `registry` the last job `jobs` runs.
+    ChunkMeshQueue(const content::BlockRegistry& registry, jobs::JobPool& jobs);
 
     // Jobs still queued do nothing.
     ~ChunkMeshQueue();
@@ -44,14 +43,14 @@ public:
     ChunkMeshQueue& operator=(ChunkMeshQueue&&) = delete;
 
     // Forgets every job, for a new world whose trees grow with `crown`.
-    void reset(const TreeCrownParams& crown);
+    void reset(const world::TreeCrownParams& crown);
 
     // Starts jobs for the dirty chunks within the world's view radius, in the
     // order `priority` gives, until the workers have enough queued.
-    void start(World& world, const bx::Vec3& viewer,
-               const ColumnPriority& priority);
+    void start(world::World& world, const bx::Vec3& viewer,
+               const world::ColumnPriority& priority);
 
-    using Take = std::function<void(const ChunkPos& position,
+    using Take = std::function<void(const world::ChunkPos& position,
                                     const ChunkMeshData& data)>;
 
     // Hands finished meshes to `take` until `deadline`
@@ -60,7 +59,7 @@ public:
     void collect(core::U64 deadline, const Take& take);
 
     // Drops the jobs of columns `world` no longer has.
-    void dropUnloaded(const World& world);
+    void dropUnloaded(const world::World& world);
 
     // Dirty and ready to mesh, not meshing yet, at the last start().
     [[nodiscard]] int pending() const { return m_pending; }
@@ -69,21 +68,23 @@ public:
     [[nodiscard]] std::size_t inFlight() const { return m_meshing.size(); }
 
 private:
-    struct Finished;
+    struct Mesh;
 
-    void meshAsync(const ChunkPos& position, ChunkSnapshot snapshot);
+    void meshAsync(const world::ChunkPos& position,
+                   world::ChunkSnapshot snapshot);
 
-    const BlockRegistry* m_registry;
+    const content::BlockRegistry* m_registry;
     jobs::JobPool* m_jobs;
-    TreeCrownParams m_crown;
+    world::TreeCrownParams m_crown;
     // Chunks being meshed, with the ticket of that job. A finished mesh is only
     // used if its chunk is still listed with the same ticket: otherwise the
     // chunk was unloaded since (and maybe loaded again).
-    std::unordered_map<ChunkPos, core::U64, ChunkPosHash> m_meshing;
+    std::unordered_map<world::ChunkPos, core::U64, world::ChunkPosHash>
+        m_meshing;
     core::U64 m_nextTicket = 1;
     int m_pending = 0;
     // Shared with the jobs, which may outlive the queue.
-    std::shared_ptr<Finished> m_finished;
+    std::shared_ptr<jobs::Outbox<Mesh>> m_finished;
 };
 
 } // namespace ekrixi::world_renderer

@@ -17,7 +17,7 @@ class ParticleRenderer
 {
 public:
     // Both must outlive the renderer.
-    ParticleRenderer(const BlockRegistry& registry,
+    ParticleRenderer(const content::BlockRegistry& registry,
                      const WorldRenderResources& resources)
         : m_registry(&registry), m_resources(&resources)
     {
@@ -45,7 +45,8 @@ public:
 
     // The mesh of a particle of `block` with a shape (any value; it counts
     // around kDebrisShapes). Meshes of air are empty and draw nothing.
-    [[nodiscard]] static core::U32 debrisMesh(BlockId block, core::U8 shape);
+    [[nodiscard]] static core::U32 debrisMesh(content::BlockId block,
+                                              core::U8 shape);
 
     // Different shapes of debris made per block.
     static constexpr std::size_t kDebrisShapes = 8;
@@ -54,7 +55,7 @@ private:
     // Makes the debris meshes of every block type.
     bool buildDebris();
 
-    const BlockRegistry* m_registry;
+    const content::BlockRegistry* m_registry;
     const WorldRenderResources* m_resources;
     render::Material m_material;
     // kDebrisShapes meshes per block type, at debrisMesh(block, shape).

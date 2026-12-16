@@ -2,6 +2,7 @@
 
 #include "world/flat_generator.hpp"
 
+using namespace ekrixi::content;
 using namespace ekrixi::world;
 
 TEST_CASE("flat layers stack upward from y = 0", "[generator]")

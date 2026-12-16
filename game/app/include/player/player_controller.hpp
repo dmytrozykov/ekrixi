@@ -5,12 +5,12 @@
 
 #include "controls/free_fly_controller.hpp"
 #include "controls/input_state.hpp"
-#include "controls/key_bindings.hpp"
 #include "controls/walk_controller.hpp"
 #include "core/core.hpp"
 #include "gameplay/camera_bob.hpp"
 #include "player/player.hpp"
 #include "render/render.hpp"
+#include "settings/key_bindings.hpp"
 #include "world/world.hpp"
 
 namespace ekrixi::player
@@ -27,13 +27,12 @@ public:
     void updateMode(bool flyMode, Player& player);
     // Flying: moves the camera directly.
     void fly(core::F32 dt, const controls::InputState& input,
-             const controls::KeyBindings& keys);
+             const KeyBindings& keys);
     // Walking: turns the view and moves the player. False if there is no world
     // to move in.
     [[nodiscard]] bool walk(core::F32 dt, const controls::InputState& input,
-                            const controls::KeyBindings& keys,
-                            bool inventoryOpen, const world::World* world,
-                            Player& player);
+                            const KeyBindings& keys, bool inventoryOpen,
+                            const world::World* world, Player& player);
     // Puts the camera at the player's eyes.
     void placeCamera(const Player& player);
     // Sways the view with the player's steps.

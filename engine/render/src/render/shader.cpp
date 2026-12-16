@@ -5,8 +5,7 @@
 
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
-
-#include "render/embedded_shaders.hpp"
+#include <bgfx/embedded_shader.h>
 
 namespace ekrixi::render
 {
@@ -33,16 +32,16 @@ Shader& Shader::operator=(Shader&& other) noexcept
     return *this;
 }
 
-Shader Shader::load(std::string_view name)
+Shader Shader::load(const bgfx::EmbeddedShader* shaders, std::string_view name)
 {
     const std::string vertexName = "vs_" + std::string(name);
     const std::string fragmentName = "fs_" + std::string(name);
 
     const bgfx::RendererType::Enum rendererType = bgfx::getRendererType();
-    const bgfx::ShaderHandle vertex = bgfx::createEmbeddedShader(
-        detail::embeddedShaders(), rendererType, vertexName.c_str());
-    const bgfx::ShaderHandle fragment = bgfx::createEmbeddedShader(
-        detail::embeddedShaders(), rendererType, fragmentName.c_str());
+    const bgfx::ShaderHandle vertex =
+        bgfx::createEmbeddedShader(shaders, rendererType, vertexName.c_str());
+    const bgfx::ShaderHandle fragment =
+        bgfx::createEmbeddedShader(shaders, rendererType, fragmentName.c_str());
 
     if (!bgfx::isValid(vertex) || !bgfx::isValid(fragment))
     {

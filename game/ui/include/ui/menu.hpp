@@ -8,7 +8,7 @@
 #include <RmlUi/Core.h>
 #include <SDL3/SDL.h>
 
-#include "settings.hpp"
+#include "settings/settings.hpp"
 #include "ui/commands.hpp"
 #include "ui/rml_system.hpp"
 #include "world/world_setup.hpp"

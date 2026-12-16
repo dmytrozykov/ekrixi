@@ -2,8 +2,13 @@
 
 #include <SDL3/SDL.h>
 
+#include "world_renderer/world_shaders.hpp"
+
 namespace ekrixi::world_renderer
 {
+
+using namespace ekrixi::content;
+using namespace ekrixi::world;
 
 namespace
 {
@@ -28,10 +33,10 @@ constexpr render::PullLayout kFoliageLayout = {
 
 bool VegetationRenderer::init()
 {
-    m_branchShader = render::Shader::load("branch");
-    m_leavesShader = render::Shader::load("leaves");
-    m_leafCoreShader = render::Shader::load("leafcore");
-    m_foliageShader = render::Shader::load("foliage");
+    m_branchShader = render::Shader::load(worldShaders(), "branch");
+    m_leavesShader = render::Shader::load(worldShaders(), "leaves");
+    m_leafCoreShader = render::Shader::load(worldShaders(), "leafcore");
+    m_foliageShader = render::Shader::load(worldShaders(), "foliage");
     if (!m_branchShader.valid() || !m_leavesShader.valid() ||
         !m_leafCoreShader.valid() || !m_foliageShader.valid())
     {

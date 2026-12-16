@@ -1,9 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "controls/key_bindings.hpp"
+#include "settings/key_bindings.hpp"
 
-using ekrixi::controls::KeyAction;
-using ekrixi::controls::KeyBindings;
+using ekrixi::KeyAction;
+using ekrixi::KeyBindings;
 
 TEST_CASE("rebinding to a free key replaces the old one", "[key_bindings]")
 {

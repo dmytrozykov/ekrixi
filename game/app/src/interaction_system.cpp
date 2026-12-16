@@ -174,7 +174,19 @@ void InteractionSystem::breakBlock(const gameplay::Cell& cell,
     // A trunk takes the whole tree with it.
     if (m_blocks->crown(broken))
     {
-        m_effects->fellTree(world, cell, eye);
+        const auto trunk =
+            gameplay::findTrunk([&world](core::I32 x, core::I32 y, core::I32 z)
+                                { return world.block(x, y, z); }, cell);
+        if (!trunk)
+        {
+            return;
+        }
+        for (int i = 0; i < trunk->height; ++i)
+        {
+            world.setBlock(trunk->x, trunk->bottomY + i, trunk->z,
+                           content::kAir);
+        }
+        m_effects->fellTree(*trunk, cell, eye);
         return;
     }
     world.setBlock(cell.x, cell.y, cell.z, content::kAir);

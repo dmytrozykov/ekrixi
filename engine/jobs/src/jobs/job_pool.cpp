@@ -21,9 +21,11 @@ JobPool::~JobPool() = default;
 
 void JobPool::run(std::function<void()> job, Priority priority)
 {
-    m_threads->pool.detach_task(std::move(job), priority == Priority::High
-                                                    ? BS::pr::high
-                                                    : BS::pr::normal);
+    // BS::thread_pool swallows what a task throws; noexcept terminates instead,
+    // as a lost job would leave its owner waiting for it forever.
+    m_threads->pool.detach_task([job = std::move(job)]() noexcept { job(); },
+                                priority == Priority::High ? BS::pr::high
+                                                           : BS::pr::normal);
 }
 
 int JobPool::workers() const

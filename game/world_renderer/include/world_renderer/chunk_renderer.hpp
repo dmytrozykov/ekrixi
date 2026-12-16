@@ -41,8 +41,9 @@ struct WorldRenderStats
 class ChunkRenderer
 {
 public:
-    // All four must outlive the renderer.
-    ChunkRenderer(const BlockRegistry& registry, jobs::JobPool& jobs,
+    // All four must outlive the renderer, and `registry` the last job `jobs`
+    // runs.
+    ChunkRenderer(const content::BlockRegistry& registry, jobs::JobPool& jobs,
                   WorldRenderResources& resources,
                   const VegetationRenderer& vegetation)
         : m_jobs(&jobs),
@@ -63,13 +64,13 @@ public:
 
     // Drops every mesh and job, for a new world (or none) whose trees grow with
     // `crown`.
-    void reset(const TreeCrownParams& crown);
+    void reset(const world::TreeCrownParams& crown);
 
     // Call once a frame, after World::update: removes the meshes of unloaded
     // chunks, uploads finished ones within the stream budget and starts meshing
     // changed chunks, in the order `priority` gives.
-    void update(World& world, const bx::Vec3& viewer,
-                const ColumnPriority& priority);
+    void update(world::World& world, const bx::Vec3& viewer,
+                const world::ColumnPriority& priority);
 
     // Milliseconds per update() call that the main thread spends on streaming:
     // what World::update spent taking in columns, then uploading meshes. At
@@ -122,7 +123,7 @@ private:
     {
         render::PooledBuffer opaque;
         // Quads of `opaque` per Face, see ChunkMeshData::faceQuads.
-        std::array<core::U32, kFaceCount> faceQuads{};
+        std::array<core::U32, content::kFaceCount> faceQuads{};
         render::PooledBuffer translucent;
         // Hexagonal blocks (kHexWords words per run).
         render::PooledBuffer hex;
@@ -136,7 +137,7 @@ private:
 
     // Replaces the GPU quads of the chunk at `position`. An empty mesh removes
     // them.
-    void upload(const ChunkPos& position, const ChunkMeshData& data);
+    void upload(const world::ChunkPos& position, const ChunkMeshData& data);
     // Fills the GPU buffers of `mesh` with `data`; false if one fails.
     bool uploadMesh(ChunkMesh& mesh, const ChunkMeshData& data);
 
@@ -144,10 +145,12 @@ private:
     WorldRenderResources* m_resources;
     const VegetationRenderer* m_vegetation;
     ChunkMeshQueue m_queue;
-    core::F64 m_streamBudgetMs = 4.0;
+    static constexpr core::F64 kDefaultStreamBudgetMs = 4.0;
+    core::F64 m_streamBudgetMs = kDefaultStreamBudgetMs;
     WorldRenderStats m_stats;
     // The clumps of leaves in each chunk's current mesh.
-    std::unordered_map<ChunkPos, std::vector<LeafSpot>, ChunkPosHash>
+    std::unordered_map<world::ChunkPos, std::vector<LeafSpot>,
+                       world::ChunkPosHash>
         m_leafSpots;
 
     // Declared so that the materials go before the shaders.
@@ -158,8 +161,11 @@ private:
     render::Material m_hexMaterial;
     render::Material m_propMaterial;
     bool m_faceCulling = true;
+    // Scratch for draw(), kept so it doesn't allocate every frame.
+    std::vector<CrownDraw> m_crownDraws;
 
-    std::unordered_map<ChunkPos, ChunkMesh, ChunkPosHash> m_meshes;
+    std::unordered_map<world::ChunkPos, ChunkMesh, world::ChunkPosHash>
+        m_meshes;
 };
 
 } // namespace ekrixi::world_renderer

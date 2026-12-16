@@ -4,8 +4,8 @@
 #include <SDL3/SDL.h>
 
 #include "controls/input_state.hpp"
-#include "controls/key_bindings.hpp"
 #include "controls/mouse_capture.hpp"
+#include "controls/move_keys.hpp"
 #include "core/core.hpp"
 
 namespace ekrixi::controls
@@ -26,7 +26,7 @@ struct WalkMotion
 
 // First-person walking controls:
 //   W/S forward/back, A/D strafe, Space jump (these keys are the defaults of
-//   KeyBindings), mouse to look.
+//   MoveKeys), mouse to look.
 //   The mouse is captured while walking; Tab releases it (to use the debug
 //   overlay) and captures it again.
 class WalkController
@@ -47,7 +47,7 @@ public:
     [[nodiscard]] bool captured() const { return m_mouse.captured(); }
 
     [[nodiscard]] WalkMotion update(const InputState& input,
-                                    const KeyBindings& keys);
+                                    const MoveKeys& keys);
 
 private:
     MouseCapture m_mouse;

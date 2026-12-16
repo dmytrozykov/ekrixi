@@ -71,8 +71,8 @@ bool Game::onInit()
         return false;
     }
 
-    m_effects = std::make_unique<WorldEffects>(m_blocks, *m_worldRender,
-                                               m_settings, m_setup);
+    m_effects = std::make_unique<WorldEffects>(
+        m_blocks, *m_worldRender, m_settings.particleQuality, m_setup);
     m_interaction =
         std::make_unique<InteractionSystem>(m_blocks, m_session, *m_effects);
     m_controller = std::make_unique<player::PlayerController>(window());
@@ -170,7 +170,7 @@ void Game::onKeyDown(const SDL_KeyboardEvent& key)
     {
         handleEscape();
     }
-    else if (key.scancode == m_settings.keys[controls::KeyAction::Inventory] &&
+    else if (key.scancode == m_settings.keys[KeyAction::Inventory] &&
              m_state == GameState::Playing && m_session.world() != nullptr &&
              !m_controller->flying())
     {
@@ -265,7 +265,7 @@ void Game::enterMainMenu()
 
 void Game::applyUiCommands()
 {
-    const auto navigate = [this](const ui::Command& command)
+    const auto navigate = [this](const Navigation& command)
     {
         m_pendingNavigation = command;
     };
@@ -284,8 +284,7 @@ void Game::applyUiCommands()
         },
         [this](const ui::RebindKey& c)
         { m_settings.keys.rebind(c.action, c.key); },
-        [this](const ui::ResetKeys&)
-        { m_settings.keys = controls::KeyBindings{}; },
+        [this](const ui::ResetKeys&) { m_settings.keys = KeyBindings{}; },
         [this](const ui::ResetGraphics&)
         {
             const Settings defaults;
@@ -320,25 +319,17 @@ void Game::applyNavigation()
     {
         return;
     }
-    const ui::Command command = *m_pendingNavigation;
+    const Navigation navigation = *m_pendingNavigation;
     m_pendingNavigation.reset();
-    if (const auto* create = std::get_if<ui::CreateWorld>(&command))
-    {
-        m_setup.seed = create->seed;
-        startGame();
-    }
-    else if (std::holds_alternative<ui::Resume>(command))
-    {
-        resumeGame();
-    }
-    else if (std::holds_alternative<ui::LeaveWorld>(command))
-    {
-        enterMainMenu();
-    }
-    else if (std::holds_alternative<ui::Exit>(command))
-    {
-        quit();
-    }
+    std::visit(Overloaded{[this](const ui::CreateWorld& c)
+                          {
+                              m_setup.seed = c.seed;
+                              startGame();
+                          },
+                          [this](const ui::Resume&) { resumeGame(); },
+                          [this](const ui::LeaveWorld&) { enterMainMenu(); },
+                          [this](const ui::Exit&) { quit(); }},
+               navigation);
 }
 
 void Game::updateFrameBudget()
@@ -572,12 +563,9 @@ void Game::onRender()
     // After the frame is submitted, so nothing it drew is freed.
     if (generate)
     {
-        startGame();
+        m_pendingNavigation = ui::CreateWorld{m_setup.seed};
     }
-    else
-    {
-        applyNavigation();
-    }
+    applyNavigation();
 
     if (m_settings.screenMode != m_prevScreenSettings.screenMode ||
         m_settings.width != m_prevScreenSettings.width ||

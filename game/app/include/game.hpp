@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <variant>
 
 #include "content/block_registry.hpp"
 #include "core/application.hpp"
@@ -13,7 +14,7 @@
 #include "jobs/job_pool.hpp"
 #include "player/player_controller.hpp"
 #include "render/render.hpp"
-#include "settings.hpp"
+#include "settings/settings.hpp"
 #include "ui/commands.hpp"
 #include "ui/hud.hpp"
 #include "ui/menu.hpp"
@@ -90,7 +91,9 @@ private:
     GameState m_state = GameState::MainMenu;
     // Before m_menu and m_hud, which push to it.
     ui::CommandQueue m_uiCommands;
-    std::optional<ui::Command> m_pendingNavigation;
+    using Navigation =
+        std::variant<ui::CreateWorld, ui::Resume, ui::LeaveWorld, ui::Exit>;
+    std::optional<Navigation> m_pendingNavigation;
     ui::Menu m_menu;
     Settings m_prevScreenSettings; // For detecting changes
     content::BlockRegistry m_blocks;

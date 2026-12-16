@@ -213,8 +213,7 @@ bool Menu::bindData(Rml::Context& context)
     model.Bind("tab", &m_tab);
     model.Bind("key_labels", &m_keyLabels);
     model.Bind("key_names", &m_keyNames);
-    m_keyLabels.assign(controls::kKeyActionLabels.begin(),
-                       controls::kKeyActionLabels.end());
+    m_keyLabels.assign(kKeyActionLabels.begin(), kKeyActionLabels.end());
     updateKeyNames();
     model.BindEventCallback("set_tab",
                             [this](Rml::DataModelHandle handle, Rml::Event&,
@@ -230,10 +229,9 @@ bool Menu::bindData(Rml::Context& context)
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
         {
             const int index = args.empty() ? -1 : args[0].Get<int>();
-            m_rebinding =
-                index >= 0 && std::cmp_less(index, controls::kKeyActionCount)
-                    ? index
-                    : -1;
+            m_rebinding = index >= 0 && std::cmp_less(index, kKeyActionCount)
+                              ? index
+                              : -1;
             updateKeyNames();
         });
     model.BindEventCallback(
@@ -415,8 +413,8 @@ void Menu::updateResolutions()
 
 void Menu::updateKeyNames()
 {
-    m_keyNames.resize(controls::kKeyActionCount);
-    for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
+    m_keyNames.resize(kKeyActionCount);
+    for (std::size_t i = 0; i < kKeyActionCount; ++i)
     {
         m_keyNames[i] = std::cmp_equal(i, m_rebinding)
                             ? "Press a key..."

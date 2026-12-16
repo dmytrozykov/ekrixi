@@ -11,11 +11,11 @@ using core::F32;
 
 WorldEffects::WorldEffects(const content::BlockRegistry& blocks,
                            world_renderer::WorldRenderSystem& worldRender,
-                           const Settings& settings,
+                           const ParticleQuality& quality,
                            const world::WorldSetup& setup)
     : m_blocks(&blocks),
       m_worldRender(&worldRender),
-      m_settings(&settings),
+      m_quality(&quality),
       m_setup(&setup)
 {
 }
@@ -100,7 +100,7 @@ void WorldEffects::spawnDebris(content::BlockId block,
 {
     int pieces = 6;
     F32 size = 0.2F;
-    switch (m_settings->particleQuality)
+    switch (*m_quality)
     {
     case ParticleQuality::Low:
         break;
@@ -136,35 +136,22 @@ void WorldEffects::spawnDebris(content::BlockId block,
     }
 }
 
-void WorldEffects::fellTree(world::World& world, const gameplay::Cell& cell,
-                            const bx::Vec3& eye)
+void WorldEffects::fellTree(const gameplay::Trunk& trunk,
+                            const gameplay::Cell& cell, const bx::Vec3& eye)
 {
-    const auto trunk =
-        gameplay::findTrunk([&world](core::I32 x, core::I32 y, core::I32 z)
-                            { return world.block(x, y, z); }, cell);
-    if (!trunk)
-    {
-        return;
-    }
-    for (int i = 0; i < trunk->height; ++i)
-    {
-        world.setBlock(trunk->x, trunk->bottomY + i, trunk->z, content::kAir);
-    }
-
     // The crown it had standing: grown from the same seed.
     world::TreeCrown crown = world::growCrown(
-        world::crownSeed(trunk->x, trunk->bottomY + trunk->height - 1,
-                         trunk->z),
-        {0.5F, 0.0F, 0.5F}, trunk->height, m_setup->crown);
+        world::crownSeed(trunk.x, trunk.bottomY + trunk.height - 1, trunk.z),
+        {0.5F, 0.0F, 0.5F}, trunk.height, m_setup->crown);
     const world_renderer::ChunkMeshData mesh =
-        world_renderer::meshTree(*m_blocks, trunk->block, trunk->height, crown);
+        world_renderer::meshTree(*m_blocks, trunk.block, trunk.height, crown);
 
     // It falls away from the player.
     const core::U32 id = m_treeFalls.start(
-        *trunk, std::move(crown), (static_cast<F32>(trunk->x) + 0.5F) - eye.x,
-        (static_cast<F32>(trunk->z) + 0.5F) - eye.z);
+        trunk, std::move(crown), (static_cast<F32>(trunk.x) + 0.5F) - eye.x,
+        (static_cast<F32>(trunk.z) + 0.5F) - eye.z);
     m_worldRender->vegetation().uploadTree(id, mesh);
-    spawnDebris(trunk->block, {.x = trunk->x, .y = cell.y, .z = trunk->z});
+    spawnDebris(trunk.block, {.x = trunk.x, .y = cell.y, .z = trunk.z});
 }
 
 void WorldEffects::landTree(const world::World& world,
@@ -189,8 +176,7 @@ void WorldEffects::landTree(const world::World& world,
     }
 
     // A shower of leaves where the crown hit the ground.
-    if (items.leaves == content::kAir ||
-        m_settings->particleQuality == ParticleQuality::Low)
+    if (items.leaves == content::kAir || *m_quality == ParticleQuality::Low)
     {
         return;
     }
@@ -222,7 +208,7 @@ void WorldEffects::landTree(const world::World& world,
 void WorldEffects::updateLeaves(F32 dt, const bx::Vec3& camera)
 {
     const content::BlockId leaves = m_blocks->find("leaves");
-    const int distance = leafParticleDistance(m_settings->particleQuality);
+    const int distance = leafParticleDistance(*m_quality);
     if (distance <= 0 || leaves == content::kAir)
     {
         return;

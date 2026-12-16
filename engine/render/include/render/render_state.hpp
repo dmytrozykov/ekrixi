@@ -7,7 +7,7 @@ namespace ekrixi::render
 {
 
 // Front faces wind clockwise seen from outside (the left-handed convention
-// world::meshChunk emits), so Back culls the counter-clockwise ones.
+// world_renderer::meshChunk emits), so Back culls the counter-clockwise ones.
 enum class CullMode : core::U8
 {
     None,

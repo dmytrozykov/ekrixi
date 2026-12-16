@@ -21,7 +21,7 @@
 #include <imgui.h>
 
 #include "render/render.hpp"
-#include "settings.hpp"
+#include "settings/settings.hpp"
 #include "world/world.hpp"
 #include "world/world_setup.hpp"
 #include "world_renderer/chunk_renderer.hpp"

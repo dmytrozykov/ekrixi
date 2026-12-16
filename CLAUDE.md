@@ -8,8 +8,8 @@ Load the `cpp-project-setup` skill before changing CMake, CI, dependencies or pr
 Engine (`engine/`, knows nothing about the game): `engine_core` (types, window, input), `engine_jobs`
 (worker pool), `engine_physics` (Jolt), `engine_render` (everything that talks to bgfx). Game (`game/`):
 `game_content` (block definitions, registry) <- `game_world` (chunks, generation, streaming) <- `gameplay`
-(inventory, breaking, drops; links `engine_physics`) and `game_world_render` (`game/world_renderer`: meshing
-and GPU resources), then the `ekrixi` executable (`game/app`, plus `game/ui`). `game_content`, `game_world` and
+(inventory, breaking, drops; links `engine_physics`) and `game_world_renderer` (`game/world_renderer`: meshing
+and GPU resources) <- `game_settings` <- `game_ui`, then the `ekrixi` executable (`game/app`). `game_content`, `game_world` and
 `gameplay` are CPU only and never link `engine_render`. Never depend upward.
 Must build on Linux, Windows (MSVC) and macOS.
 

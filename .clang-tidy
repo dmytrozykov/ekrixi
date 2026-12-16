@@ -41,10 +41,6 @@ WarningsAsErrors: >
 HeaderFilterRegex: '.*/(engine|game)/[a-z_]+/(src|include)/.*'
 FormatStyle: file
 
-# Stops the static analyzer following calls into templates: it reports false
-# out-of-bounds and enum range errors inside RmlUi and Catch2.
-ExtraArgs: ['-Xclang', '-analyzer-config', '-Xclang', 'c++-template-inlining=false']
-
 CheckOptions:
   # --- Naming -------------------------------------------------------------
   readability-identifier-naming.NamespaceCase: lower_case

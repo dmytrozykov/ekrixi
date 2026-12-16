@@ -1,9 +1,6 @@
 #include "world_renderer/chunk_mesh_queue.hpp"
 
 #include <algorithm>
-#include <atomic>
-#include <iterator>
-#include <mutex>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -12,6 +9,9 @@
 
 namespace ekrixi::world_renderer
 {
+
+using namespace ekrixi::content;
+using namespace ekrixi::world;
 
 namespace
 {
@@ -69,37 +69,32 @@ ColumnPriority viewPriority(const World& world, const bx::Vec3& viewer,
     };
 }
 
-// Where the workers put finished meshes.
-struct ChunkMeshQueue::Finished
+// A mesh the workers finished.
+struct ChunkMeshQueue::Mesh
 {
-    struct Mesh
-    {
-        ChunkPos position;
-        core::U64 ticket = 0;
-        ChunkMeshData data;
-    };
-
-    std::mutex mutex;
-    std::vector<Mesh> meshes; // guarded by mutex
-    // Set when the queue is gone, so queued jobs don't bother.
-    std::atomic<bool> cancelled = false;
+    ChunkPos position;
+    core::U64 ticket = 0;
+    ChunkMeshData data;
 };
 
 ChunkMeshQueue::ChunkMeshQueue(const BlockRegistry& registry,
                                jobs::JobPool& jobs)
     : m_registry(&registry),
       m_jobs(&jobs),
-      m_finished(std::make_shared<Finished>())
+      m_finished(std::make_shared<jobs::Outbox<Mesh>>())
 {
 }
 
 ChunkMeshQueue::~ChunkMeshQueue()
 {
-    m_finished->cancelled = true;
+    m_finished->cancel();
 }
 
 void ChunkMeshQueue::reset(const TreeCrownParams& crown)
 {
+    m_finished->cancel();
+    m_finished = std::make_shared<jobs::Outbox<Mesh>>();
+
     m_crown = crown;
     m_meshing.clear();
     m_pending = 0;
@@ -164,7 +159,7 @@ void ChunkMeshQueue::meshAsync(const ChunkPos& position, ChunkSnapshot snapshot)
         [finished = m_finished, registry = m_registry, crown = m_crown,
          position, ticket, input = std::move(snapshot)]
         {
-            if (finished->cancelled)
+            if (finished->cancelled())
             {
                 return;
             }
@@ -181,27 +176,22 @@ void ChunkMeshQueue::meshAsync(const ChunkPos& position, ChunkSnapshot snapshot)
             ChunkMeshData data =
                 meshChunk(input.chunk, neighbours, *registry, crown);
 
-            const std::scoped_lock lock(finished->mutex);
-            finished->meshes.push_back({.position = position,
-                                        .ticket = ticket,
-                                        .data = std::move(data)});
+            finished->push({.position = position,
+                            .ticket = ticket,
+                            .data = std::move(data)});
         },
         jobs::JobPool::Priority::High);
 }
 
 void ChunkMeshQueue::collect(core::U64 deadline, const Take& take)
 {
-    std::vector<Finished::Mesh> done;
-    {
-        const std::scoped_lock lock(m_finished->mutex);
-        done.swap(m_finished->meshes);
-    }
+    std::vector<Mesh> done = m_finished->take();
 
     std::size_t used = 0;
     std::size_t next = 0;
     for (; next < done.size(); ++next)
     {
-        const Finished::Mesh& mesh = done.at(next);
+        const Mesh& mesh = done.at(next);
         const auto job = m_meshing.find(mesh.position);
         if (job == m_meshing.end() || job->second != mesh.ticket)
         {
@@ -219,12 +209,7 @@ void ChunkMeshQueue::collect(core::U64 deadline, const Take& take)
     // What is left over waits for the next call.
     if (next < done.size())
     {
-        const std::scoped_lock lock(m_finished->mutex);
-        m_finished->meshes.insert(
-            m_finished->meshes.begin(),
-            std::make_move_iterator(done.begin() +
-                                    static_cast<std::ptrdiff_t>(next)),
-            std::make_move_iterator(done.end()));
+        m_finished->putBack(done, next);
     }
 }
 

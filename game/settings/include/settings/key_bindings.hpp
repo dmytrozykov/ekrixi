@@ -1,5 +1,5 @@
-#ifndef EKRIXI_CONTROLS_KEY_BINDINGS_HPP
-#define EKRIXI_CONTROLS_KEY_BINDINGS_HPP
+#ifndef EKRIXI_SETTINGS_KEY_BINDINGS_HPP
+#define EKRIXI_SETTINGS_KEY_BINDINGS_HPP
 
 #include <array>
 #include <cstddef>
@@ -7,7 +7,9 @@
 
 #include <SDL3/SDL.h>
 
-namespace ekrixi::controls
+#include "controls/move_keys.hpp"
+
+namespace ekrixi
 {
 
 // The actions whose key the player can change.
@@ -41,6 +43,17 @@ struct KeyBindings
         return keys.at(static_cast<std::size_t>(action));
     }
 
+    // The part the movement controllers take.
+    [[nodiscard]] controls::MoveKeys moveKeys() const
+    {
+        const KeyBindings& self = *this;
+        return {.forward = self[KeyAction::Forward],
+                .back = self[KeyAction::Back],
+                .left = self[KeyAction::Left],
+                .right = self[KeyAction::Right],
+                .jump = self[KeyAction::Jump]};
+    }
+
     // Gives `key` to action `index`. A key is one action's at a time, so the
     // action that had it gets the key `index` had.
     void rebind(std::size_t index, SDL_Scancode key)
@@ -56,6 +69,6 @@ struct KeyBindings
     }
 };
 
-} // namespace ekrixi::controls
+} // namespace ekrixi
 
-#endif // EKRIXI_CONTROLS_KEY_BINDINGS_HPP
+#endif // EKRIXI_SETTINGS_KEY_BINDINGS_HPP

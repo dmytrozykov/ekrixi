@@ -6,6 +6,8 @@
 namespace ekrixi::world
 {
 
+using namespace ekrixi::content;
+
 void Chunk::ownBlocks()
 {
     if (!m_blocks)

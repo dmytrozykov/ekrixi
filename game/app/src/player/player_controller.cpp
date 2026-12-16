@@ -35,9 +35,9 @@ void PlayerController::updateMode(bool flyMode, Player& player)
 }
 
 void PlayerController::fly(F32 dt, const controls::InputState& input,
-                           const controls::KeyBindings& keys)
+                           const KeyBindings& keys)
 {
-    const controls::FlyMotion motion = m_fly.update(input, keys, dt);
+    const controls::FlyMotion motion = m_fly.update(input, keys.moveKeys(), dt);
     m_camera.rotate(motion.yaw, motion.pitch);
 
     const bx::Vec3 forward = m_camera.forward();
@@ -53,11 +53,10 @@ void PlayerController::fly(F32 dt, const controls::InputState& input,
 }
 
 bool PlayerController::walk(F32 dt, const controls::InputState& input,
-                            const controls::KeyBindings& keys,
-                            bool inventoryOpen, const world::World* world,
-                            Player& player)
+                            const KeyBindings& keys, bool inventoryOpen,
+                            const world::World* world, Player& player)
 {
-    const controls::WalkMotion motion = m_walk.update(input, keys);
+    const controls::WalkMotion motion = m_walk.update(input, keys.moveKeys());
     if (inventoryOpen && m_walk.captured())
     {
         m_walk.setCaptured(false); // Tab must not take the cursor back

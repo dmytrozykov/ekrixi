@@ -1,11 +1,11 @@
-#ifndef EKRIXI_SETTINGS_HPP
-#define EKRIXI_SETTINGS_HPP
+#ifndef EKRIXI_SETTINGS_SETTINGS_HPP
+#define EKRIXI_SETTINGS_SETTINGS_HPP
 
 #include <cstdint>
 #include <utility>
 #include <vector>
 
-#include "controls/key_bindings.hpp"
+#include "settings/key_bindings.hpp"
 #include "world_renderer/crown_packing.hpp"
 
 namespace ekrixi
@@ -75,7 +75,7 @@ struct Settings
     float nearClip = 0.1F;
     float farClip = 10000.0F;
 
-    controls::KeyBindings keys;
+    KeyBindings keys;
 
     // Debug: false draws and streams every chunk in range, ignoring the view
     // direction. Not saved.
@@ -102,4 +102,4 @@ struct Settings
 
 } // namespace ekrixi
 
-#endif // EKRIXI_SETTINGS_HPP
+#endif // EKRIXI_SETTINGS_SETTINGS_HPP

@@ -11,8 +11,6 @@
 namespace ekrixi::world_renderer
 {
 
-using namespace ekrixi::world;
-
 // Must match the chunk shader: a quad record is kQuadWords words, and the
 // shader makes 6 vertices out of it (12 edge ends in the wireframe view).
 inline constexpr render::PullLayout kQuadLayout = {
@@ -64,7 +62,7 @@ public:
     // "missing texture" checker, layer i + 1 is registry.textureNames()[i],
     // and the crack pictures follow). Returns false, and logs why, if one
     // can't be created or the device can't run pulled draws.
-    bool init(const BlockRegistry& registry);
+    bool init(const content::BlockRegistry& registry);
 
     [[nodiscard]] const render::Shader& chunkShader() const
     {

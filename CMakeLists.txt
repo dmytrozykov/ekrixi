@@ -34,8 +34,9 @@ add_subdirectory(game/content)
 add_subdirectory(game/world)
 add_subdirectory(game/gameplay)
 add_subdirectory(game/world_renderer)
-add_subdirectory(game/app)
+add_subdirectory(game/settings)
 add_subdirectory(game/ui)
+add_subdirectory(game/app)
 
 # Defines BUILD_TESTING, on by default.
 include(CTest)

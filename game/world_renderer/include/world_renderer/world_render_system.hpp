@@ -19,8 +19,9 @@ namespace ekrixi::world_renderer
 class WorldRenderSystem
 {
 public:
-    // `registry` and `jobs` must outlive the system.
-    WorldRenderSystem(const BlockRegistry& registry, jobs::JobPool& jobs)
+    // `jobs` must outlive the system, and `registry` the last job `jobs` runs.
+    WorldRenderSystem(const content::BlockRegistry& registry,
+                      jobs::JobPool& jobs)
         : m_registry(&registry),
           m_vegetation(m_resources),
           m_chunks(registry, jobs, m_resources, m_vegetation),
@@ -42,7 +43,7 @@ public:
 
     // Drops everything of the current world, for a new one (or none) whose
     // trees grow with `crown`.
-    void reset(const TreeCrownParams& crown = {});
+    void reset(const world::TreeCrownParams& crown = {});
 
     // Call once a frame before drawing.
     void setWater(const WaterView& water);
@@ -56,7 +57,7 @@ public:
     [[nodiscard]] ParticleRenderer& particles() { return m_particles; }
 
 private:
-    const BlockRegistry* m_registry;
+    const content::BlockRegistry* m_registry;
 
     // Declared so that, destroyed in reverse order, every material and buffer
     // goes before the shaders, texture and pool it refers to.

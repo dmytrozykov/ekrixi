@@ -3,6 +3,9 @@
 namespace ekrixi::world_renderer
 {
 
+using namespace ekrixi::content;
+using namespace ekrixi::world;
+
 bool WorldRenderSystem::init()
 {
     if (!m_resources.init(*m_registry) || !m_vegetation.init() ||

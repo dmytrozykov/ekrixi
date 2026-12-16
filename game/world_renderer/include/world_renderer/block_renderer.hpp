@@ -18,7 +18,7 @@ class BlockRenderer
 {
 public:
     // Both must outlive the renderer.
-    BlockRenderer(const BlockRegistry& registry,
+    BlockRenderer(const content::BlockRegistry& registry,
                   WorldRenderResources& resources)
         : m_registry(&registry), m_resources(&resources)
     {
@@ -44,7 +44,7 @@ public:
     // box, so the sides are the colours of the picture's edge, carried back.
     // Does nothing for air or an unknown block. Call after
     // ChunkRenderer::draw().
-    void drawCube(render::Renderer& renderer, BlockId block,
+    void drawCube(render::Renderer& renderer, content::BlockId block,
                   const std::array<core::F32, 3>& position,
                   const std::array<core::F32, 4>& rotation,
                   core::F32 scale) const;
@@ -62,7 +62,7 @@ private:
     // Makes the extruded pictures of the blocks with a "sprite".
     bool buildSprites();
 
-    const BlockRegistry* m_registry;
+    const content::BlockRegistry* m_registry;
     WorldRenderResources* m_resources;
 
     // Declared so that the materials go before the shader.

@@ -16,25 +16,23 @@
 namespace ekrixi::world
 {
 
-using namespace ekrixi::content;
-
 // Blocks the generator places. A block missing from the registry becomes air.
 struct BasicBlocks
 {
-    BlockId stone = kAir;
-    BlockId dirt = kAir;
-    BlockId grass = kAir;
-    BlockId sand = kAir;
-    BlockId gravel = kAir;
-    BlockId water = kAir;
-    BlockId log = kAir;
+    content::BlockId stone = content::kAir;
+    content::BlockId dirt = content::kAir;
+    content::BlockId grass = content::kAir;
+    content::BlockId sand = content::kAir;
+    content::BlockId gravel = content::kAir;
+    content::BlockId water = content::kAir;
+    content::BlockId log = content::kAir;
     // Props (see BlockShape); a prop that is missing is never made.
-    BlockId pebble = kAir;
-    BlockId stick = kAir;
-    BlockId tallGrass = kAir;
+    content::BlockId pebble = content::kAir;
+    content::BlockId stick = content::kAir;
+    content::BlockId tallGrass = content::kAir;
 
     [[nodiscard]] static BasicBlocks
-    fromRegistry(const BlockRegistry& registry);
+    fromRegistry(const content::BlockRegistry& registry);
 };
 
 // Every tuning knob of BasicGenerator. Lengths are in blocks. The noise layout
@@ -189,10 +187,10 @@ private:
     [[nodiscard]] Maps mapsAround(core::F64 x, core::F64 z) const;
     // Blocks of the column at chunk (cx, cz), y = 0 .. kTerrainHeight, in
     // Chunk's layout (x, then z, then y).
-    [[nodiscard]] std::vector<BlockId> buildColumn(core::I32 cx,
-                                                   core::I32 cz) const;
-    void layerSurface(std::vector<BlockId>& blocks, core::I32 x0, core::I32 z0,
-                      int bx, int bz) const;
+    [[nodiscard]] std::vector<content::BlockId> buildColumn(core::I32 cx,
+                                                            core::I32 cz) const;
+    void layerSurface(std::vector<content::BlockId>& blocks, core::I32 x0,
+                      core::I32 z0, int bx, int bz) const;
 
     // Where the trunk of a tree square is, and how tall; nullopt if the square
     // has none. Decided from the seed alone, whatever the terrain is like.
@@ -207,12 +205,12 @@ private:
                                                      core::I32 cellZ) const;
     // Grows a tree trunk in this column if it is the one picked for its
     // square, and its top block is grass with open air above.
-    void placeTree(std::vector<BlockId>& blocks, core::I32 x0, core::I32 z0,
-                   int bx, int bz) const;
+    void placeTree(std::vector<content::BlockId>& blocks, core::I32 x0,
+                   core::I32 z0, int bx, int bz) const;
 
     // Puts a pebble, a stick or a tuft of tall grass on top of the column if
     // it is bare ground with air above. Runs after placeTree.
-    void placeGroundCover(std::vector<BlockId>& blocks, core::I32 x0,
+    void placeGroundCover(std::vector<content::BlockId>& blocks, core::I32 x0,
                           core::I32 z0, int bx, int bz) const;
     // Whether a trunk of the tree squares around is within stickRadius of the
     // column (wx, wz), not counting the column of the trunk itself.

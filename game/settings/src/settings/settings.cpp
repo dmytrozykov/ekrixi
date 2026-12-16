@@ -1,4 +1,4 @@
-#include "settings.hpp"
+#include "settings/settings.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -98,9 +98,9 @@ void parseKeys(const nlohmann::json& json, Settings& settings)
     {
         return;
     }
-    for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
+    for (std::size_t i = 0; i < kKeyActionCount; ++i)
     {
-        const auto it = keysIt->find(controls::kKeyActionLabels.at(i));
+        const auto it = keysIt->find(kKeyActionLabels.at(i));
         if (it == keysIt->end() || !it->is_string())
         {
             continue;
@@ -214,10 +214,9 @@ void Settings::save() const
     }
 
     nlohmann::json keysJson = nlohmann::json::object();
-    for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
+    for (std::size_t i = 0; i < kKeyActionCount; ++i)
     {
-        keysJson[controls::kKeyActionLabels.at(i)] =
-            SDL_GetScancodeName(keys.keys.at(i));
+        keysJson[kKeyActionLabels.at(i)] = SDL_GetScancodeName(keys.keys.at(i));
     }
 
     std::string qualityStr = "low";

@@ -14,8 +14,6 @@
 namespace ekrixi::world_renderer
 {
 
-using namespace ekrixi::world;
-
 // A chunk is drawn from one packed record per quad, kQuadWords 32-bit words
 // each, which the chunk vertex shader (shaders/vs_chunk.sc) expands into four
 // corners. Keep the two in step. Coordinates are in the quad's face space: it
@@ -70,11 +68,11 @@ constexpr core::U32 kPropWords = 2;
 // faces along that border are drawn.
 struct ChunkNeighbours
 {
-    std::array<const Chunk*, kFaceCount> byFace{};
+    std::array<const world::Chunk*, content::kFaceCount> byFace{};
     // Faces whose missing neighbour is the closed edge of the world rather
     // than unloaded space (e.g. the underside of the lowest chunk): nothing
     // can ever be seen through them, so no faces are drawn along that border.
-    std::array<bool, kFaceCount> sealed{};
+    std::array<bool, content::kFaceCount> sealed{};
 };
 
 struct ChunkMeshData
@@ -83,7 +81,7 @@ struct ChunkMeshData
     // contiguous, in Face order: faceQuads says how many each has.
     std::vector<core::U32> quadData;
     // Quads of quadData per Face.
-    std::array<core::U32, kFaceCount> faceQuads{};
+    std::array<core::U32, content::kFaceCount> faceQuads{};
     // The same for translucent blocks (water), drawn in a later pass.
     std::vector<core::U32> translucentQuadData;
     // kHexWords words per vertical run of a hexagonal block, drawn in the
@@ -111,8 +109,8 @@ struct ChunkMeshData
 // outside it: bit `Face` is set unless the viewer is behind that face's plane,
 // where it faces away. The viewer standing on a plane, or inside the chunk,
 // sees both faces of that axis.
-[[nodiscard]] core::U8 facesSeenFrom(const ChunkPos& position, core::F32 x,
-                                     core::F32 y, core::F32 z);
+[[nodiscard]] core::U8 facesSeenFrom(const world::ChunkPos& position,
+                                     core::F32 x, core::F32 y, core::F32 z);
 
 // A stretch of consecutive quads of a chunk's quadData.
 struct QuadRun
@@ -125,12 +123,13 @@ struct QuadRun
 // facesSeenFrom), merged into as few runs as the layout allows: at most three.
 struct QuadRuns
 {
-    std::array<QuadRun, kFaceCount / 2> runs{};
+    std::array<QuadRun, content::kFaceCount / 2> runs{};
     core::U32 size = 0;
 };
 
 [[nodiscard]] QuadRuns
-faceRuns(const std::array<core::U32, kFaceCount>& faceQuads, core::U8 seen);
+faceRuns(const std::array<core::U32, content::kFaceCount>& faceQuads,
+         core::U8 seen);
 
 // Builds the mesh of one chunk on the CPU (no bgfx calls, safe on any thread):
 //
@@ -153,9 +152,10 @@ faceRuns(const std::array<core::U32, kFaceCount>& faceQuads, core::U8 seen);
 //
 // The quads wind so that the front face is clockwise seen from outside, so
 // render with BGFX_STATE_CULL_CCW.
-ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
-                        const BlockRegistry& registry,
-                        const TreeCrownParams& crown = {});
+ChunkMeshData meshChunk(const world::Chunk& chunk,
+                        const ChunkNeighbours& neighbours,
+                        const content::BlockRegistry& registry,
+                        const world::TreeCrownParams& crown = {});
 
 // A clump of leaves, in world coordinates.
 struct LeafSpot
@@ -166,15 +166,15 @@ struct LeafSpot
 
 // The clumps of leaves in the blobData of the mesh of the chunk at `position`.
 [[nodiscard]] std::vector<LeafSpot> leafSpots(const ChunkMeshData& mesh,
-                                              const ChunkPos& position);
+                                              const world::ChunkPos& position);
 
 // The mesh of a whole tree on its own: `height` blocks of `trunk` standing on
 // the origin cell (0, 0, 0), plus `crown` (grown with its base at
 // {0.5, 0, 0.5}) if the block has one. Drawn with any model matrix, this is a
 // tree that has been cut loose from the world.
-[[nodiscard]] ChunkMeshData meshTree(const BlockRegistry& registry,
-                                     BlockId trunk, int height,
-                                     const TreeCrown& crown);
+[[nodiscard]] ChunkMeshData meshTree(const content::BlockRegistry& registry,
+                                     content::BlockId trunk, int height,
+                                     const world::TreeCrown& crown);
 
 } // namespace ekrixi::world_renderer
 

@@ -5,8 +5,13 @@
 
 #include <SDL3/SDL.h>
 
+#include "world_renderer/world_shaders.hpp"
+
 namespace ekrixi::world_renderer
 {
+
+using namespace ekrixi::content;
+using namespace ekrixi::world;
 
 namespace
 {
@@ -24,8 +29,8 @@ constexpr render::PullLayout kPropLayout = {
 
 bool ChunkRenderer::init()
 {
-    m_waterShader = render::Shader::load("water");
-    m_propShader = render::Shader::load("prop");
+    m_waterShader = render::Shader::load(worldShaders(), "water");
+    m_propShader = render::Shader::load(worldShaders(), "prop");
     if (!m_waterShader.valid() || !m_propShader.valid())
     {
         return false;
@@ -71,6 +76,7 @@ void ChunkRenderer::reset(const TreeCrownParams& crown)
     m_meshes.clear();
     m_leafSpots.clear();
     m_stats = {};
+    m_streamBudgetMs = kDefaultStreamBudgetMs;
 }
 
 void ChunkRenderer::setStreamBudgetMs(core::F64 ms)
@@ -235,15 +241,14 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
     }
     drawAll(&ChunkMesh::hex, kHexLayout, m_hexMaterial);
     drawAll(&ChunkMesh::props, kPropLayout, m_propMaterial);
-    std::vector<CrownDraw> crowns;
-    crowns.reserve(visible.size());
+    m_crownDraws.clear();
     for (const Visible& chunk : visible)
     {
-        crowns.push_back({.branches = &chunk.mesh->branches,
-                          .blobs = &chunk.mesh->blobs,
-                          .model = chunk.model});
+        m_crownDraws.push_back({.branches = &chunk.mesh->branches,
+                                .blobs = &chunk.mesh->blobs,
+                                .model = chunk.model});
     }
-    m_vegetation->drawCrowns(renderer, crowns);
+    m_vegetation->drawCrowns(renderer, m_crownDraws);
 
     // Water blends over what is behind it, so farthest first.
     for (const Visible& chunk : std::views::reverse(visible))

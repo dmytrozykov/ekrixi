@@ -23,7 +23,7 @@ void FreeFlyController::release()
 }
 
 FlyMotion FreeFlyController::update(const InputState& input,
-                                    const KeyBindings& keys, F32 dt)
+                                    const MoveKeys& keys, F32 dt)
 {
     FlyMotion motion;
 
@@ -40,12 +40,10 @@ FlyMotion FreeFlyController::update(const InputState& input,
         motion.pitch = -delta.y * m_settings.lookSensitivity;
     }
 
-    const F32 forwardAxis =
-        input.axis(keys[KeyAction::Forward], keys[KeyAction::Back]);
-    const F32 rightAxis =
-        input.axis(keys[KeyAction::Right], keys[KeyAction::Left]);
-    const bool up = input.isKeyDown(keys[KeyAction::Jump]) ||
-                    input.isKeyDown(SDL_SCANCODE_E);
+    const F32 forwardAxis = input.axis(keys.forward, keys.back);
+    const F32 rightAxis = input.axis(keys.right, keys.left);
+    const bool up =
+        input.isKeyDown(keys.jump) || input.isKeyDown(SDL_SCANCODE_E);
     const bool down =
         input.isKeyDown(SDL_SCANCODE_LCTRL) || input.isKeyDown(SDL_SCANCODE_Q);
     const F32 upAxis = (up ? 1.0F : 0.0F) - (down ? 1.0F : 0.0F);

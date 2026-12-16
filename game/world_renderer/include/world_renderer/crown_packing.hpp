@@ -10,8 +10,6 @@
 namespace ekrixi::world_renderer
 {
 
-using namespace ekrixi::world;
-
 // How the leaves of a crown are drawn. The same records serve both, so it can
 // change at any time without meshing again.
 enum class LeafStyle : core::U8
@@ -54,8 +52,8 @@ constexpr core::F32 kCrownPackOrigin = 16.0F;
 
 // Appends the records of `crown`; layers pick the textures of branches and
 // leaves in the block texture array.
-void packCrown(const TreeCrown& crown, core::U16 barkLayer, core::U16 leafLayer,
-               std::vector<core::U32>& branchWords,
+void packCrown(const world::TreeCrown& crown, core::U16 barkLayer,
+               core::U16 leafLayer, std::vector<core::U32>& branchWords,
                std::vector<core::U32>& blobWords);
 
 } // namespace ekrixi::world_renderer

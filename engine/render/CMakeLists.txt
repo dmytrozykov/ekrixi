@@ -27,7 +27,9 @@ else()
     message(FATAL_ERROR "Unsupported platform: ${CMAKE_SYSTEM_NAME}")
 endif()
 
-ekrixi_compile_shaders(engine_render SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders)
+ekrixi_compile_shaders(engine_render
+    SHADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/shaders
+    NAMESPACE ekrixi::render::detail FUNCTION engineShaders)
 
 target_include_directories(engine_render PUBLIC include)
 target_include_directories(engine_render PRIVATE src)

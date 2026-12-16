@@ -95,5 +95,5 @@ jobs:
         if: runner.os == 'Linux'
         run: >
           jq -r '.[].file' build/ci/compile_commands.json |
-          grep -E "^$(pwd)/(engine|game)/" |
+          grep -F -e "$(pwd)/engine/" -e "$(pwd)/game/" |
           xargs clang-tidy-21 -p build/ci --quiet --warnings-as-errors='*'
