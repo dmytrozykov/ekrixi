@@ -2,13 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <thread>
 
 #ifdef __linux__
-#include <filesystem>
-#include <fstream>
+#include <iterator>
 
 #include <sched.h>
 #elif defined(_WIN32)
@@ -36,8 +36,6 @@ constexpr int kMainThreads = 1;
 constexpr int kDriverAndAudioThreads = 1;
 constexpr int kCpusToSpareForThem = 4;
 
-#ifdef __linux__
-
 std::string firstLine(const std::filesystem::path& path)
 {
     std::ifstream file(path);
@@ -45,6 +43,29 @@ std::string firstLine(const std::filesystem::path& path)
     std::getline(file, line);
     return line;
 }
+
+// The smallest limit `read` finds in `group` below `root` and those above it.
+std::optional<double>
+smallestQuota(const std::filesystem::path& root, std::filesystem::path group,
+              std::optional<double> (*read)(const std::filesystem::path&))
+{
+    std::optional<double> smallest;
+    while (true)
+    {
+        const std::optional<double> quota = read(root / group);
+        if (quota && (!smallest || *quota < *smallest))
+        {
+            smallest = quota;
+        }
+        if (group.empty())
+        {
+            return smallest;
+        }
+        group = group.parent_path();
+    }
+}
+
+#ifdef __linux__
 
 // The smallest cpu.max limit of this process's cgroup and those above it.
 std::optional<double> cgroupV2Quota()
@@ -65,29 +86,9 @@ std::optional<double> cgroupV2Quota()
         return std::nullopt;
     }
 
-    std::optional<double> smallest;
-    while (true)
-    {
-        const std::optional<double> quota = parseCgroupCpuMax(firstLine(
-            std::filesystem::path("/sys/fs/cgroup") / group / "cpu.max"));
-        if (quota && (!smallest || *quota < *smallest))
-        {
-            smallest = quota;
-        }
-        if (group.empty())
-        {
-            return smallest;
-        }
-        group = group.parent_path();
-    }
-}
-
-std::optional<double> cgroupV1Quota()
-{
-    const std::filesystem::path cpu = "/sys/fs/cgroup/cpu";
-    // A quota of -1 means unlimited, which the parser rejects.
-    return parseCgroupCpuMax(firstLine(cpu / "cpu.cfs_quota_us") + " " +
-                             firstLine(cpu / "cpu.cfs_period_us"));
+    return smallestQuota(
+        "/sys/fs/cgroup", group, [](const std::filesystem::path& directory)
+        { return parseCgroupCpuMax(firstLine(directory / "cpu.max")); });
 }
 
 void detectLimits(CpuInfo& info)
@@ -101,7 +102,9 @@ void detectLimits(CpuInfo& info)
     info.quota = cgroupV2Quota();
     if (!info.quota)
     {
-        info.quota = cgroupV1Quota();
+        std::ifstream self("/proc/self/cgroup");
+        const std::string groups{std::istreambuf_iterator<char>(self), {}};
+        info.quota = cgroupV1Quota("/sys/fs/cgroup/cpu", groups);
     }
 }
 
@@ -162,6 +165,41 @@ std::optional<double> parseCgroupCpuMax(std::string_view text)
         return std::nullopt;
     }
     return static_cast<double>(quota) / static_cast<double>(period);
+}
+
+std::optional<double> cgroupV1Quota(const std::filesystem::path& mount,
+                                    std::string_view selfCgroup)
+{
+    // Lines are "id:controller,controller:path".
+    std::filesystem::path group;
+    std::istringstream lines{std::string(selfCgroup)};
+    for (std::string line; std::getline(lines, line);)
+    {
+        const std::size_t first = line.find(':');
+        const std::size_t second = line.find(':', first + 1);
+        if (first == std::string::npos || second == std::string::npos)
+        {
+            continue;
+        }
+        const std::string controllers =
+            "," + line.substr(first + 1, second - first - 1) + ",";
+        if (controllers.find(",cpu,") != std::string::npos)
+        {
+            group =
+                std::filesystem::path(line.substr(second + 1)).relative_path();
+        }
+    }
+
+    return smallestQuota(mount, group,
+                         [](const std::filesystem::path& directory)
+                         {
+                             // A quota of -1 means unlimited, which the parser
+                             // rejects.
+                             return parseCgroupCpuMax(
+                                 firstLine(directory / "cpu.cfs_quota_us") +
+                                 " " +
+                                 firstLine(directory / "cpu.cfs_period_us"));
+                         });
 }
 
 CpuBudget planWorkers(const CpuInfo& cpu, int workerOverride)

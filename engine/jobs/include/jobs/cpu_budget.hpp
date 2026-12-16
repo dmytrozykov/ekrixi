@@ -1,6 +1,7 @@
 #ifndef EKRIXI_JOBS_CPU_BUDGET_HPP
 #define EKRIXI_JOBS_CPU_BUDGET_HPP
 
+#include <filesystem>
 #include <optional>
 #include <string_view>
 
@@ -31,6 +32,12 @@ struct CpuBudget
 // The CPUs allowed by the contents of a cgroup v2 cpu.max file ("quota
 // period" in microseconds). nullopt when unlimited ("max") or malformed.
 [[nodiscard]] std::optional<double> parseCgroupCpuMax(std::string_view text);
+
+// The smallest CFS quota, in CPUs, of the cgroup v1 cpu group named in
+// `selfCgroup` (the contents of /proc/self/cgroup) and those above it, read
+// below `mount`. Groups missing there, as in a container, are skipped.
+[[nodiscard]] std::optional<double>
+cgroupV1Quota(const std::filesystem::path& mount, std::string_view selfCgroup);
 
 // `workerOverride` above 0 asks for that many workers instead of the default.
 [[nodiscard]] CpuBudget planWorkers(const CpuInfo& cpu, int workerOverride);
