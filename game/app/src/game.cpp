@@ -276,8 +276,6 @@ void Game::applyUiCommands()
         m_pendingNavigation = command;
     };
     const Overloaded apply{
-        [this](const ui::SetRenderDistance& c)
-        { m_settings.renderDistance = c.chunks; },
         [this](const ui::SetParticleQuality& c)
         { m_settings.particleQuality = c.quality; },
         [this](const ui::SetLodQuality& c)
@@ -301,7 +299,6 @@ void Game::applyUiCommands()
         [this](const ui::ResetGraphics&)
         {
             const Settings defaults;
-            m_settings.renderDistance = defaults.renderDistance;
             m_settings.leafStyle = defaults.leafStyle;
             m_settings.particleQuality = defaults.particleQuality;
             m_settings.setLodQuality(defaults.lodQuality);
@@ -456,15 +453,15 @@ void Game::updateStreaming()
     // Before the frustum, which depends on the far plane.
     updateClipPlanes();
     world->setViewRadius(world_renderer::fullDetailRadius(
-        m_settings.renderDistance, m_settings.lod));
+        m_settings.lod.renderDistance, m_settings.lod));
     const bx::Vec3 eye = m_controller->camera().position();
     const world::ColumnPriority priority =
         world_renderer::viewPriority(*world, eye, viewFrustum());
     world->update(eye, priority);
     m_worldRender->chunks().schedule(*world, eye, priority);
     m_lodSelection = world_renderer::selectLod(
-        world::chunkContaining(eye), m_settings.renderDistance, m_settings.lod,
-        world->config().minChunkY, world->config().maxChunkY);
+        world::chunkContaining(eye), m_settings.lod.renderDistance,
+        m_settings.lod, world->config().minChunkY, world->config().maxChunkY);
     m_worldRender->terrain().schedule(*world, m_lodSelection, eye,
                                       viewFrustum());
 }
@@ -487,8 +484,8 @@ void Game::generateWorld()
     m_hud.setInventoryOpen(false);
     m_interaction->cancelBreaking();
     m_effects->clear();
-    m_session.start(world_renderer::fullDetailRadius(m_settings.renderDistance,
-                                                     m_settings.lod));
+    m_session.start(world_renderer::fullDetailRadius(
+        m_settings.lod.renderDistance, m_settings.lod));
     m_controller->spawn(m_session.player());
 }
 
@@ -496,8 +493,8 @@ void Game::updateClipPlanes()
 {
     // Use settings if far clip is set higher, otherwise calculate from render
     // distance
-    const F32 loaded =
-        static_cast<F32>((m_settings.renderDistance + 1) * world::kChunkSize);
+    const F32 loaded = static_cast<F32>((m_settings.lod.renderDistance + 1) *
+                                        world::kChunkSize);
     const F32 autoFarClip = loaded * 1.5F;
     const F32 farClip = std::max(m_settings.farClip, autoFarClip);
     m_controller->camera().setClipPlanes(m_settings.nearClip, farClip);

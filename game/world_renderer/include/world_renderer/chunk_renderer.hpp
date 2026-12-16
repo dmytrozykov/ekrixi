@@ -225,8 +225,8 @@ private:
     bool m_faceCulling = true;
     // Scratch for draw(), kept so it doesn't allocate every frame.
     std::vector<Visible> m_visible;
-    std::vector<CrownDraw> m_crownDraws;
-    std::vector<CrownDraw> m_simpleCrownDraws;
+    // One list per CrownDetail.
+    std::array<std::vector<CrownDraw>, kCrownDetails> m_crownDraws;
     std::vector<SpriteDraw> m_spriteDraws;
 
     std::unordered_map<world::ChunkPos, ChunkMesh, world::ChunkPosHash>

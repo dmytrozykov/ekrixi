@@ -10,7 +10,8 @@ $output v_texcoord0, v_color0, v_worldPos
 //
 // v_texcoord0: x blocks across from the trunk, y blocks above its base, z the
 // layer of the leaves. v_color0: radius of the crown, height of the trunk, top
-// of the crown (blocks), layer of the bark.
+// of the crown (blocks), layer of the bark plus, as the fraction, a seed for the
+// shape of the crown.
 
 void main()
 {
@@ -53,6 +54,7 @@ void main()
     vec3 position = origin + vec3(right.x * across, cv * top, right.y * across);
     gl_Position = mul(u_viewProj, vec4(position, 1.0));
     v_texcoord0 = vec3(across, cv * top, float(word2 & 0xFFFFu));
-    v_color0 = vec4(radius, trunk, top, float(word2 >> 16u));
+    float seed = float((word0 ^ (word0 >> 10u) ^ (word0 >> 20u)) % 64u) / 128.0;
+    v_color0 = vec4(radius, trunk, top, float(word2 >> 16u) + seed);
     v_worldPos = position;
 }

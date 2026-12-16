@@ -233,8 +233,6 @@ Settings Settings::load()
         return settings;
     }
 
-    readInt(json, "renderDistance", Settings::kMinRenderDistance,
-            Settings::kMaxRenderDistance, settings.renderDistance);
     parseScreenMode(json, settings);
     readInt(json, "width", Settings::kMinWindowSize, Settings::kMaxWindowSize,
             settings.width);
@@ -312,8 +310,7 @@ void Settings::save() const
         qualityStr = "medium";
     }
 
-    file << nlohmann::json{{"renderDistance", renderDistance},
-                           {"screenMode", screenModeStr},
+    file << nlohmann::json{{"screenMode", screenModeStr},
                            {"width", width},
                            {"height", height},
                            {"monitor", monitor},

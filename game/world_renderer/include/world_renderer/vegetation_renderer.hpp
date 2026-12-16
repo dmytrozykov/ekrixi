@@ -21,6 +21,23 @@ struct CrownDraw
     render::Mat4 model;
 };
 
+// How much of a crown is drawn, from near to far.
+enum class CrownDetail : core::U8
+{
+    // In the chosen LeafStyle.
+    Full,
+    // In the Mesh style, fewer and bigger leaves; otherwise as Full.
+    Sparse,
+    // As LeafStyle::Texture, whatever the chosen one.
+    Textured,
+    // Textured, with balls of fewer triangles.
+    Medium,
+    // No branches, and balls of few triangles.
+    Simple,
+};
+
+constexpr std::size_t kCrownDetails = 5;
+
 // The tree sprites of one mesh to draw.
 struct SpriteDraw
 {
@@ -57,11 +74,10 @@ public:
     [[nodiscard]] LeafStyle leafStyle() const { return m_leafStyle; }
 
     // Submits all the branches, then all the leaves, so that the renderer keeps
-    // its bindings between meshes. `simple` draws no branches and balls of few
-    // triangles, for crowns further away.
+    // its bindings between meshes.
     void drawCrowns(render::Renderer& renderer,
                     std::span<const CrownDraw> crowns,
-                    bool simple = false) const;
+                    CrownDetail detail = CrownDetail::Full) const;
 
     // Submits far trees, see packTreeSprite.
     void drawTreeSprites(render::Renderer& renderer,
@@ -92,6 +108,8 @@ private:
     render::Shader m_leavesShader;
     render::Shader m_leafCoreShader;
     render::Shader m_foliageShader;
+    render::Shader m_sparseFoliageShader;
+    render::Shader m_mediumLeavesShader;
     render::Shader m_simpleLeavesShader;
     render::Shader m_spriteShader;
     render::Material m_hexMaterial;
@@ -99,6 +117,8 @@ private:
     render::Material m_leavesMaterial;
     render::Material m_leafCoreMaterial;
     render::Material m_foliageMaterial;
+    render::Material m_sparseFoliageMaterial;
+    render::Material m_mediumLeavesMaterial;
     render::Material m_simpleLeavesMaterial;
     render::Material m_spriteMaterial;
     LeafStyle m_leafStyle = LeafStyle::Texture;

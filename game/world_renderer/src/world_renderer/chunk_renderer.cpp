@@ -376,26 +376,39 @@ void ChunkRenderer::drawProps(render::Renderer& renderer,
 
 void ChunkRenderer::drawTrees(render::Renderer& renderer)
 {
-    m_crownDraws.clear();
-    m_simpleCrownDraws.clear();
+    for (std::vector<CrownDraw>& draws : m_crownDraws)
+    {
+        draws.clear();
+    }
     m_spriteDraws.clear();
-    const F32 simpleSq = m_lod.treeSimpleDistance * m_lod.treeSimpleDistance;
-    const F32 spriteSq = m_lod.treeSpriteDistance * m_lod.treeSpriteDistance;
+    // Where each CrownDetail ends, then where sprites start.
+    const std::array<F32, kCrownDetails> ends = {
+        m_lod.treeSparseDistance, m_lod.treeTextureDistance,
+        m_lod.treeMediumDistance, m_lod.treeSimpleDistance,
+        m_lod.treeSpriteDistance};
     for (const Visible& chunk : m_visible)
     {
-        if (chunk.distance >= spriteSq)
+        std::size_t detail = 0;
+        while (detail < ends.size() &&
+               chunk.distance >= ends.at(detail) * ends.at(detail))
+        {
+            ++detail;
+        }
+        if (detail == ends.size())
         {
             m_spriteDraws.push_back(
                 {.trees = &chunk.mesh->trees, .model = chunk.model});
             continue;
         }
-        (chunk.distance < simpleSq ? m_crownDraws : m_simpleCrownDraws)
-            .push_back({.branches = &chunk.mesh->branches,
-                        .blobs = &chunk.mesh->blobs,
-                        .model = chunk.model});
+        m_crownDraws.at(detail).push_back({.branches = &chunk.mesh->branches,
+                                           .blobs = &chunk.mesh->blobs,
+                                           .model = chunk.model});
     }
-    m_vegetation->drawCrowns(renderer, m_crownDraws);
-    m_vegetation->drawCrowns(renderer, m_simpleCrownDraws, true);
+    for (std::size_t detail = 0; detail < m_crownDraws.size(); ++detail)
+    {
+        m_vegetation->drawCrowns(renderer, m_crownDraws.at(detail),
+                                 static_cast<CrownDetail>(detail));
+    }
     m_vegetation->drawTreeSprites(renderer, m_spriteDraws);
 }
 

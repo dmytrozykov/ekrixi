@@ -74,9 +74,9 @@ core::U64 randomSeed()
 // Whether a setting the settings screen shows differs.
 bool changed(const Settings& a, const Settings& b)
 {
-    return a.renderDistance != b.renderDistance || a.vsync != b.vsync ||
-           a.screenMode != b.screenMode || a.width != b.width ||
-           a.height != b.height || a.leafStyle != b.leafStyle ||
+    return a.vsync != b.vsync || a.screenMode != b.screenMode ||
+           a.width != b.width || a.height != b.height ||
+           a.leafStyle != b.leafStyle ||
            a.particleQuality != b.particleQuality ||
            a.lodQuality != b.lodQuality ||
            a.vegetationQuality != b.vegetationQuality ||
@@ -181,15 +181,6 @@ bool Menu::bindData(Rml::Context& context)
 
     const Settings* settings = m_settings;
     CommandQueue* commands = m_commands;
-    model.BindFunc(
-        "render_distance",
-        [settings](Rml::Variant& value) { value = settings->renderDistance; },
-        [commands](const Rml::Variant& value)
-        {
-            commands->push(SetRenderDistance{
-                std::clamp(value.Get<int>(), Settings::kMinRenderDistance,
-                           Settings::kMaxRenderDistance)});
-        });
     model.BindFunc(
         "particle_quality", [settings](Rml::Variant& value)
         { value = static_cast<int>(settings->particleQuality); },
@@ -650,9 +641,9 @@ void Menu::render(render::Renderer& renderer)
             updateResolutions();
         }
         for (const char* name :
-             {"render_distance", "particle_quality", "lod_quality",
-              "vegetation_quality", "leaf_style", "vsync", "screen_mode",
-              "resolution", "monitor", "graphics_api", "gpu", "restart_needed"})
+             {"particle_quality", "lod_quality", "vegetation_quality",
+              "leaf_style", "vsync", "screen_mode", "resolution", "monitor",
+              "graphics_api", "gpu", "restart_needed"})
         {
             m_model.DirtyVariable(name);
         }

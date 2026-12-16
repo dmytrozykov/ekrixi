@@ -209,6 +209,12 @@ void lodSection(Settings& settings)
         lod.levelEnd.at(i) = std::max(lod.levelEnd.at(i), low);
         low = lod.levelEnd.at(i) + 1;
     }
+    ImGui::SliderFloat("Sparse leaves from", &lod.treeSparseDistance, 0.0F,
+                       512.0F, "%.0f blocks");
+    ImGui::SliderFloat("Textured trees from", &lod.treeTextureDistance, 0.0F,
+                       512.0F, "%.0f blocks");
+    ImGui::SliderFloat("Medium trees from", &lod.treeMediumDistance, 0.0F,
+                       512.0F, "%.0f blocks");
     ImGui::SliderFloat("Simple trees from", &lod.treeSimpleDistance, 0.0F,
                        512.0F, "%.0f blocks");
     ImGui::SliderFloat("Tree sprites from", &lod.treeSpriteDistance, 0.0F,
@@ -577,9 +583,6 @@ bool DebugOverlay::draw(render::Renderer& renderer,
     }
     if (ImGui::BeginTabItem("Settings"))
     {
-        ImGui::SliderInt("Render distance", &settings.renderDistance,
-                         Settings::kMinRenderDistance,
-                         Settings::kMaxRenderDistance, "%d chunks");
         constexpr std::array<const char*, 3> kQualities = {"Low", "Medium",
                                                            "High"};
         int particles = static_cast<int>(settings.particleQuality);

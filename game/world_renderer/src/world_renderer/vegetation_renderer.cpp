@@ -28,6 +28,13 @@ constexpr render::PullLayout kFoliageLayout = {
     .wordsPerItem = kBlobWords,
     .triangleVertices = kFoliageLeaves * 12,
     .lineVertices = kFoliageLeaves * 24};
+constexpr render::PullLayout kSparseFoliageLayout = {
+    .wordsPerItem = kBlobWords,
+    .triangleVertices = kSparseFoliageLeaves * 12,
+    .lineVertices = kSparseFoliageLeaves * 24};
+// shaders/vs_leaves_medium.sc (32 triangles).
+constexpr render::PullLayout kMediumBlobLayout = {
+    .wordsPerItem = kBlobWords, .triangleVertices = 96, .lineVertices = 192};
 // shaders/vs_leaves_simple.sc (8 triangles) and vs_tree_sprite.sc (a quad).
 constexpr render::PullLayout kSimpleBlobLayout = {
     .wordsPerItem = kBlobWords, .triangleVertices = 24, .lineVertices = 48};
@@ -42,11 +49,16 @@ bool VegetationRenderer::init()
     m_leavesShader = render::Shader::load(worldShaders(), "leaves");
     m_leafCoreShader = render::Shader::load(worldShaders(), "leafcore");
     m_foliageShader = render::Shader::load(worldShaders(), "foliage");
+    m_sparseFoliageShader =
+        render::Shader::load(worldShaders(), "foliage_sparse");
+    m_mediumLeavesShader =
+        render::Shader::load(worldShaders(), "leaves_medium");
     m_simpleLeavesShader =
         render::Shader::load(worldShaders(), "leaves_simple");
     m_spriteShader = render::Shader::load(worldShaders(), "tree_sprite");
     if (!m_branchShader.valid() || !m_leavesShader.valid() ||
         !m_leafCoreShader.valid() || !m_foliageShader.valid() ||
+        !m_sparseFoliageShader.valid() || !m_mediumLeavesShader.valid() ||
         !m_simpleLeavesShader.valid() || !m_spriteShader.valid())
     {
         return false;
@@ -71,6 +83,12 @@ bool VegetationRenderer::init()
     m_foliageMaterial = render::Material(m_foliageShader);
     m_foliageMaterial.setTexture("s_texColor", textures);
     m_foliageMaterial.setState({.cull = render::CullMode::None});
+    m_sparseFoliageMaterial = render::Material(m_sparseFoliageShader);
+    m_sparseFoliageMaterial.setTexture("s_texColor", textures);
+    m_sparseFoliageMaterial.setState({.cull = render::CullMode::None});
+    m_mediumLeavesMaterial = render::Material(m_mediumLeavesShader);
+    m_mediumLeavesMaterial.setTexture("s_texColor", textures);
+    m_mediumLeavesMaterial.setState({.cull = render::CullMode::Back});
     m_simpleLeavesMaterial = render::Material(m_simpleLeavesShader);
     m_simpleLeavesMaterial.setTexture("s_texColor", textures);
     m_simpleLeavesMaterial.setState({.cull = render::CullMode::Back});
@@ -88,15 +106,17 @@ void VegetationRenderer::setWater(const WaterView& water)
     m_leavesMaterial.setVector("u_water", value);
     m_leafCoreMaterial.setVector("u_water", value);
     m_foliageMaterial.setVector("u_water", value);
+    m_sparseFoliageMaterial.setVector("u_water", value);
+    m_mediumLeavesMaterial.setVector("u_water", value);
     m_simpleLeavesMaterial.setVector("u_water", value);
     m_spriteMaterial.setVector("u_water", value);
 }
 
 void VegetationRenderer::drawCrowns(render::Renderer& renderer,
                                     std::span<const CrownDraw> crowns,
-                                    bool simple) const
+                                    CrownDetail detail) const
 {
-    if (simple)
+    if (detail == CrownDetail::Simple)
     {
         for (const CrownDraw& crown : crowns)
         {
@@ -118,10 +138,20 @@ void VegetationRenderer::drawCrowns(render::Renderer& renderer,
             renderer.drawPulled(*crown.blobs, layout, material, crown.model);
         }
     };
-    if (m_leafStyle == LeafStyle::Mesh)
+    const bool mesh = m_leafStyle == LeafStyle::Mesh;
+    if (mesh && detail == CrownDetail::Full)
     {
         drawBlobs(kBlobLayout, m_leafCoreMaterial);
         drawBlobs(kFoliageLayout, m_foliageMaterial);
+    }
+    else if (mesh && detail == CrownDetail::Sparse)
+    {
+        drawBlobs(kBlobLayout, m_leafCoreMaterial);
+        drawBlobs(kSparseFoliageLayout, m_sparseFoliageMaterial);
+    }
+    else if (detail == CrownDetail::Medium)
+    {
+        drawBlobs(kMediumBlobLayout, m_mediumLeavesMaterial);
     }
     else
     {

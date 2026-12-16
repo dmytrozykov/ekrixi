@@ -24,6 +24,8 @@ enum class LeafStyle : core::U8
 // Leaves per blob in the Mesh style. Keep in step with LEAVES in
 // shaders/vs_foliage.sc.
 constexpr core::U32 kFoliageLeaves = 72;
+// Further away. Keep in step with shaders/vs_foliage_sparse.sc.
+constexpr core::U32 kSparseFoliageLeaves = 24;
 
 // ---- Packed form, read by shaders/vs_branch.sc and vs_leaves.sc -----------
 //

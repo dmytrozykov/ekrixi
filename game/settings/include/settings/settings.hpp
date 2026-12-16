@@ -94,23 +94,35 @@ lodPreset(DetailQuality quality)
     switch (quality)
     {
     case DetailQuality::Low:
-        return {.levelEnd = {4, 8, 16, 32},
-                .treeSimpleDistance = 32.0F,
-                .treeSpriteDistance = 64.0F,
+        return {.renderDistance = 16,
+                .levelEnd = {6, 8, 16, 32},
+                .treeSparseDistance = 40.0F,
+                .treeTextureDistance = 52.0F,
+                .treeMediumDistance = 66.0F,
+                .treeSimpleDistance = 96.0F,
+                .treeSpriteDistance = 192.0F,
                 .itemLowDistance = 8.0F,
                 .itemFadeStart = 16.0F,
                 .itemFadeEnd = 24.0F};
     case DetailQuality::High:
-        return {.levelEnd = {8, 16, 32, 64},
-                .treeSimpleDistance = 64.0F,
-                .treeSpriteDistance = 192.0F,
+        return {.renderDistance = 48,
+                .levelEnd = {11, 16, 32, 64},
+                .treeSparseDistance = 80.0F,
+                .treeTextureDistance = 104.0F,
+                .treeMediumDistance = 132.0F,
+                .treeSimpleDistance = 184.0F,
+                .treeSpriteDistance = 352.0F,
                 .itemLowDistance = 16.0F,
                 .itemFadeStart = 32.0F,
                 .itemFadeEnd = 48.0F};
     case DetailQuality::VeryHigh:
-        return {.levelEnd = {12, 24, 48, 96},
-                .treeSimpleDistance = 96.0F,
-                .treeSpriteDistance = 256.0F,
+        return {.renderDistance = 64,
+                .levelEnd = {14, 24, 48, 96},
+                .treeSparseDistance = 104.0F,
+                .treeTextureDistance = 132.0F,
+                .treeMediumDistance = 168.0F,
+                .treeSimpleDistance = 232.0F,
+                .treeSpriteDistance = 448.0F,
                 .itemLowDistance = 24.0F,
                 .itemFadeStart = 48.0F,
                 .itemFadeEnd = 64.0F};
@@ -177,17 +189,12 @@ parseGraphicsApi(std::string_view key)
 // overlay's Settings tab edits all of them, including the debug ones below.
 struct Settings
 {
-    static constexpr int kMinRenderDistance = 2;
-    static constexpr int kMaxRenderDistance = 64;
     static constexpr int kMaxFullDetailDistance =
         world_renderer::kMaxFullDetailDistance;
     static constexpr int kMinWindowSize = 320;
     static constexpr int kMaxWindowSize = 16384;
     static constexpr float kMinNearClip = 0.01F;
     static constexpr int kMaxWorkerThreads = 64;
-
-    // How far the world is drawn around the viewer, in chunks.
-    int renderDistance = 32;
 
     // The saved presets, and the values in use. setLodQuality and
     // setVegetationQuality keep them in step; the debug overlay tunes the

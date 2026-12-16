@@ -13,7 +13,8 @@
 // ball, as described at kBlobWords in world_renderer/crown_packing.hpp; keep the two in
 // step. The ball is an octahedron with each of its 8 faces cut into
 // SUBDIVISIONS^2 triangles (an octasphere): 3 by default, which is 72 triangles,
-// 216 vertices (432 in the wireframe view), or 1 far away, which is 8. Every point of the lattice is pushed onto a sphere, then in
+// 216 vertices (432 in the wireframe view), or 2 or 1 further away, which is 32
+// or 8. Every point of the lattice is pushed onto a sphere, then in
 // or out by a random amount taken from the integer lattice position, so the two
 // faces that share a point move it together and the surface has no cracks.
 // Faces are flat shaded.
@@ -87,21 +88,31 @@ void main()
                       (face & 2u) == 0u ? 1.0 : -1.0,
                       (face & 4u) == 0u ? 1.0 : -1.0);
 
-    // The three lattice points of the triangle: 6 upright ones (i + j <= 2),
-    // then 3 upside down.
+    // The three lattice points of the triangle: the upright ones (i + j <
+    // SUBDIVISIONS), then those upside down. UP_I and UP_J hold the i and j of
+    // the upright ones, 2 bits each.
+#if SUBDIVISIONS == 2
+    uint upright = 3u;
+    uint upI = 0x4u;
+    uint upJ = 0x10u;
+#else
+    uint upright = 6u;
+    uint upI = 0x124u;
+    uint upJ = 0x940u;
+#endif
     uint li[3];
     uint lj[3];
-    if (t < 6u)
+    if (t < upright)
     {
-        uint i0 = (0x124u >> (2u * t)) & 3u;
-        uint j0 = (0x940u >> (2u * t)) & 3u;
+        uint i0 = (upI >> (2u * t)) & 3u;
+        uint j0 = (upJ >> (2u * t)) & 3u;
         li[0] = i0;      lj[0] = j0;
         li[1] = i0 + 1u; lj[1] = j0;
         li[2] = i0;      lj[2] = j0 + 1u;
     }
     else
     {
-        uint d = t - 6u;
+        uint d = t - upright;
         uint i0 = (0x4u >> (2u * d)) & 3u;
         uint j0 = (0x10u >> (2u * d)) & 3u;
         li[0] = i0 + 1u; lj[0] = j0;

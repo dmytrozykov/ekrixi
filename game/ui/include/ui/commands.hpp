@@ -21,11 +21,6 @@ namespace ekrixi::ui
 {
 
 // Settings screen.
-struct SetRenderDistance
-{
-    int chunks = 0;
-};
-
 struct SetParticleQuality
 {
     ParticleQuality quality{};
@@ -136,12 +131,11 @@ struct Craft
 };
 
 using Command =
-    std::variant<SetRenderDistance, SetParticleQuality, SetLodQuality,
-                 SetVegetationQuality, SetVsync, SetLeafStyle, SetScreenMode,
-                 SetResolution, SetMonitor, SetGraphicsApi, SetGpu,
-                 ResetDisplay, RebindKey, ResetKeys, ResetGraphics,
-                 SaveSettings, SetGenerator, CreateWorld, Resume, LeaveWorld,
-                 Exit, MoveStack, Craft>;
+    std::variant<SetParticleQuality, SetLodQuality, SetVegetationQuality,
+                 SetVsync, SetLeafStyle, SetScreenMode, SetResolution,
+                 SetMonitor, SetGraphicsApi, SetGpu, ResetDisplay, RebindKey,
+                 ResetKeys, ResetGraphics, SaveSettings, SetGenerator,
+                 CreateWorld, Resume, LeaveWorld, Exit, MoveStack, Craft>;
 
 // Commands in the order the player gave them.
 class CommandQueue

@@ -45,6 +45,9 @@ TEST_CASE("every detail preset is in order", "[settings][lod]")
         {
             CHECK(lod.levelEnd.at(i - 1) < lod.levelEnd.at(i));
         }
+        CHECK(lod.treeSparseDistance <= lod.treeTextureDistance);
+        CHECK(lod.treeTextureDistance <= lod.treeMediumDistance);
+        CHECK(lod.treeMediumDistance <= lod.treeSimpleDistance);
         CHECK(lod.treeSimpleDistance <= lod.treeSpriteDistance);
         CHECK(lod.itemLowDistance <= lod.itemFadeStart);
         CHECK(lod.itemFadeStart <= lod.itemFadeEnd);
@@ -65,6 +68,10 @@ TEST_CASE("a higher quality never draws less", "[settings][lod]")
         {
             CHECK(low.levelEnd.at(i) <= high.levelEnd.at(i));
         }
+        CHECK(low.renderDistance <= high.renderDistance);
+        CHECK(low.treeSparseDistance <= high.treeSparseDistance);
+        CHECK(low.treeTextureDistance <= high.treeTextureDistance);
+        CHECK(low.treeMediumDistance <= high.treeMediumDistance);
         CHECK(low.treeSimpleDistance <= high.treeSimpleDistance);
         CHECK(low.treeSpriteDistance <= high.treeSpriteDistance);
         CHECK(low.itemLowDistance <= high.itemLowDistance);

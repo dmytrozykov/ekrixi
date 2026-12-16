@@ -14,18 +14,26 @@ constexpr int kMaxLodLevel = 4;
 // when there are no LOD tiles.
 constexpr int kMaxFullDetailDistance = 16;
 
-// "Level of detail": the terrain, trees and items.
+// "Level of detail": how far the world is drawn, and the terrain, trees and
+// items in it.
 struct LodSettings
 {
     // False draws full-resolution chunks only, out to kMaxFullDetailDistance.
     bool terrainLod = true;
+    // How far the world is drawn around the viewer, in chunks.
+    int renderDistance = 32;
     // Chunks: level k (cells of 1 << k blocks) is drawn up to levelEnd[k];
     // beyond the last one, level kMaxLodLevel.
-    std::array<int, kMaxLodLevel> levelEnd{6, 12, 24, 48};
-    // Blocks. Trees have full crowns up to the first, simple leaves up to the
-    // second, and are sprites beyond it.
-    float treeSimpleDistance = 48.0F;
-    float treeSpriteDistance = 128.0F;
+    std::array<int, kMaxLodLevel> levelEnd{8, 12, 24, 48};
+    // Blocks. Trees have crowns in the chosen leaf style up to the first, then
+    // at each distance something simpler (see CrownDetail): fewer leaves,
+    // textured balls, balls of fewer triangles, simple ones without branches,
+    // and sprites beyond the last. LOD tiles only have sprites.
+    float treeSparseDistance = 56.0F;
+    float treeTextureDistance = 72.0F;
+    float treeMediumDistance = 92.0F;
+    float treeSimpleDistance = 128.0F;
+    float treeSpriteDistance = 256.0F;
     // Blocks. Pebbles and sticks are simpler from the first, then fade out
     // between the other two.
     float itemLowDistance = 12.0F;
