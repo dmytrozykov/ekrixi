@@ -65,17 +65,15 @@ void WorldEffects::draw(render::Renderer& renderer)
 {
     for (const gameplay::DropView& drop : m_drops.views())
     {
-        m_worldRender->drawCube(renderer, drop.block, drop.position,
-                                drop.rotation, drop.scale);
+        m_worldRender->blocks().drawCube(renderer, drop.block, drop.position,
+                                         drop.rotation, drop.scale);
     }
     for (const gameplay::FallingTree& tree : m_treeFalls.trees())
     {
-        m_worldRender->drawTree(renderer, tree.id, tree.model());
+        m_worldRender->vegetation().drawTree(renderer, tree.id, tree.model());
     }
-    m_particles.draw(renderer, m_worldRender->debrisMeshes(),
-                     m_worldRender->debrisMaterial());
-    m_leafParticles.draw(renderer, m_worldRender->debrisMeshes(),
-                         m_worldRender->debrisMaterial());
+    m_worldRender->particles().draw(renderer, m_particles);
+    m_worldRender->particles().draw(renderer, m_leafParticles);
 }
 
 void WorldEffects::clear()
@@ -132,7 +130,7 @@ void WorldEffects::spawnDebris(world::BlockId block, const gameplay::Cell& cell)
              .spinSpeed = uniform(4.0F, 12.0F),
              .size = size,
              .life = uniform(0.8F, 1.4F),
-             .mesh = world_renderer::WorldRenderSystem::debrisMesh(
+             .mesh = world_renderer::ParticleRenderer::debrisMesh(
                  block, static_cast<core::U8>(m_random() & 0xFFU))});
     }
 }
@@ -164,14 +162,14 @@ void WorldEffects::fellTree(world::World& world, const gameplay::Cell& cell,
     const core::U32 id = m_treeFalls.start(
         *trunk, std::move(crown), (static_cast<F32>(trunk->x) + 0.5F) - eye.x,
         (static_cast<F32>(trunk->z) + 0.5F) - eye.z);
-    m_worldRender->uploadTree(id, mesh);
+    m_worldRender->vegetation().uploadTree(id, mesh);
     spawnDebris(trunk->block, {.x = trunk->x, .y = cell.y, .z = trunk->z});
 }
 
 void WorldEffects::landTree(const world::World& world,
                             const gameplay::FallingTree& tree)
 {
-    m_worldRender->removeTree(tree.id);
+    m_worldRender->vegetation().removeTree(tree.id);
     const auto uniform = [this](F32 low, F32 high)
     {
         return std::uniform_real_distribution<F32>(low, high)(m_random);
@@ -211,7 +209,7 @@ void WorldEffects::landTree(const world::World& world,
                  .spinSpeed = uniform(2.0F, 8.0F),
                  .size = 0.14F,
                  .life = uniform(1.5F, 3.0F),
-                 .mesh = world_renderer::WorldRenderSystem::debrisMesh(
+                 .mesh = world_renderer::ParticleRenderer::debrisMesh(
                      items.leaves, static_cast<core::U8>(m_random() & 0xFFU)),
                  .gravity = 0.3F,
                  .drag = 1.0F,
@@ -235,7 +233,7 @@ void WorldEffects::updateLeaves(F32 dt, const bx::Vec3& camera)
     {
         return std::uniform_real_distribution<F32>(low, high)(m_random);
     };
-    m_worldRender->forEachLeafSpot(
+    m_worldRender->chunks().forEachLeafSpot(
         camera, static_cast<F32>(distance),
         [&](const world_renderer::LeafSpot& spot)
         {
@@ -255,7 +253,7 @@ void WorldEffects::updateLeaves(F32 dt, const bx::Vec3& camera)
                  .spinSpeed = uniform(1.0F, 4.0F),
                  .size = 0.12F,
                  .life = uniform(6.0F, 9.0F),
-                 .mesh = world_renderer::WorldRenderSystem::debrisMesh(
+                 .mesh = world_renderer::ParticleRenderer::debrisMesh(
                      leaves, static_cast<core::U8>(m_random() & 0xFFU)),
                  .gravity = 0.1F,
                  .drag = 1.5F,

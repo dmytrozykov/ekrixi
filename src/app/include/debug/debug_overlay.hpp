@@ -27,7 +27,7 @@ struct WorldSetup;
 
 namespace ekrixi::world_renderer
 {
-class WorldRenderSystem;
+class ChunkRenderer;
 } // namespace ekrixi::world_renderer
 
 namespace ekrixi::debug
@@ -61,7 +61,7 @@ public:
     // returns true on the frame its Generate button is pressed.
     [[nodiscard]] bool draw(render::Renderer& renderer,
                             const render::Camera& camera, world::World* world,
-                            world_renderer::WorldRenderSystem& worldRender,
+                            world_renderer::ChunkRenderer& chunks,
                             Settings& settings, world::WorldSetup& setup,
                             const FrameTimings& timings);
 

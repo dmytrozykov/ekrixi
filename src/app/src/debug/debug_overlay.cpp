@@ -24,7 +24,7 @@
 #include "settings.hpp"
 #include "world/world.hpp"
 #include "world/world_setup.hpp"
-#include "world_renderer/world_render_system.hpp"
+#include "world_renderer/chunk_renderer.hpp"
 
 using ekrixi::ScreenMode;
 
@@ -262,7 +262,7 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool DebugOverlay::draw(render::Renderer& renderer,
                         const render::Camera& camera, world::World* world,
-                        world_renderer::WorldRenderSystem& worldRender,
+                        world_renderer::ChunkRenderer& chunks,
                         Settings& settings, world::WorldSetup& setup,
                         const FrameTimings& timings)
 {
@@ -284,7 +284,7 @@ bool DebugOverlay::draw(render::Renderer& renderer,
     // counts when vsync is off.
     const world::WorldStats ws =
         world != nullptr ? world->stats() : world::WorldStats{};
-    const world_renderer::WorldRenderStats rs = worldRender.stats();
+    const world_renderer::WorldRenderStats rs = chunks.stats();
     const std::array<Segment, 6> segments = {{
         {.label = "Update", .ms = timings.updateMs, .color = rgb(90, 140, 230)},
         {.label = "World: gen", .ms = ws.generateMs, .color = rgb(80, 190, 90)},
@@ -438,13 +438,12 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                     ws.columnsInFlight, rs.meshesInFlight, rs.workers);
         if (world != nullptr)
         {
-            auto streamBudget =
-                static_cast<float>(worldRender.streamBudgetMs());
+            auto streamBudget = static_cast<float>(chunks.streamBudgetMs());
             if (ImGui::SliderFloat("Stream budget", &streamBudget,
                                    kMinStreamBudgetMs, kMaxStreamBudgetMs,
                                    "%.1f ms"))
             {
-                worldRender.setStreamBudgetMs(streamBudget);
+                chunks.setStreamBudgetMs(streamBudget);
             }
         }
         else

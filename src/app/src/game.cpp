@@ -18,7 +18,7 @@ using core::F64;
 using core::msSince;
 
 static_assert(gameplay::kCrackStages ==
-                  world_renderer::WorldRenderSystem::kCrackStages,
+                  world_renderer::BlockRenderer::kCrackStages,
               "BreakProgress and the crack textures must agree");
 
 } // namespace
@@ -372,24 +372,21 @@ void Game::updateWater()
         // The top water block's surface is drawn a little below its top.
         if (submerged && world->block(bxCell, by + 1, bz) != water)
         {
-            submerged =
-                eye.y <
-                static_cast<F32>(by + 1) -
-                    world_renderer::WorldRenderSystem::kWaterSurfaceDrop;
+            submerged = eye.y < static_cast<F32>(by + 1) -
+                                    world_renderer::kWaterSurfaceDrop;
         }
     }
 
     // The sea is the only water the generator makes, and it fills up to the
     // sea level. Below that level but out of the water (a cave), nothing is
     // seen through water, so there is nothing to tint.
-    F32 level = world_renderer::WorldRenderSystem::kNoWater;
+    F32 level = world_renderer::kNoWater;
     if (m_setup.kind == world::GeneratorKind::Basic &&
-        (submerged ||
-         eye.y >= static_cast<F32>(m_setup.basic.seaLevel) -
-                      world_renderer::WorldRenderSystem::kWaterSurfaceDrop))
+        (submerged || eye.y >= static_cast<F32>(m_setup.basic.seaLevel) -
+                                   world_renderer::kWaterSurfaceDrop))
     {
         level = static_cast<F32>(m_setup.basic.seaLevel) -
-                world_renderer::WorldRenderSystem::kWaterSurfaceDrop;
+                world_renderer::kWaterSurfaceDrop;
     }
     m_worldRender->setWater({.level = level, .camera = eye});
     render::Renderer::setClearColor(submerged ? kDeepWater : kSky);
@@ -434,8 +431,8 @@ void Game::onRender()
     const core::U64 start = SDL_GetPerformanceCounter();
     updateClipPlanes();
     updateWater();
-    m_worldRender->setLeafStyle(m_settings.leafStyle);
-    m_worldRender->setFaceCulling(m_settings.faceCulling);
+    m_worldRender->vegetation().setLeafStyle(m_settings.leafStyle);
+    m_worldRender->chunks().setFaceCulling(m_settings.faceCulling);
     const render::Camera& camera = m_controller->camera();
     m_renderer->beginFrame(camera);
 
@@ -453,15 +450,15 @@ void Game::onRender()
         const world::ColumnPriority priority =
             world_renderer::viewPriority(*world, camera.position(), frustum);
         world->update(camera.position(), priority);
-        m_worldRender->update(*world, camera.position(), priority);
+        m_worldRender->chunks().update(*world, camera.position(), priority);
         m_timings.worldMs = msSince(worldStart);
-        m_worldRender->draw(*m_renderer, frustum, camera.position());
+        m_worldRender->chunks().draw(*m_renderer, frustum, camera.position());
         const gameplay::BreakProgress& breaking = m_interaction->breaking();
         if (breaking.cell())
         {
             const gameplay::Cell& at = *breaking.cell();
-            m_worldRender->drawCrack(*m_renderer, at.x, at.y, at.z,
-                                     breaking.stage());
+            m_worldRender->blocks().drawCrack(*m_renderer, at.x, at.y, at.z,
+                                              breaking.stage());
         }
         m_effects->draw(*m_renderer);
     }
@@ -470,9 +467,9 @@ void Game::onRender()
 #if EKRIXI_DEBUG_OVERLAY
     if (m_showDebug)
     {
-        generate =
-            m_debugOverlay.draw(*m_renderer, camera, world, *m_worldRender,
-                                m_settings, m_setup, m_timings);
+        generate = m_debugOverlay.draw(*m_renderer, camera, world,
+                                       m_worldRender->chunks(), m_settings,
+                                       m_setup, m_timings);
     }
 #endif
 

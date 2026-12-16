@@ -36,9 +36,14 @@ endif()
 
 # How the world is drawn: meshing, and the GPU resources made from the meshes.
 add_library(ekrixi_world_renderer STATIC
+    src/world_renderer/block_renderer.cpp
     src/world_renderer/chunk_mesh_queue.cpp
     src/world_renderer/chunk_mesher.cpp
+    src/world_renderer/chunk_renderer.cpp
     src/world_renderer/crown_packing.cpp
+    src/world_renderer/particle_renderer.cpp
+    src/world_renderer/vegetation_renderer.cpp
+    src/world_renderer/world_render_resources.cpp
     src/world_renderer/world_render_system.cpp
 )
 
