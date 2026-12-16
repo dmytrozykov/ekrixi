@@ -76,9 +76,8 @@ bool TerrainLodRenderer::init()
 
 void TerrainLodRenderer::setWater(const WaterView& water)
 {
-    const render::Vec4 value = waterUniform(water);
-    m_material.setVector("u_water", value);
-    m_waterMaterial.setVector("u_water", value);
+    setWaterUniforms(m_material, water);
+    setWaterUniforms(m_waterMaterial, water);
 }
 
 void TerrainLodRenderer::reset(const TreeCrownParams& crown)

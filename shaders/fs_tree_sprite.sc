@@ -1,7 +1,7 @@
 $input v_texcoord0, v_color0, v_worldPos
 
 #include <bgfx_shader.sh>
-#include "water_fog.sh"
+#include "fog.sh"
 
 // The shape of a far tree (see vs_tree_sprite.sc): a lumpy ellipse of light and
 // dark clumps of leaves over a thin trunk.
@@ -72,5 +72,5 @@ void main()
     }
 
     vec4 color = texture2DArray(s_texColor, vec3(across * repeat, -above * repeat, floor(layer + 0.5)));
-    gl_FragColor = vec4(applyWaterFog(color.rgb * shade, v_worldPos), 1.0);
+    gl_FragColor = vec4(applyFog(color.rgb * shade, v_worldPos), 1.0);
 }

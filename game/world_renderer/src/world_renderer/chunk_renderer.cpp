@@ -79,14 +79,13 @@ bool ChunkRenderer::init()
 
 void ChunkRenderer::setWater(const WaterView& water)
 {
-    const render::Vec4 value = waterUniform(water);
-    m_material.setVector("u_water", value);
-    m_waterMaterial.setVector("u_water", value);
-    m_hexMaterial.setVector("u_water", value);
-    m_propMaterial.setVector("u_water", value);
-    m_propLowMaterial.setVector("u_water", value);
-    m_grassMaterial.setVector("u_water", value);
-    m_grassLowMaterial.setVector("u_water", value);
+    setWaterUniforms(m_material, water);
+    setWaterUniforms(m_waterMaterial, water);
+    setWaterUniforms(m_hexMaterial, water);
+    setWaterUniforms(m_propMaterial, water);
+    setWaterUniforms(m_propLowMaterial, water);
+    setWaterUniforms(m_grassMaterial, water);
+    setWaterUniforms(m_grassLowMaterial, water);
 }
 
 void ChunkRenderer::setLod(const LodSettings& lod,

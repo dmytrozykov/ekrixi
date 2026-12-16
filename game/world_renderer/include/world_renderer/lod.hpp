@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <array>
 
+#include "world/chunk.hpp"
+
 namespace ekrixi::world_renderer
 {
 
@@ -61,6 +63,34 @@ struct VegetationLodSettings
 {
     return std::min(renderDistance, lod.terrainLod ? lod.levelEnd[0] + 2
                                                    : kMaxFullDetailDistance);
+}
+
+// How far, in chunks, anything is drawn: LOD tiles out to renderDistance, or
+// full-resolution chunks out to at most kMaxFullDetailDistance.
+[[nodiscard]] constexpr int drawDistance(int renderDistance,
+                                         const LodSettings& lod)
+{
+    return lod.terrainLod ? renderDistance
+                          : std::min(renderDistance, kMaxFullDetailDistance);
+}
+
+// Blocks, horizontally from the camera: the distance fog starts at `start`
+// and hides everything from `end` on.
+struct FogRange
+{
+    float start = 0.0F;
+    float end = 0.0F;
+};
+
+// Fog over the outer half of what is drawn. It ends a chunk inside the edge,
+// as the drawn area is centred on the camera's chunk, not on the camera.
+[[nodiscard]] constexpr FogRange fogRange(int renderDistance,
+                                          const LodSettings& lod)
+{
+    const auto end = static_cast<float>(
+        (std::max(drawDistance(renderDistance, lod), 1) - 1) *
+        world::kChunkSize);
+    return {.start = end * 0.5F, .end = end};
 }
 
 } // namespace ekrixi::world_renderer

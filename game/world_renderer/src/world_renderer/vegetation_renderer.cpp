@@ -100,16 +100,15 @@ bool VegetationRenderer::init()
 
 void VegetationRenderer::setWater(const WaterView& water)
 {
-    const render::Vec4 value = waterUniform(water);
-    m_hexMaterial.setVector("u_water", value);
-    m_branchMaterial.setVector("u_water", value);
-    m_leavesMaterial.setVector("u_water", value);
-    m_leafCoreMaterial.setVector("u_water", value);
-    m_foliageMaterial.setVector("u_water", value);
-    m_sparseFoliageMaterial.setVector("u_water", value);
-    m_mediumLeavesMaterial.setVector("u_water", value);
-    m_simpleLeavesMaterial.setVector("u_water", value);
-    m_spriteMaterial.setVector("u_water", value);
+    setWaterUniforms(m_hexMaterial, water);
+    setWaterUniforms(m_branchMaterial, water);
+    setWaterUniforms(m_leavesMaterial, water);
+    setWaterUniforms(m_leafCoreMaterial, water);
+    setWaterUniforms(m_foliageMaterial, water);
+    setWaterUniforms(m_sparseFoliageMaterial, water);
+    setWaterUniforms(m_mediumLeavesMaterial, water);
+    setWaterUniforms(m_simpleLeavesMaterial, water);
+    setWaterUniforms(m_spriteMaterial, water);
 }
 
 void VegetationRenderer::drawCrowns(render::Renderer& renderer,

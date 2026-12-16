@@ -198,7 +198,7 @@ bool ParticleRenderer::init()
 
 void ParticleRenderer::setWater(const WaterView& water)
 {
-    m_material.setVector("u_water", waterUniform(water));
+    setWaterUniforms(m_material, water);
 }
 
 bool ParticleRenderer::buildDebris()

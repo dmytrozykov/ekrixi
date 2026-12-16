@@ -2,7 +2,7 @@
 #define EKRIXI_CHUNK_FRAGMENT_SH
 
 #include <bgfx_shader.sh>
-#include "water_fog.sh"
+#include "fog.sh"
 #ifdef LOD_FADE
 #include "lod_fade.sh"
 #endif
@@ -19,7 +19,7 @@ void main()
     applyLodFade(v_worldPos, gl_FragCoord.xy);
 #endif
     vec4 color = texture2DArray(s_texColor, v_texcoord0) * v_color0;
-    gl_FragColor = vec4(applyWaterFog(color.rgb, v_worldPos), 1.0);
+    gl_FragColor = vec4(applyFog(color.rgb, v_worldPos), 1.0);
 }
 
 #endif // EKRIXI_CHUNK_FRAGMENT_SH

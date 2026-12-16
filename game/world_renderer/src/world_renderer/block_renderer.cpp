@@ -258,9 +258,8 @@ bool BlockRenderer::init()
 
 void BlockRenderer::setWater(const WaterView& water)
 {
-    const render::Vec4 value = waterUniform(water);
-    m_cubeMaterial.setVector("u_water", value);
-    m_spriteMaterial.setVector("u_water", value);
+    setWaterUniforms(m_cubeMaterial, water);
+    setWaterUniforms(m_spriteMaterial, water);
 }
 
 bool BlockRenderer::buildSprites()

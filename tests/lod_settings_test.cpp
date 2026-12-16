@@ -86,3 +86,33 @@ TEST_CASE("a higher quality never draws less", "[settings][lod]")
         CHECK(lowGrass.fadeEnd <= highGrass.fadeEnd);
     }
 }
+
+TEST_CASE("distance fog ends inside what each preset draws", "[settings][lod]")
+{
+    float lastEnd = 0.0F;
+    for (const DetailQuality quality : kQualities)
+    {
+        const world_renderer::LodSettings lod = lodPreset(quality);
+        const world_renderer::FogRange fog =
+            world_renderer::fogRange(lod.renderDistance, lod);
+        const auto drawn =
+            static_cast<float>(lod.renderDistance * world::kChunkSize);
+        CHECK(0.0F < fog.start);
+        CHECK(fog.start < fog.end);
+        CHECK(fog.end < drawn);
+        CHECK(lastEnd < fog.end);
+        lastEnd = fog.end;
+    }
+}
+
+TEST_CASE("distance fog without terrain LOD ends inside the full-detail chunks",
+          "[settings][lod]")
+{
+    world_renderer::LodSettings lod = lodPreset(DetailQuality::VeryHigh);
+    lod.terrainLod = false;
+    const world_renderer::FogRange fog =
+        world_renderer::fogRange(lod.renderDistance, lod);
+    CHECK(fog.end < static_cast<float>(Settings::kMaxFullDetailDistance *
+                                       world::kChunkSize));
+    CHECK(fog.start < fog.end);
+}

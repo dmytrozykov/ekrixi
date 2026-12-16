@@ -229,9 +229,7 @@ LodSelection selectLod(const ChunkPos& viewer, int renderDistance,
     LodSelection selection;
     selection.viewerX = viewer.x;
     selection.viewerZ = viewer.z;
-    selection.renderDistance =
-        lod.terrainLod ? renderDistance
-                       : std::min(renderDistance, kMaxFullDetailDistance);
+    selection.renderDistance = drawDistance(renderDistance, lod);
     selection.minChunkY = minChunkY;
     selection.maxChunkY = maxChunkY;
 

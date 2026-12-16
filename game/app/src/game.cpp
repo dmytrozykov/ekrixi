@@ -502,8 +502,9 @@ void Game::updateClipPlanes()
 
 void Game::updateWater()
 {
+    // Must match SKY_COLOR in shaders/fog.sh (0.529, 0.808, 0.922).
     constexpr render::Color kSky = render::Color::fromRgba(0x87ceebff);
-    // Must match WATER_DEEP_COLOR in shaders/water_fog.sh (0.02, 0.12, 0.30).
+    // Must match WATER_DEEP_COLOR in shaders/fog.sh (0.02, 0.12, 0.30).
     constexpr render::Color kDeepWater = render::Color::fromRgba(0x051f4cff);
 
     const bx::Vec3 eye = m_controller->camera().position();
@@ -536,7 +537,16 @@ void Game::updateWater()
         level = static_cast<F32>(m_setup.basic.seaLevel) -
                 world_renderer::kWaterSurfaceDrop;
     }
-    m_worldRender->setWater({.level = level, .camera = eye});
+    // Under water, the water fades everything into the clear colour already.
+    world_renderer::WaterView view{.level = level, .camera = eye};
+    if (!submerged)
+    {
+        const world_renderer::FogRange fog = world_renderer::fogRange(
+            m_settings.lod.renderDistance, m_settings.lod);
+        view.fogStart = fog.start;
+        view.fogEnd = fog.end;
+    }
+    m_worldRender->setWater(view);
     render::Renderer::setClearColor(submerged ? kDeepWater : kSky);
 }
 
