@@ -42,6 +42,7 @@ CI also runs clang-tidy 21 with warnings as errors on `src/`. Style comes from
 - Prefer the smallest correct implementation.
 - Do not introduce speculative abstractions or features.
 - Do not investigate unrelated code.
+- When implementing a feature, run clang-tidy only on changed files, not the whole tree.
 - Do not produce plans unless the task requires one.
 - Do not narrate routine operations.
 - Keep responses short and factual.
