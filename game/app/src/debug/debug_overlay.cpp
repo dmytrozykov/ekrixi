@@ -329,6 +329,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
 
     m_history.at(m_historyNext) = static_cast<float>(frameMs);
     m_usedHistory.at(m_historyNext) = static_cast<float>(usedMs);
+    m_cpuHistory.at(m_historyNext) = static_cast<float>(stats.cpuSubmitMs);
+    m_gpuHistory.at(m_historyNext) = static_cast<float>(stats.gpuMs);
     m_historyNext = (m_historyNext + 1) % kHistorySize;
 
     ImGui::SetNextWindowPos({kMargin, kMargin}, ImGuiCond_Always);
@@ -365,9 +367,17 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                          static_cast<int>(m_historyNext), "frame time (ms)",
                          0.0F, 33.3F, {240.0F, 50.0F});
         ImGui::Text("CPU: %.2f ms", stats.cpuSubmitMs);
+        ImGui::PlotLines("##cputime", m_cpuHistory.data(),
+                         static_cast<int>(kHistorySize),
+                         static_cast<int>(m_historyNext), "CPU (ms)", 0.0F,
+                         33.3F, {240.0F, 50.0F});
         if (stats.gpuMs > 0.0)
         {
             ImGui::Text("GPU: %.2f ms", stats.gpuMs);
+            ImGui::PlotLines("##gputime", m_gpuHistory.data(),
+                             static_cast<int>(kHistorySize),
+                             static_cast<int>(m_historyNext), "GPU (ms)", 0.0F,
+                             33.3F, {240.0F, 50.0F});
         }
         else
         {

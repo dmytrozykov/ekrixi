@@ -86,6 +86,9 @@ private:
     std::array<float, kHistorySize> m_history{};
     // CPU time the frame actually used (work, not waiting for vsync), in ms.
     std::array<float, kHistorySize> m_usedHistory{};
+    // bgfx's CPU submit time and the GPU time, in ms.
+    std::array<float, kHistorySize> m_cpuHistory{};
+    std::array<float, kHistorySize> m_gpuHistory{};
     std::size_t m_historyNext = 0;
     bool m_lastVsync = true;
 };
