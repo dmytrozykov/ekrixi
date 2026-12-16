@@ -560,7 +560,7 @@ QuadRuns faceRuns(const std::array<core::U32, kFaceCount>& faceQuads,
     for (std::size_t face = 0; face < faceQuads.size(); ++face)
     {
         const core::U32 count = faceQuads.at(face);
-        if (((seen >> face) & 1U) != 0 && count != 0)
+        if ((seen & (1U << face)) != 0 && count != 0)
         {
             if (result.size != 0 &&
                 result.runs.at(result.size - 1).first +
