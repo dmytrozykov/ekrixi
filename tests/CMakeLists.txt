@@ -6,6 +6,7 @@ add_executable(ekrixi_tests
     block_registry_test.cpp
     break_progress_test.cpp
     camera_bob_test.cpp
+    cpu_budget_test.cpp
     crafting_test.cpp
     chunk_mesher_test.cpp
     drop_world_test.cpp
@@ -15,6 +16,7 @@ add_executable(ekrixi_tests
     health_test.cpp
     key_bindings_test.cpp
     inventory_test.cpp
+    job_system_test.cpp
     noise_test.cpp
     particle_system_test.cpp
     range_allocator_test.cpp

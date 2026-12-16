@@ -52,6 +52,7 @@ struct Settings
     static constexpr int kMinWindowSize = 320;
     static constexpr int kMaxWindowSize = 16384;
     static constexpr float kMinNearClip = 0.01F;
+    static constexpr int kMaxWorkerThreads = 64;
 
     // Columns around the viewer that are loaded and drawn, in chunks.
     int renderDistance = 8;
@@ -66,6 +67,10 @@ struct Settings
     int height = 720;
 
     bool vsync = true;
+
+    // Threads for background work (world generation and meshing); 0 picks a
+    // number for this machine. Read at startup, edited in settings.json.
+    int workerThreads = 0;
 
     // Geometry detail of tree leaves: Texture (low) is a textured ball, Mesh
     // (high) is individual leaves.

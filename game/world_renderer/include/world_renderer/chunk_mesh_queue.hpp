@@ -9,7 +9,7 @@
 #include <bx/math.h>
 
 #include "core/core.hpp"
-#include "jobs/job_pool.hpp"
+#include "jobs/job_system.hpp"
 #include "jobs/outbox.hpp"
 #include "render/frustum.hpp"
 #include "world/world.hpp"
@@ -26,13 +26,14 @@ namespace ekrixi::world_renderer
 viewPriority(const world::World& world, const bx::Vec3& viewer,
              const render::Frustum& frustum);
 
-// Meshes the changed chunks of a world on a JobPool. CPU only: it takes chunk
+// Meshes the changed chunks of a world on a JobSystem. CPU only: it takes chunk
 // snapshots in and gives ChunkMeshData out. One thread calls its members.
 class ChunkMeshQueue
 {
 public:
     // `jobs` must outlive the queue, and `registry` the last job `jobs` runs.
-    ChunkMeshQueue(const content::BlockRegistry& registry, jobs::JobPool& jobs);
+    ChunkMeshQueue(const content::BlockRegistry& registry,
+                   jobs::JobSystem& jobs);
 
     // Jobs still queued do nothing.
     ~ChunkMeshQueue();
@@ -46,7 +47,8 @@ public:
     void reset(const world::TreeCrownParams& crown);
 
     // Starts jobs for the dirty chunks within the world's view radius, in the
-    // order `priority` gives, until the workers have enough queued.
+    // order `priority` gives, until the workers have enough queued, or too many
+    // meshes are waiting for collect().
     void start(world::World& world, const bx::Vec3& viewer,
                const world::ColumnPriority& priority);
 
@@ -67,22 +69,38 @@ public:
     // Being meshed, or meshed and not collected yet.
     [[nodiscard]] std::size_t inFlight() const { return m_meshing.size(); }
 
+    // Meshing jobs that threw since the last reset(). A chunk is tried again a
+    // few times, then only once it changes.
+    [[nodiscard]] int failed() const { return m_failed; }
+
 private:
     struct Mesh;
+
+    struct Meshing
+    {
+        core::U64 ticket = 0;
+        jobs::JobHandle job;
+    };
+
+    // Drops the failed jobs, to be tried again, and counts the unfinished
+    // ones.
+    [[nodiscard]] std::size_t sweepJobs(world::World& world);
 
     void meshAsync(const world::ChunkPos& position,
                    world::ChunkSnapshot snapshot);
 
     const content::BlockRegistry* m_registry;
-    jobs::JobPool* m_jobs;
+    jobs::JobSystem* m_jobs;
     world::TreeCrownParams m_crown;
-    // Chunks being meshed, with the ticket of that job. A finished mesh is only
-    // used if its chunk is still listed with the same ticket: otherwise the
-    // chunk was unloaded since (and maybe loaded again).
-    std::unordered_map<world::ChunkPos, core::U64, world::ChunkPosHash>
-        m_meshing;
+    // Chunks being meshed, with that job and its ticket. A finished mesh is
+    // only used if its chunk is still listed with the same ticket: otherwise
+    // the chunk was unloaded since (and maybe loaded again).
+    std::unordered_map<world::ChunkPos, Meshing, world::ChunkPosHash> m_meshing;
+    // Retries used by the chunks whose last job failed.
+    std::unordered_map<world::ChunkPos, int, world::ChunkPosHash> m_retries;
     core::U64 m_nextTicket = 1;
     int m_pending = 0;
+    int m_failed = 0;
     // Shared with the jobs, which may outlive the queue.
     std::shared_ptr<jobs::Outbox<Mesh>> m_finished;
 };

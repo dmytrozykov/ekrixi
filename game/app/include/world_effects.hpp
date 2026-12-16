@@ -2,6 +2,8 @@
 #define EKRIXI_WORLD_EFFECTS_HPP
 
 #include <random>
+#include <utility>
+#include <vector>
 
 #include <bx/math.h>
 
@@ -37,6 +39,9 @@ public:
     // Picks up the dropped items the player touches.
     void collectDrops(const player::Player& player,
                       gameplay::Inventory& inventory);
+    // Uploads the meshes of the trees felled since the last call. Call once a
+    // frame before draw().
+    void uploadPending();
     void draw(render::Renderer& renderer);
     void clear();
 
@@ -67,6 +72,9 @@ private:
     // neither crowds out the other.
     render::ParticleSystem m_leafParticles;
     gameplay::TreeFalls m_treeFalls;
+    // Meshes of falling trees not uploaded yet, by tree id.
+    std::vector<std::pair<core::U32, world_renderer::ChunkMeshData>>
+        m_pendingTrees;
     std::mt19937 m_random{1};
 };
 

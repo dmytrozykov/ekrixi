@@ -161,6 +161,8 @@ Settings Settings::load()
             settings.width);
     readInt(json, "height", Settings::kMinWindowSize, Settings::kMaxWindowSize,
             settings.height);
+    readInt(json, "workerThreads", 0, Settings::kMaxWorkerThreads,
+            settings.workerThreads);
 
     const auto vsyncIt = json.find("vsync");
     if (vsyncIt != json.end() && vsyncIt->is_boolean())
@@ -233,6 +235,7 @@ void Settings::save() const
                            {"screenMode", screenModeStr},
                            {"width", width},
                            {"height", height},
+                           {"workerThreads", workerThreads},
                            {"vsync", vsync},
                            {"leafStyle",
                             leafStyle == world_renderer::LeafStyle::Mesh

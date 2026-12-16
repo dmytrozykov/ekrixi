@@ -43,6 +43,7 @@ Game::Game(const Settings& settings)
       }),
       m_settings(settings),
       m_prevScreenSettings(m_settings),
+      m_jobs({.workerThreads = settings.workerThreads}),
       m_session(m_blocks, m_jobs, m_setup)
 {
 }
@@ -347,40 +348,47 @@ void Game::onUpdate(F32 dt)
 {
     const core::U64 start = SDL_GetPerformanceCounter();
     applyUiCommands();
-    if (m_state != GameState::Playing)
+    if (m_state == GameState::Playing)
     {
-        // Menus: the world, if there is one, stands still.
-        m_interaction->clearTarget();
-        m_timings.updateMs = msSince(start);
-        return;
-    }
-    m_controller->updateMode(m_settings.flyMode, m_session.player());
-    if (m_controller->flying())
-    {
-        m_controller->fly(dt, input(), m_settings.keys);
+        const bool walked = updatePlayer(dt);
+        updateGameplay(dt, walked);
     }
     else
     {
-        updateWalk(dt);
-    }
-    if (const world::World* world = m_session.world())
-    {
-        m_effects->update(dt, *world, m_controller->camera().position());
-        if (!m_controller->flying())
-        {
-            m_effects->collectDrops(m_session.player(), m_session.inventory());
-        }
+        // Menus: the world, if there is one, stands still.
+        m_interaction->clearTarget();
     }
     m_timings.updateMs = msSince(start);
+
+    // Menus or not, the world keeps loading.
+    const core::U64 streamStart = SDL_GetPerformanceCounter();
+    updateStreaming();
+    m_timings.worldMs = msSince(streamStart);
+    logJobFailures();
 }
 
-void Game::updateWalk(F32 dt)
+void Game::logJobFailures()
+{
+    for (const jobs::JobFailure& failure : m_jobs.takeFailures())
+    {
+        SDL_Log("Job '%s' failed: %s", failure.job.c_str(),
+                failure.error.c_str());
+    }
+}
+
+bool Game::updatePlayer(F32 dt)
 {
     player::Player& player = m_session.player();
+    m_controller->updateMode(m_settings.flyMode, player);
+    if (m_controller->flying())
+    {
+        m_controller->fly(dt, input(), m_settings.keys);
+        return false;
+    }
     if (!m_controller->walk(dt, input(), m_settings.keys, m_hud.inventoryOpen(),
                             m_session.world(), player))
     {
-        return;
+        return false;
     }
     if (m_session.takeFallDamage())
     {
@@ -388,12 +396,55 @@ void Game::updateWalk(F32 dt)
         m_interaction->cancelBreaking();
     }
     m_controller->placeCamera(player);
-    // Aims from the real eye position.
-    m_interaction->update(dt, input(), m_controller->captured(),
-                          m_controller->camera());
-    // Sway the view after aiming; the next frame starts from the real eye
-    // again.
-    m_controller->sway(dt, player);
+    return true;
+}
+
+void Game::updateGameplay(F32 dt, bool walked)
+{
+    const player::Player& player = m_session.player();
+    if (walked)
+    {
+        // Aims from the real eye position.
+        m_interaction->update(dt, input(), m_controller->captured(),
+                              m_controller->camera());
+        // Sway the view after aiming; the next frame starts from the real eye
+        // again.
+        m_controller->sway(dt, player);
+    }
+    if (const world::World* world = m_session.world())
+    {
+        m_effects->update(dt, *world, m_controller->camera().position());
+        if (!m_controller->flying())
+        {
+            m_effects->collectDrops(player, m_session.inventory());
+        }
+    }
+}
+
+void Game::updateStreaming()
+{
+    world::World* world = m_session.world();
+    if (world == nullptr)
+    {
+        return;
+    }
+    // Before the frustum, which depends on the far plane.
+    updateClipPlanes();
+    world->setViewRadius(m_settings.renderDistance);
+    const bx::Vec3 eye = m_controller->camera().position();
+    const world::ColumnPriority priority =
+        world_renderer::viewPriority(*world, eye, viewFrustum());
+    world->update(eye, priority);
+    m_worldRender->chunks().schedule(*world, eye, priority);
+}
+
+render::Frustum Game::viewFrustum() const
+{
+    // A default Frustum contains everything.
+    return m_settings.frustumCulling
+               ? render::Frustum::fromCamera(m_controller->camera(),
+                                             m_renderer->aspect())
+               : render::Frustum();
 }
 
 void Game::generateWorld()
@@ -493,50 +544,52 @@ void Game::applyScreenSettings()
     m_prevScreenSettings = m_settings;
 }
 
-void Game::onRender()
+core::F64 Game::prepareRender()
 {
-    const core::U64 start = SDL_GetPerformanceCounter();
-    updateClipPlanes();
     updateWater();
     m_worldRender->vegetation().setLeafStyle(m_settings.leafStyle);
     m_worldRender->chunks().setFaceCulling(m_settings.faceCulling);
-    const render::Camera& camera = m_controller->camera();
-    m_renderer->beginFrame(camera);
-
-    const core::U64 worldStart = SDL_GetPerformanceCounter();
-    // A default Frustum contains everything.
-    const render::Frustum frustum =
-        m_settings.frustumCulling
-            ? render::Frustum::fromCamera(camera, m_renderer->aspect())
-            : render::Frustum();
-    m_timings.worldMs = 0.0;
-    world::World* world = m_session.world();
-    if (world != nullptr)
+    const world::World* world = m_session.world();
+    if (world == nullptr)
     {
-        world->setViewRadius(m_settings.renderDistance);
-        const world::ColumnPriority priority =
-            world_renderer::viewPriority(*world, camera.position(), frustum);
-        world->update(camera.position(), priority);
-        m_worldRender->chunks().update(*world, camera.position(), priority);
-        m_timings.worldMs = msSince(worldStart);
-        m_worldRender->chunks().draw(*m_renderer, frustum, camera.position());
-        const gameplay::BreakProgress& breaking = m_interaction->breaking();
-        if (breaking.cell())
-        {
-            const gameplay::Cell& at = *breaking.cell();
-            m_worldRender->blocks().drawCrack(*m_renderer, at.x, at.y, at.z,
-                                              breaking.stage());
-        }
-        m_effects->draw(*m_renderer);
+        return 0.0;
     }
+    const core::U64 start = SDL_GetPerformanceCounter();
+    m_worldRender->chunks().uploadFinished(*world);
+    const F64 uploadMs = msSince(start);
+    m_effects->uploadPending();
+    return uploadMs;
+}
 
+void Game::renderWorld(const render::Frustum& frustum)
+{
+    m_worldRender->chunks().draw(*m_renderer, frustum,
+                                 m_controller->camera().position());
+    const gameplay::BreakProgress& breaking = m_interaction->breaking();
+    if (breaking.cell())
+    {
+        const gameplay::Cell& at = *breaking.cell();
+        m_worldRender->blocks().drawCrack(*m_renderer, at.x, at.y, at.z,
+                                          breaking.stage());
+    }
+}
+
+void Game::renderEffects()
+{
+    m_effects->draw(*m_renderer);
+}
+
+bool Game::renderUi()
+{
+    const render::Camera& camera = m_controller->camera();
+    world::World* world = m_session.world();
     bool generate = false;
 #if EKRIXI_DEBUG_OVERLAY
     if (m_showDebug)
     {
         generate = m_debugOverlay.draw(*m_renderer, camera, world,
-                                       m_worldRender->chunks(), m_settings,
-                                       m_setup, m_timings);
+                                       m_worldRender->chunks(), m_jobs,
+                                       m_settings, m_setup, m_timings);
     }
 #endif
 
@@ -549,10 +602,27 @@ void Game::onRender()
                    m_interaction->hint());
     }
     m_menu.render(*m_renderer);
+    return generate;
+}
+
+void Game::onRender()
+{
+    const core::U64 start = SDL_GetPerformanceCounter();
+    const F64 uploadMs = prepareRender();
+    // Uploading meshes counts as the world's time, not rendering's.
+    m_timings.worldMs += uploadMs;
+
+    m_renderer->beginFrame(m_controller->camera());
+    if (m_session.world() != nullptr)
+    {
+        renderWorld(viewFrustum());
+        renderEffects();
+    }
+    const bool generate = renderUi();
 
     // Everything but the world, up to handing the frame to bgfx; bgfx's own
     // submit is in its stats, and the wait for vsync is not work.
-    m_timings.renderMs = msSince(start) - m_timings.worldMs;
+    m_timings.renderMs = msSince(start) - uploadMs;
     m_renderer->endFrame();
 
     if (m_settings.vsync != m_renderer->vsync())

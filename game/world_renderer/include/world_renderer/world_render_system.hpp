@@ -2,7 +2,7 @@
 #define EKRIXI_WORLD_RENDERER_WORLD_RENDER_SYSTEM_HPP
 
 #include "content/block_registry.hpp"
-#include "jobs/job_pool.hpp"
+#include "jobs/job_system.hpp"
 #include "world_renderer/block_renderer.hpp"
 #include "world_renderer/chunk_renderer.hpp"
 #include "world_renderer/particle_renderer.hpp"
@@ -21,7 +21,7 @@ class WorldRenderSystem
 public:
     // `jobs` must outlive the system, and `registry` the last job `jobs` runs.
     WorldRenderSystem(const content::BlockRegistry& registry,
-                      jobs::JobPool& jobs)
+                      jobs::JobSystem& jobs)
         : m_registry(&registry),
           m_vegetation(m_resources),
           m_chunks(registry, jobs, m_resources, m_vegetation),

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,10 @@ int distSq(int dx, int dz)
 // Generation jobs handed to the workers at once, per worker. A short queue
 // keeps the order of the jobs current when the viewer turns.
 constexpr int kColumnJobsPerWorker = 2;
+
+// A failed column is retried, as the cause may pass (out of memory), but not
+// forever: the generator may fail the same way every time.
+constexpr int kColumnAttempts = 3;
 
 ChunkPos columnKey(I32 x, I32 z)
 {
@@ -86,7 +91,7 @@ struct World::Column
     std::vector<std::unique_ptr<Chunk>> chunks;
 };
 
-World::World(const BlockRegistry& registry, jobs::JobPool& jobs,
+World::World(const BlockRegistry& registry, jobs::JobSystem& jobs,
              std::unique_ptr<WorldGenerator> generator, WorldConfig config)
     : m_registry(&registry),
       m_jobs(&jobs),
@@ -122,6 +127,14 @@ Chunk* World::chunkAt(const ChunkPos& position)
 bool World::columnLoaded(I32 x, I32 z) const
 {
     return m_columns.contains(columnKey(x, z));
+}
+
+void World::markDirty(const ChunkPos& position)
+{
+    if (Chunk* target = chunkAt(position))
+    {
+        target->markDirty();
+    }
 }
 
 BlockId World::block(I32 x, I32 y, I32 z) const
@@ -219,14 +232,78 @@ void World::update(const bx::Vec3& viewer, const ColumnPriority& priority)
 {
     const ChunkPos center = chunkContaining(viewer);
 
-    unloadFarColumns(center);
-    collectColumns(center);
-    startGenerating(center, priority);
+    if (m_state == WorldLoadState::ShuttingDown ||
+        m_state == WorldLoadState::Stopped)
+    {
+        drainJobs();
+    }
+    else
+    {
+        if (m_state == WorldLoadState::NotStarted)
+        {
+            m_state = WorldLoadState::Initializing;
+        }
+        unloadFarColumns(center);
+        collectColumns(center);
+        dropFailedColumns();
+        startGenerating(center, priority);
+        if (m_state == WorldLoadState::Initializing && spawnAreaIn(center))
+        {
+            m_state = WorldLoadState::Ready;
+        }
+    }
 
     m_stats.center = center;
     m_stats.chunks = m_chunks.size();
     m_stats.columns = m_columns.size();
     m_stats.columnsInFlight = static_cast<int>(m_generating.size());
+    m_stats.failedColumns = static_cast<int>(
+        std::ranges::count_if(m_columnFailures, [](const auto& entry)
+                              { return entry.second >= kColumnAttempts; }));
+}
+
+void World::shutdown()
+{
+    if (m_state == WorldLoadState::ShuttingDown ||
+        m_state == WorldLoadState::Stopped)
+    {
+        return;
+    }
+    m_finished->cancel();
+    m_chunks.clear();
+    m_columns.clear();
+    m_state = WorldLoadState::ShuttingDown;
+    drainJobs();
+
+    m_stats.chunks = 0;
+    m_stats.columns = 0;
+    m_stats.pendingColumns = 0;
+    m_stats.columnsInFlight = static_cast<int>(m_generating.size());
+    m_stats.generatedColumns = 0;
+    m_stats.generateMs = 0.0;
+}
+
+void World::drainJobs()
+{
+    // Handles first: a job pushes before its handle reads finished, so take()
+    // then gets the result of every job forgotten here.
+    std::erase_if(m_generating,
+                  [](const auto& entry) { return entry.second.finished(); });
+    (void)m_finished->take();
+    if (m_generating.empty())
+    {
+        m_state = WorldLoadState::Stopped;
+    }
+}
+
+bool World::spawnAreaIn(const ChunkPos& center) const
+{
+    const std::array<ChunkPos, 5> area = {
+        columnKey(center.x, center.z), columnKey(center.x + 1, center.z),
+        columnKey(center.x - 1, center.z), columnKey(center.x, center.z + 1),
+        columnKey(center.x, center.z - 1)};
+    return std::ranges::all_of(area, [this](const ChunkPos& column)
+                               { return m_columns.contains(column); });
 }
 
 void World::unloadFarColumns(const ChunkPos& center)
@@ -249,17 +326,24 @@ void World::unloadFarColumns(const ChunkPos& center)
         }
         it = m_columns.erase(it);
     }
+
+    // A column the viewer comes back to is tried again.
+    std::erase_if(m_columnFailures,
+                  [&center, keepSq](const auto& entry)
+                  {
+                      return distSq(entry.first.x - center.x,
+                                    entry.first.z - center.z) > keepSq;
+                  });
 }
 
 void World::generateColumnAsync(const ChunkPos& column)
 {
-    m_generating.insert(column);
-
     const I32 minY = m_config.minChunkY;
     const I32 maxY = m_config.maxChunkY;
-    // No try/catch on purpose: the generator throws only on std::bad_alloc or
-    // a bug, and a dropped job would leave its column "in flight" forever.
-    m_jobs->run(
+    jobs::JobHandle job = m_jobs->run(
+        "generate column (" + std::to_string(column.x) + ", " +
+            std::to_string(column.z) + ")",
+        jobs::Workload::Throughput,
         [finished = m_finished, generator = m_generator, column, minY, maxY]
         {
             if (finished->cancelled())
@@ -277,8 +361,8 @@ void World::generateColumnAsync(const ChunkPos& column)
             generator->generateColumn(raw);
 
             finished->push(std::move(result));
-        },
-        jobs::JobPool::Priority::Normal);
+        });
+    m_generating.emplace(column, std::move(job));
 }
 
 void World::collectColumns(const ChunkPos& center)
@@ -304,10 +388,30 @@ void World::collectColumns(const ChunkPos& center)
             m_chunks.emplace(pos, std::move(chunk));
         }
         m_columns.insert(column.position);
+        m_columnFailures.erase(column.position);
         ++taken;
     }
     m_stats.generateMs = msSince(start);
     m_stats.generatedColumns = taken;
+}
+
+void World::dropFailedColumns()
+{
+    for (auto it = m_generating.begin(); it != m_generating.end();)
+    {
+        if (it->second.state() != jobs::JobHandle::State::Failed)
+        {
+            ++it;
+            continue;
+        }
+        // Given up: in, but with no chunks. The neighbours are then meshed,
+        // and the hole stays solid like any block that isn't loaded.
+        if (++m_columnFailures[it->first] >= kColumnAttempts)
+        {
+            m_columns.insert(it->first);
+        }
+        it = m_generating.erase(it);
+    }
 }
 
 void World::startGenerating(const ChunkPos& center,

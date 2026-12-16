@@ -84,8 +84,20 @@ void ChunkRenderer::setStreamBudgetMs(core::F64 ms)
     m_streamBudgetMs = std::max(ms, 0.0);
 }
 
-void ChunkRenderer::update(World& world, const bx::Vec3& viewer,
-                           const ColumnPriority& priority)
+void ChunkRenderer::schedule(World& world, const bx::Vec3& viewer,
+                             const ColumnPriority& priority)
+{
+    const auto unloaded = [&world](const auto& entry)
+    {
+        return !world.columnLoaded(entry.first.x, entry.first.z);
+    };
+    std::erase_if(m_meshes, unloaded);
+    std::erase_if(m_leafSpots, unloaded);
+    m_queue.dropUnloaded(world);
+    m_queue.start(world, viewer, priority);
+}
+
+void ChunkRenderer::uploadFinished(const World& world)
 {
     const core::U64 start = SDL_GetPerformanceCounter();
     // Taking in columns comes out of the same budget.
@@ -96,14 +108,6 @@ void ChunkRenderer::update(World& world, const bx::Vec3& viewer,
         static_cast<core::U64>(
             left * static_cast<core::F64>(SDL_GetPerformanceFrequency()) /
             1000.0);
-
-    const auto unloaded = [&world](const auto& entry)
-    {
-        return !world.columnLoaded(entry.first.x, entry.first.z);
-    };
-    std::erase_if(m_meshes, unloaded);
-    std::erase_if(m_leafSpots, unloaded);
-    m_queue.dropUnloaded(world);
 
     int uploaded = 0;
     m_queue.collect(
@@ -123,12 +127,11 @@ void ChunkRenderer::update(World& world, const bx::Vec3& viewer,
         });
     m_stats.meshMs = core::msSince(start);
     m_stats.meshedChunks = uploaded;
-
-    m_queue.start(world, viewer, priority);
     m_stats.meshes = m_meshes.size();
     m_stats.workers = m_jobs->workers();
     m_stats.pendingMeshes = m_queue.pending();
     m_stats.meshesInFlight = static_cast<int>(m_queue.inFlight());
+    m_stats.failedMeshes = m_queue.failed();
 }
 
 void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)

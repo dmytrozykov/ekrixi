@@ -20,6 +20,7 @@
 #include <bx/math.h>
 #include <imgui.h>
 
+#include "jobs/job_system.hpp"
 #include "render/render.hpp"
 #include "settings/settings.hpp"
 #include "world/world.hpp"
@@ -59,6 +60,24 @@ struct Segment
     core::F64 ms;
     ImU32 color;
 };
+
+const char* loadStateName(world::WorldLoadState state)
+{
+    switch (state)
+    {
+    case world::WorldLoadState::NotStarted:
+        return "not started";
+    case world::WorldLoadState::Initializing:
+        return "initializing";
+    case world::WorldLoadState::Ready:
+        return "ready";
+    case world::WorldLoadState::ShuttingDown:
+        return "shutting down";
+    case world::WorldLoadState::Stopped:
+        return "stopped";
+    }
+    return "unknown";
+}
 
 // A bar of the segments laid end to end, with a line at the budget. The bar
 // spans the budget, or the whole frame when that is longer.
@@ -263,8 +282,8 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
 bool DebugOverlay::draw(render::Renderer& renderer,
                         const render::Camera& camera, world::World* world,
                         world_renderer::ChunkRenderer& chunks,
-                        Settings& settings, world::WorldSetup& setup,
-                        const FrameTimings& timings)
+                        const jobs::JobSystem& jobs, Settings& settings,
+                        world::WorldSetup& setup, const FrameTimings& timings)
 {
     bool generate = false;
     // Restart smoothing when vsync changes, as the frame rate jumps.
@@ -426,6 +445,9 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                         terrain->precipitation, terrain->erosion);
         }
 
+        ImGui::Text("World: %s", world != nullptr
+                                     ? loadStateName(world->loadState())
+                                     : "none");
         ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y,
                     ws.center.z);
         ImGui::Text("%zu chunks in %zu columns, %zu meshes (%zu drawn)",
@@ -434,8 +456,14 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                     rs.pendingMeshes);
         ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
                     rs.meshedChunks);
-        ImGui::Text("In flight: %d columns, %d meshes (%d workers)",
-                    ws.columnsInFlight, rs.meshesInFlight, rs.workers);
+        ImGui::Text("In flight: %d columns, %d meshes", ws.columnsInFlight,
+                    rs.meshesInFlight);
+        const jobs::CpuBudget& cpus = jobs.budget();
+        ImGui::Text("Workers: %d (%d usable CPUs, %d reserved)", cpus.workers,
+                    cpus.usable, cpus.reserved);
+        ImGui::Text("Failed: %d columns, %d meshes (%llu jobs)",
+                    ws.failedColumns, rs.failedMeshes,
+                    static_cast<unsigned long long>(jobs.failedTotal()));
         if (world != nullptr)
         {
             auto streamBudget = static_cast<float>(chunks.streamBudgetMs());
