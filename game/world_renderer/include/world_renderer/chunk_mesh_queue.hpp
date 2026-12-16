@@ -69,8 +69,8 @@ public:
     // Being meshed, or meshed and not collected yet.
     [[nodiscard]] std::size_t inFlight() const { return m_meshing.size(); }
 
-    // Meshing jobs that threw since the last reset(). Their chunks are meshed
-    // again only once they change.
+    // Meshing jobs that threw since the last reset(). A chunk is tried again a
+    // few times, then only once it changes.
     [[nodiscard]] int failed() const { return m_failed; }
 
 private:
@@ -82,6 +82,10 @@ private:
         jobs::JobHandle job;
     };
 
+    // Drops the failed jobs, to be tried again, and counts the unfinished
+    // ones.
+    [[nodiscard]] std::size_t sweepJobs(world::World& world);
+
     void meshAsync(const world::ChunkPos& position,
                    world::ChunkSnapshot snapshot);
 
@@ -92,6 +96,8 @@ private:
     // only used if its chunk is still listed with the same ticket: otherwise
     // the chunk was unloaded since (and maybe loaded again).
     std::unordered_map<world::ChunkPos, Meshing, world::ChunkPosHash> m_meshing;
+    // Retries used by the chunks whose last job failed.
+    std::unordered_map<world::ChunkPos, int, world::ChunkPosHash> m_retries;
     core::U64 m_nextTicket = 1;
     int m_pending = 0;
     int m_failed = 0;

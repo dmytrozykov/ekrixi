@@ -129,6 +129,14 @@ bool World::columnLoaded(I32 x, I32 z) const
     return m_columns.contains(columnKey(x, z));
 }
 
+void World::markDirty(const ChunkPos& position)
+{
+    if (Chunk* target = chunkAt(position))
+    {
+        target->markDirty();
+    }
+}
+
 BlockId World::block(I32 x, I32 y, I32 z) const
 {
     const Chunk* found =

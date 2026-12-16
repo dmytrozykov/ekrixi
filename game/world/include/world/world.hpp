@@ -129,6 +129,10 @@ public:
     [[nodiscard]] std::optional<ChunkSnapshot>
     takeSnapshot(const ChunkPos& position);
 
+    // Has takeSnapshot() give out the chunk again, for a taker that could not
+    // use the last one. Does nothing when the chunk is not loaded.
+    void markDirty(const ChunkPos& position);
+
     // World block coordinates. Air when the block is not loaded.
     [[nodiscard]] content::BlockId block(core::I32 x, core::I32 y,
                                          core::I32 z) const;

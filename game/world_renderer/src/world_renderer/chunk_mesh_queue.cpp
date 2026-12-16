@@ -25,6 +25,10 @@ using core::I32;
 // thread waits for the next frame is wasted, and meshing jobs are short.
 constexpr int kMeshJobsPerWorker = 8;
 
+// Times a chunk whose meshing threw is tried again before giving up on it: the
+// failure may pass (out of memory), but a persistent one must not loop.
+constexpr int kMeshRetries = 2;
+
 // Chunks within this many chunks of the viewer are loaded whichever way it
 // looks, so a quick turn doesn't show empty space.
 constexpr int kNearRadius = 3;
@@ -98,6 +102,7 @@ void ChunkMeshQueue::reset(const TreeCrownParams& crown)
 
     m_crown = crown;
     m_meshing.clear();
+    m_retries.clear();
     m_pending = 0;
     m_failed = 0;
 }
@@ -111,22 +116,7 @@ void ChunkMeshQueue::start(World& world, const bx::Vec3& viewer,
     // A chunk is meshed once its four side neighbours exist, so its borders
     // are culled against real terrain and never need redoing when more of the
     // world streams in.
-    // Only unfinished jobs keep a worker busy: a finished mesh waiting to be
-    // collected must not hold back the next job. A failed one never delivers a
-    // mesh, so its entry is dropped here.
-    std::size_t running = 0;
-    for (auto it = m_meshing.begin(); it != m_meshing.end();)
-    {
-        const jobs::JobHandle::State state = it->second.job.state();
-        if (state != jobs::JobHandle::State::Failed)
-        {
-            running += state == jobs::JobHandle::State::Pending ? 1U : 0U;
-            ++it;
-            continue;
-        }
-        ++m_failed;
-        it = m_meshing.erase(it);
-    }
+    std::size_t running = sweepJobs(world);
 
     int pending = 0;
     for (const ChunkPos& column : wantedColumns(
@@ -167,6 +157,36 @@ void ChunkMeshQueue::start(World& world, const bx::Vec3& viewer,
         }
     }
     m_pending = pending;
+}
+
+std::size_t ChunkMeshQueue::sweepJobs(World& world)
+{
+    // Only unfinished jobs keep a worker busy: a finished mesh waiting to be
+    // collected must not hold back the next job. A failed one never delivers a
+    // mesh, so its entry is dropped here, and its chunk, clean since the
+    // snapshot, marked dirty to be tried again.
+    std::size_t running = 0;
+    for (auto it = m_meshing.begin(); it != m_meshing.end();)
+    {
+        const jobs::JobHandle::State state = it->second.job.state();
+        if (state != jobs::JobHandle::State::Failed)
+        {
+            running += state == jobs::JobHandle::State::Pending ? 1U : 0U;
+            ++it;
+            continue;
+        }
+        ++m_failed;
+        if (++m_retries[it->first] <= kMeshRetries)
+        {
+            world.markDirty(it->first);
+        }
+        else
+        {
+            m_retries.erase(it->first); // a later edit gets its own retries
+        }
+        it = m_meshing.erase(it);
+    }
+    return running;
 }
 
 void ChunkMeshQueue::meshAsync(const ChunkPos& position, ChunkSnapshot snapshot)
@@ -224,6 +244,7 @@ void ChunkMeshQueue::collect(core::U64 deadline, const Take& take)
             break;
         }
         m_meshing.erase(job);
+        m_retries.erase(mesh.position);
         take(mesh.position, mesh.data);
         ++used;
     }
@@ -237,8 +258,12 @@ void ChunkMeshQueue::collect(core::U64 deadline, const Take& take)
 
 void ChunkMeshQueue::dropUnloaded(const World& world)
 {
-    std::erase_if(m_meshing, [&world](const auto& job)
-                  { return !world.columnLoaded(job.first.x, job.first.z); });
+    const auto unloaded = [&world](const auto& entry)
+    {
+        return !world.columnLoaded(entry.first.x, entry.first.z);
+    };
+    std::erase_if(m_meshing, unloaded);
+    std::erase_if(m_retries, unloaded);
 }
 
 } // namespace ekrixi::world_renderer

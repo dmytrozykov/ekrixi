@@ -368,6 +368,40 @@ TEST_CASE("finished meshes are taken within the deadline or thrown away",
     }
 }
 
+TEST_CASE("a failed mesh is retried a few times", "[world][mesh]")
+{
+    const TestBlocks blocks;
+    JobSystem jobs;
+    const std::unique_ptr<World> world = flatWorld(blocks, jobs);
+    ChunkMeshQueue queue(blocks.registry, jobs);
+    load(*world);
+
+    // Starts what is dirty and waits for it, until nothing is left to do.
+    const auto settle = [&]
+    {
+        for (int i = 0; i < 10; ++i)
+        {
+            queue.start(*world, kViewer, {});
+            jobs.waitIdle();
+            queue.collect(kNoDeadline,
+                          [](const ChunkPos&, const ChunkMeshData&) {});
+        }
+    };
+    settle();
+    REQUIRE(queue.failed() == 0);
+
+    // A block the registry does not have makes the mesher throw.
+    world->setBlock(8, 8, 8, BlockId{200});
+    settle();
+    CHECK(queue.failed() == 3);
+    CHECK(queue.inFlight() == 0);
+
+    // A later edit gets its own retries.
+    world->setBlock(8, 9, 8, BlockId{200});
+    settle();
+    CHECK(queue.failed() == 6);
+}
+
 TEST_CASE("visible columns come first and far ones behind are not wanted",
           "[world][mesh]")
 {
