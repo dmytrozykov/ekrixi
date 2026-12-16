@@ -1,0 +1,17 @@
+{
+  "label": "Stone pickaxe",
+  "icon": "stone_pickaxe",
+  "placeable": false,
+  "sprite": true,
+  "max_stack": 1,
+  "tool": {
+    "material": "stone",
+    "speed": 3
+  },
+  "recipe": {
+    "stick": 1, "string": 1, "pebble": 3
+  },
+  "textures": {
+    "all": "stone_pickaxe"
+  }
+}

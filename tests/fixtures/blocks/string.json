@@ -1,0 +1,9 @@
+{
+  "label": "String",
+  "icon": "string",
+  "placeable": false,
+  "sprite": true,
+  "textures": {
+    "all": "string"
+  }
+}

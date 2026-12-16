@@ -28,7 +28,29 @@
             "name": "ship",
             "description": "Release build without the debug overlay",
             "inherits": "release",
-            "cacheVariables": { "EKRIXI_DEBUG_OVERLAY": "OFF" }
+            "cacheVariables": {
+                "BUILD_TESTING": "OFF",
+                "EKRIXI_DEBUG_OVERLAY": "OFF"
+            }
+        },
+        {
+            "name": "ci",
+            "description": "Debug build where any compiler warning fails the build",
+            "inherits": "debug",
+            "cacheVariables": { "CMAKE_COMPILE_WARNING_AS_ERROR": "ON" }
+        },
+        {
+            "name": "tsan",
+            "description": "ThreadSanitizer, to catch data races between threads",
+            "inherits": "ci",
+            "condition": {
+                "type": "notEquals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            },
+            "cacheVariables": {
+                "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer"
+            }
         },
         {
             "name": "sanitize",
@@ -48,6 +70,16 @@
         { "name": "release", "configurePreset": "release" },
         { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo" },
         { "name": "ship", "configurePreset": "ship" },
+        { "name": "ci", "configurePreset": "ci" },
+        { "name": "tsan", "configurePreset": "tsan" },
         { "name": "sanitize", "configurePreset": "sanitize" }
+    ],
+    "testPresets": [
+        { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+        { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+        { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo", "output": { "outputOnFailure": true } },
+        { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } },
+        { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true } },
+        { "name": "sanitize", "configurePreset": "sanitize", "output": { "outputOnFailure": true } }
     ]
 }

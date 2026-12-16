@@ -1,0 +1,17 @@
+<rml>
+<head>
+    <title>Main menu</title>
+    <link type="text/rcss" href="menu.rcss"/>
+</head>
+<body data-model="menu">
+    <div class="screen">
+        <div class="panel">
+            <h1>ekrixi</h1>
+            <button data-event-click="new_world">Play</button>
+            <button data-event-click="open_settings">Settings</button>
+            <button data-event-click="exit">Exit</button>
+        </div>
+        <div id="version"></div>
+    </div>
+</body>
+</rml>

@@ -5,7 +5,7 @@
   "builtin-baseline": "c39b22bc74a36dae0ef11bca5469568f638a789b",
   "dependencies": [
     "bgfx",
-    "bshoshany-thread-pool",
+    "catch2",
     {
       "name": "bgfx",
       "host": true,
@@ -15,7 +15,12 @@
       "name": "imgui",
       "features": [ "sdl3-binding" ]
     },
+    {
+      "name": "joltphysics",
+      "features": [ "rtti" ]
+    },
     "nlohmann-json",
+    "rmlui",
     "sdl3"
   ]
 }

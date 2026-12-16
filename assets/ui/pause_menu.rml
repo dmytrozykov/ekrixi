@@ -1,0 +1,16 @@
+<rml>
+<head>
+    <title>Paused</title>
+    <link type="text/rcss" href="menu.rcss"/>
+</head>
+<body data-model="menu">
+    <div class="screen dim">
+        <div class="panel">
+            <h1>Paused</h1>
+            <button data-event-click="resume">Continue</button>
+            <button data-event-click="open_settings">Settings</button>
+            <button data-event-click="main_menu">Main menu</button>
+        </div>
+    </div>
+</body>
+</rml>

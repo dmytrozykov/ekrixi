@@ -1,0 +1,5 @@
+InheritParentConfig: true
+
+# Stops the static analyzer following calls into templates: it reports false
+# out-of-bounds errors inside RmlUi.
+ExtraArgs: ['-Xclang', '-analyzer-config', '-Xclang', 'c++-template-inlining=false']

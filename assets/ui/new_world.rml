@@ -1,0 +1,34 @@
+<rml>
+<head>
+    <title>New world</title>
+    <link type="text/rcss" href="menu.rcss"/>
+</head>
+<body data-model="menu">
+    <div class="screen">
+        <div class="panel">
+            <h2>New world</h2>
+
+            <div class="row">
+                <label>Generator</label>
+                <div class="control">
+                    <select data-value="generator">
+                        <option value="0">Hills and oceans</option>
+                        <option value="1">Flat</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row" data-if="generator == 0">
+                <label>Seed</label>
+                <div class="control">
+                    <input type="text" class="text" data-value="seed" maxlength="20"/>
+                </div>
+            </div>
+            <button data-if="generator == 0" data-event-click="random_seed">Random seed</button>
+
+            <button data-event-click="create">Create world</button>
+            <button data-event-click="back">Back</button>
+        </div>
+    </div>
+</body>
+</rml>

@@ -1,0 +1,8 @@
+{
+  "label": "Leaves",
+  "placeable": false,
+  "break_seconds": 0.2,
+  "textures": {
+    "all": "leaves"
+  }
+}

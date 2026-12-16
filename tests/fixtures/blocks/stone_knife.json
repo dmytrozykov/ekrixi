@@ -1,0 +1,16 @@
+{
+  "label": "Stone knife",
+  "placeable": false,
+  "max_stack": 1,
+  "tool": {
+    "material": "plant",
+    "speed": 1
+  },
+  "recipe": {
+    "pebble": 1,
+    "string": 1
+  },
+  "textures": {
+    "all": "string"
+  }
+}

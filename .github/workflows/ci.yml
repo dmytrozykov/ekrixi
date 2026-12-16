@@ -75,7 +75,7 @@ jobs:
           restore-keys: vcpkg-${{ matrix.os }}-
 
       - name: Configure
-        run: cmake --preset debug
+        run: cmake --preset ci
 
       # Saved here so a later compile or lint failure does not lose the cache.
       - name: Save vcpkg cache
@@ -86,11 +86,64 @@ jobs:
           key: ${{ steps.vcpkg.outputs.key }}
 
       - name: Build
-        run: cmake --build --preset debug
+        run: cmake --build --preset ci
+
+      - name: Test
+        run: ctest --preset ci
 
       - name: Run clang-tidy
         if: runner.os == 'Linux'
         run: >
-          jq -r '.[].file' build/debug/compile_commands.json |
-          grep -F "$(pwd)/src/" |
-          xargs clang-tidy-21 -p build/debug --quiet --warnings-as-errors='*'
+          jq -r '.[].file' build/ci/compile_commands.json |
+          grep -F -e "$(pwd)/engine/" -e "$(pwd)/game/" |
+          xargs clang-tidy-21 -p build/ci --quiet --warnings-as-errors='*'
+
+  tsan:
+    runs-on: ubuntu-26.04
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/build/vcpkg-cache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      # Keep in sync with the list in the build job and README.md.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git curl zip unzip tar pkg-config ninja-build \
+            autoconf autoconf-archive automake libtool libltdl-dev bison flex python3-venv python3-jinja2 \
+            libx11-dev libxcursor-dev libxft-dev libxext-dev libxrandr-dev libxi-dev libxfixes-dev libxrender-dev \
+            libxtst-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl1-mesa-dev \
+            libgl1-mesa-dev libudev-dev libasound2-dev
+
+      # vcpkg builds dependencies with the triplet's flags, not the preset's, so
+      # the packages the build job cached fit this build too.
+      - name: Prepare vcpkg cache
+        id: vcpkg
+        run: |
+          mkdir -p build/vcpkg-cache
+          echo "key=vcpkg-ubuntu-26.04-$(git rev-parse HEAD:external/vcpkg)-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Restore vcpkg cache
+        uses: actions/cache/restore@v6
+        with:
+          path: build/vcpkg-cache
+          key: ${{ steps.vcpkg.outputs.key }}
+          restore-keys: vcpkg-ubuntu-26.04-
+
+      - name: Configure
+        run: cmake --preset tsan
+
+      - name: Build
+        run: cmake --build --preset tsan
+
+      # ThreadSanitizer cannot map its shadow memory under the higher ASLR
+      # entropy of some runner kernels.
+      - name: Lower ASLR entropy
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Test
+        env:
+          TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+        run: ctest --preset tsan
