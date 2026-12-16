@@ -5,8 +5,8 @@ Load the `cpp-project-setup` skill before changing CMake, CI, dependencies or pr
 
 ## Layering
 
-`core` <- `render` <- `app` (`ekrixi_world` lives in `src/app/src/world`, `ekrixi_gameplay`
-in `src/app/src/gameplay`: inventory, block breaking, drops with Jolt Physics). Never depend upward.
+`core` <- `render` <- `app` (the `ekrixi_game` library and the `ekrixi` executable; world code in `src/app/src/world`,
+inventory, block breaking and drops with Jolt Physics in `src/app/src/gameplay`, both in `ekrixi_game`). Never depend upward.
 Must build on Linux, Windows (MSVC) and macOS.
 
 ## Commands
