@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "content/block_registry.hpp"
 #include "core/application.hpp"
@@ -13,6 +14,7 @@
 #include "player/player_controller.hpp"
 #include "render/render.hpp"
 #include "settings.hpp"
+#include "ui/commands.hpp"
 #include "ui/hud.hpp"
 #include "ui/menu.hpp"
 #include "world/world_setup.hpp"
@@ -58,8 +60,11 @@ private:
     void resumeGame();
     // Throws the world away and shows the main menu.
     void enterMainMenu();
-    // Does what the player chose in the menu, if anything.
-    void applyMenuAction();
+    // Applies what the player asked for through the UI. Leaving or entering the
+    // world waits for applyNavigation().
+    void applyUiCommands();
+    // Starts, resumes or leaves the world, or quits, as the menu asked.
+    void applyNavigation();
     // Replaces the world with a new one from m_setup and puts the player back
     // above its spawn.
     void generateWorld();
@@ -82,6 +87,9 @@ private:
 
     Settings m_settings;
     GameState m_state = GameState::MainMenu;
+    // Before m_menu and m_hud, which push to it.
+    ui::CommandQueue m_uiCommands;
+    std::optional<ui::Command> m_pendingNavigation;
     ui::Menu m_menu;
     Settings m_prevScreenSettings; // For detecting changes
     content::BlockRegistry m_blocks;

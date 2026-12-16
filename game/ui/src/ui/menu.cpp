@@ -37,7 +37,7 @@ bool changed(const Settings& a, const Settings& b)
     return a.renderDistance != b.renderDistance || a.vsync != b.vsync ||
            a.screenMode != b.screenMode || a.width != b.width ||
            a.height != b.height || a.leafStyle != b.leafStyle ||
-           a.particleQuality != b.particleQuality;
+           a.particleQuality != b.particleQuality || a.keys.keys != b.keys.keys;
 }
 
 } // namespace
@@ -48,11 +48,13 @@ Menu::~Menu()
 }
 
 bool Menu::init(SDL_Window* window, render::Renderer& renderer,
-                Settings& settings, world::WorldSetup& setup)
+                const Settings& settings, const world::WorldSetup& setup,
+                CommandQueue& commands)
 {
     m_window = window;
     m_settings = &settings;
     m_setup = &setup;
+    m_commands = &commands;
 
     Rml::SetSystemInterface(&m_system);
     Rml::SetFileInterface(&m_files);
@@ -131,74 +133,79 @@ bool Menu::bindData(Rml::Context& context)
         return false;
     }
 
-    Settings* settings = m_settings;
+    const Settings* settings = m_settings;
+    CommandQueue* commands = m_commands;
     model.BindFunc(
         "render_distance",
         [settings](Rml::Variant& value) { value = settings->renderDistance; },
-        [settings](const Rml::Variant& value)
+        [commands](const Rml::Variant& value)
         {
-            settings->renderDistance =
+            commands->push(SetRenderDistance{
                 std::clamp(value.Get<int>(), Settings::kMinRenderDistance,
-                           Settings::kMaxRenderDistance);
+                           Settings::kMaxRenderDistance)});
         });
     model.BindFunc(
         "particle_quality", [settings](Rml::Variant& value)
         { value = static_cast<int>(settings->particleQuality); },
-        [settings](const Rml::Variant& value)
+        [commands](const Rml::Variant& value)
         {
             const int quality = std::clamp(
                 value.Get<int>(), 0, static_cast<int>(ParticleQuality::High));
-            settings->particleQuality = static_cast<ParticleQuality>(quality);
+            commands->push(
+                SetParticleQuality{static_cast<ParticleQuality>(quality)});
         });
     model.BindFunc(
         "vsync", [settings](Rml::Variant& value) { value = settings->vsync; },
-        [settings](const Rml::Variant& value)
-        { settings->vsync = value.Get<bool>(); });
+        [commands](const Rml::Variant& value)
+        { commands->push(SetVsync{value.Get<bool>()}); });
     model.BindFunc(
         "leaf_style", [settings](Rml::Variant& value)
         { value = static_cast<int>(settings->leafStyle); },
-        [settings](const Rml::Variant& value)
+        [commands](const Rml::Variant& value)
         {
             const int style =
                 std::clamp(value.Get<int>(), 0,
                            static_cast<int>(world_renderer::LeafStyle::Mesh));
-            settings->leafStyle = static_cast<world_renderer::LeafStyle>(style);
+            commands->push(
+                SetLeafStyle{static_cast<world_renderer::LeafStyle>(style)});
         });
     model.BindFunc(
         "screen_mode", [settings](Rml::Variant& value)
         { value = static_cast<int>(settings->screenMode); },
-        [settings](const Rml::Variant& value)
+        [commands](const Rml::Variant& value)
         {
             const int mode = std::clamp(
                 value.Get<int>(), 0, static_cast<int>(ScreenMode::Fullscreen));
-            settings->screenMode = static_cast<ScreenMode>(mode);
+            commands->push(SetScreenMode{static_cast<ScreenMode>(mode)});
         });
     model.BindFunc(
         "resolution", [settings](Rml::Variant& value)
         { value = resolutionLabel(settings->width, settings->height); },
-        [settings](const Rml::Variant& value)
+        [commands](const Rml::Variant& value)
         {
             int width = 0;
             int height = 0;
             if (std::sscanf(value.Get<Rml::String>().c_str(), "%d x %d", &width,
                             &height) == 2)
             {
-                settings->width = std::clamp(width, Settings::kMinWindowSize,
-                                             Settings::kMaxWindowSize);
-                settings->height = std::clamp(height, Settings::kMinWindowSize,
-                                              Settings::kMaxWindowSize);
+                commands->push(SetResolution{
+                    .width = std::clamp(width, Settings::kMinWindowSize,
+                                        Settings::kMaxWindowSize),
+                    .height = std::clamp(height, Settings::kMinWindowSize,
+                                         Settings::kMaxWindowSize)});
             }
         });
-    world::WorldSetup* setup = m_setup;
+    const world::WorldSetup* setup = m_setup;
     model.BindFunc(
         "generator",
         [setup](Rml::Variant& value) { value = static_cast<int>(setup->kind); },
-        [setup](const Rml::Variant& value)
+        [commands](const Rml::Variant& value)
         {
             const int kind =
                 std::clamp(value.Get<int>(), 0,
                            static_cast<int>(world::GeneratorKind::Flat));
-            setup->kind = static_cast<world::GeneratorKind>(kind);
+            commands->push(
+                SetGenerator{static_cast<world::GeneratorKind>(kind)});
         });
     model.Bind("seed", &m_seedText);
     model.RegisterArray<std::vector<std::string>>();
@@ -232,26 +239,30 @@ bool Menu::bindData(Rml::Context& context)
         "reset_keys",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
         {
-            m_settings->keys = controls::KeyBindings{};
+            m_commands->push(ResetKeys{});
             m_rebinding = -1;
             updateKeyNames();
         });
     model.BindEventCallback(
-        "reset_graphics", [this](Rml::DataModelHandle, Rml::Event&,
-                                 const Rml::VariantList&) { resetGraphics(); });
+        "reset_graphics",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+        {
+            m_commands->push(ResetGraphics{});
+            m_resetPending = true;
+        });
     model.Bind("paused", &m_paused);
 
-    const auto choose = [this](Action action)
+    const auto send = [commands](const Command& command)
     {
-        return [this, action](Rml::DataModelHandle, Rml::Event&,
-                              const Rml::VariantList&)
+        return [commands, command](Rml::DataModelHandle, Rml::Event&,
+                                   const Rml::VariantList&)
         {
-            m_action = action;
+            commands->push(command);
         };
     };
-    model.BindEventCallback("resume", choose(Action::Resume));
-    model.BindEventCallback("main_menu", choose(Action::MainMenu));
-    model.BindEventCallback("exit", choose(Action::Exit));
+    model.BindEventCallback("resume", send(Resume{}));
+    model.BindEventCallback("main_menu", send(LeaveWorld{}));
+    model.BindEventCallback("exit", send(Exit{}));
     model.BindEventCallback(
         "open_settings", [this](Rml::DataModelHandle, Rml::Event&,
                                 const Rml::VariantList&) { openSettings(); });
@@ -341,20 +352,21 @@ void Menu::openNewWorld()
 
 void Menu::createWorld()
 {
+    core::U64 seed = 0;
     if (m_seedText.empty())
     {
-        m_setup->seed = randomSeed();
+        seed = randomSeed();
     }
     else if (m_seedText.find_first_not_of("0123456789") == std::string::npos &&
              m_seedText.size() < 20)
     {
-        m_setup->seed = std::strtoull(m_seedText.c_str(), nullptr, 10);
+        seed = std::strtoull(m_seedText.c_str(), nullptr, 10);
     }
     else
     {
-        m_setup->seed = std::hash<std::string>{}(m_seedText);
+        seed = std::hash<std::string>{}(m_seedText);
     }
-    m_action = Action::Play;
+    m_commands->push(CreateWorld{seed});
 }
 
 void Menu::back()
@@ -369,7 +381,7 @@ void Menu::back()
         return;
     }
     m_rebinding = -1;
-    m_settings->save();
+    m_commands->push(SaveSettings{});
     show(m_settingsFrom);
 }
 
@@ -416,27 +428,6 @@ void Menu::updateKeyNames()
     }
 }
 
-void Menu::resetGraphics()
-{
-    const Settings defaults;
-    m_settings->renderDistance = defaults.renderDistance;
-    m_settings->vsync = defaults.vsync;
-    m_settings->leafStyle = defaults.leafStyle;
-    m_settings->particleQuality = defaults.particleQuality;
-    m_settings->screenMode = defaults.screenMode;
-    m_settings->width = defaults.width;
-    m_settings->height = defaults.height;
-    updateResolutions();
-    m_model.DirtyAllVariables();
-}
-
-Menu::Action Menu::takeAction()
-{
-    const Action action = m_action;
-    m_action = Action::None;
-    return action;
-}
-
 bool Menu::processEvent(const SDL_Event& event)
 {
     if (m_rebinding >= 0)
@@ -445,8 +436,9 @@ bool Menu::processEvent(const SDL_Event& event)
         {
             if (event.key.scancode != SDL_SCANCODE_ESCAPE)
             {
-                m_settings->keys.rebind(static_cast<std::size_t>(m_rebinding),
-                                        event.key.scancode);
+                m_commands->push(
+                    RebindKey{.action = static_cast<std::size_t>(m_rebinding),
+                              .key = event.key.scancode});
             }
             m_rebinding = -1;
             updateKeyNames();
@@ -479,7 +471,13 @@ void Menu::render(render::Renderer& renderer)
     {
         return;
     }
-    // The debug overlay can change what the settings screen shows.
+    if (m_resetPending)
+    {
+        m_resetPending = false;
+        updateResolutions();
+        m_model.DirtyAllVariables();
+    }
+    // Commands and the debug overlay change what the settings screen shows.
     if (m_screen == Screen::Settings && changed(m_seen, *m_settings))
     {
         for (const char* name :
@@ -488,6 +486,7 @@ void Menu::render(render::Renderer& renderer)
         {
             m_model.DirtyVariable(name);
         }
+        updateKeyNames();
         m_seen = *m_settings;
     }
     m_context->Update();

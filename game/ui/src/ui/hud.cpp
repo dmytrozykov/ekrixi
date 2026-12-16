@@ -166,14 +166,15 @@ void placeOutline(const std::array<Rml::Element*, 12>& elements,
 
 bool Hud::init(SDL_Window* window, render::Renderer& renderer,
                const content::BlockRegistry& registry,
-               gameplay::Inventory& inventory, const gameplay::Health& health)
+               const gameplay::Inventory& inventory,
+               const gameplay::Health& health, CommandQueue& commands)
 {
     reset();
     m_window = window;
     m_registry = &registry;
     m_inventory = &inventory;
     m_health = &health;
-    m_dropListener.inventory = &inventory;
+    m_dropListener.commands = &commands;
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);
@@ -253,7 +254,7 @@ bool Hud::init(SDL_Window* window, render::Renderer& renderer,
     m_inventoryDocument->AddEventListener("mousemove", &m_hoverListener);
     m_inventoryDocument->AddEventListener("dragstart", &m_hoverListener);
     m_inventoryDocument->AddEventListener("dragend", &m_hoverListener);
-    m_craftListener.inventory = &inventory;
+    m_craftListener.commands = &commands;
     m_recipes = gameplay::recipes(registry);
     m_craftListener.recipes = &m_recipes;
     m_craftListener.selected = &m_selectedRecipe;
@@ -275,7 +276,7 @@ Hud::SlotView Hud::findSlot(Rml::ElementDocument& document,
 
 void Hud::DropListener::ProcessEvent(Rml::Event& event)
 {
-    if (event != "dragdrop" || inventory == nullptr)
+    if (event != "dragdrop" || commands == nullptr)
     {
         return;
     }
@@ -292,8 +293,8 @@ void Hud::DropListener::ProcessEvent(Rml::Event& event)
     const int to = target->GetAttribute<int>("slot", -1);
     if (from >= 0 && to >= 0)
     {
-        inventory->move(static_cast<std::size_t>(from),
-                        static_cast<std::size_t>(to));
+        commands->push(MoveStack{.from = static_cast<std::size_t>(from),
+                                 .to = static_cast<std::size_t>(to)});
     }
 }
 
@@ -316,7 +317,7 @@ void Hud::HoverListener::ProcessEvent(Rml::Event& event)
 
 void Hud::CraftListener::ProcessEvent(Rml::Event& event)
 {
-    if (event != "click" || inventory == nullptr || recipes == nullptr ||
+    if (event != "click" || commands == nullptr || recipes == nullptr ||
         selected == nullptr)
     {
         return;
@@ -339,7 +340,7 @@ void Hud::CraftListener::ProcessEvent(Rml::Event& event)
     }
     else if (element->HasAttribute("craft") && *selected < recipes->size())
     {
-        gameplay::craft(*inventory, recipes->at(*selected));
+        commands->push(Craft{recipes->at(*selected)});
     }
 }
 

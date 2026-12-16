@@ -16,6 +16,7 @@
 #include "gameplay/health.hpp"
 #include "gameplay/inventory.hpp"
 #include "render/camera.hpp"
+#include "ui/commands.hpp"
 #include "world/raycast.hpp"
 
 namespace ekrixi::render
@@ -36,13 +37,15 @@ class Hud
 {
 public:
     // Loads the documents. Slot icons show the top face of each block; they
-    // are refreshed in draw() whenever the inventory changes, and dragging one
-    // slot onto another in the inventory screen changes `inventory`. The bar
-    // above the hotbar shows `health`. `registry`, `inventory` and `health`
-    // must outlive the Hud. False (and logged) if loading fails.
+    // are refreshed in draw() whenever the inventory changes. Dragging one
+    // slot onto another in the inventory screen, and crafting, are pushed to
+    // `commands`. The bar above the hotbar shows `health`. `registry`,
+    // `inventory`, `health` and `commands` must outlive the Hud. False (and
+    // logged) if loading fails.
     bool init(SDL_Window* window, render::Renderer& renderer,
               const content::BlockRegistry& registry,
-              gameplay::Inventory& inventory, const gameplay::Health& health);
+              const gameplay::Inventory& inventory,
+              const gameplay::Health& health, CommandQueue& commands);
 
     // Forgets the documents. Does not touch RmlUi, whose shutdown frees them.
     void reset();
@@ -80,13 +83,14 @@ private:
         Rml::Element* count = nullptr;
     };
 
-    // Moves the stack of the slot that was dragged onto the slot dropped on.
+    // Asks to move the stack of the slot that was dragged onto the slot dropped
+    // on.
     class DropListener final : public Rml::EventListener
     {
     public:
         void ProcessEvent(Rml::Event& event) override;
 
-        gameplay::Inventory* inventory = nullptr;
+        CommandQueue* commands = nullptr;
     };
 
     // Remembers where the mouse is and whether a stack is being dragged, for
@@ -101,13 +105,14 @@ private:
         bool dragging = false;
     };
 
-    // Clicking a recipe's slot selects it; clicking the result crafts it.
+    // Clicking a recipe's slot selects it; clicking the result asks to
+    // craft it.
     class CraftListener final : public Rml::EventListener
     {
     public:
         void ProcessEvent(Rml::Event& event) override;
 
-        gameplay::Inventory* inventory = nullptr;
+        CommandQueue* commands = nullptr;
         const std::vector<gameplay::Recipe>* recipes = nullptr;
         std::size_t* selected = nullptr;
     };
@@ -137,7 +142,7 @@ private:
 
     SDL_Window* m_window = nullptr;
     const content::BlockRegistry* m_registry = nullptr;
-    gameplay::Inventory* m_inventory = nullptr;
+    const gameplay::Inventory* m_inventory = nullptr;
     const gameplay::Health* m_health = nullptr;
     // Version of the inventory last shown; empty before the first draw.
     std::optional<core::U32> m_shownVersion;

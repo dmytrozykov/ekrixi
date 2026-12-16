@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <variant>
 
 #include <bx/math.h>
 #include <imgui.h>
@@ -16,6 +17,15 @@ using core::F32;
 using core::F64;
 
 using core::msSince;
+
+template <class... Ts>
+struct Overloaded : Ts...
+{
+    using Ts::operator()...;
+};
+// Not needed by the standard, but not every compiler deduces it yet.
+template <class... Ts>
+Overloaded(Ts...) -> Overloaded<Ts...>;
 
 static_assert(gameplay::kCrackStages ==
                   world_renderer::BlockRenderer::kCrackStages,
@@ -68,13 +78,13 @@ bool Game::onInit()
     m_controller = std::make_unique<player::PlayerController>(window());
 
     // The world is made when the player presses Play.
-    if (!m_menu.init(window(), *m_renderer, m_settings, m_setup))
+    if (!m_menu.init(window(), *m_renderer, m_settings, m_setup, m_uiCommands))
     {
         return false;
     }
     // The HUD borrows the menu's RmlUi setup.
     if (!m_hud.init(window(), *m_renderer, m_blocks, m_session.inventory(),
-                    m_session.health()))
+                    m_session.health(), m_uiCommands))
     {
         return false;
     }
@@ -245,24 +255,81 @@ void Game::enterMainMenu()
     m_menu.show(ui::Menu::Screen::Main);
 }
 
-void Game::applyMenuAction()
+void Game::applyUiCommands()
 {
-    switch (m_menu.takeAction())
+    const auto navigate = [this](const ui::Command& command)
     {
-    case ui::Menu::Action::Play:
+        m_pendingNavigation = command;
+    };
+    const Overloaded apply{
+        [this](const ui::SetRenderDistance& c)
+        { m_settings.renderDistance = c.chunks; },
+        [this](const ui::SetParticleQuality& c)
+        { m_settings.particleQuality = c.quality; },
+        [this](const ui::SetVsync& c) { m_settings.vsync = c.enabled; },
+        [this](const ui::SetLeafStyle& c) { m_settings.leafStyle = c.style; },
+        [this](const ui::SetScreenMode& c) { m_settings.screenMode = c.mode; },
+        [this](const ui::SetResolution& c)
+        {
+            m_settings.width = c.width;
+            m_settings.height = c.height;
+        },
+        [this](const ui::RebindKey& c)
+        { m_settings.keys.rebind(c.action, c.key); },
+        [this](const ui::ResetKeys&)
+        { m_settings.keys = controls::KeyBindings{}; },
+        [this](const ui::ResetGraphics&)
+        {
+            const Settings defaults;
+            m_settings.renderDistance = defaults.renderDistance;
+            m_settings.vsync = defaults.vsync;
+            m_settings.leafStyle = defaults.leafStyle;
+            m_settings.particleQuality = defaults.particleQuality;
+            m_settings.screenMode = defaults.screenMode;
+            m_settings.width = defaults.width;
+            m_settings.height = defaults.height;
+        },
+        [this](const ui::SaveSettings&) { m_settings.save(); },
+        [this](const ui::SetGenerator& c) { m_setup.kind = c.kind; },
+        [this](const ui::MoveStack& c)
+        { m_session.inventory().move(c.from, c.to); },
+        [this](const ui::Craft& c)
+        { gameplay::craft(m_session.inventory(), c.recipe); },
+        [&navigate](const ui::CreateWorld& c) { navigate(c); },
+        [&navigate](const ui::Resume& c) { navigate(c); },
+        [&navigate](const ui::LeaveWorld& c) { navigate(c); },
+        [&navigate](const ui::Exit& c) { navigate(c); },
+    };
+    for (const ui::Command& command : m_uiCommands.take())
+    {
+        std::visit(apply, command);
+    }
+}
+
+void Game::applyNavigation()
+{
+    if (!m_pendingNavigation)
+    {
+        return;
+    }
+    const ui::Command command = *m_pendingNavigation;
+    m_pendingNavigation.reset();
+    if (const auto* create = std::get_if<ui::CreateWorld>(&command))
+    {
+        m_setup.seed = create->seed;
         startGame();
-        break;
-    case ui::Menu::Action::Resume:
+    }
+    else if (std::holds_alternative<ui::Resume>(command))
+    {
         resumeGame();
-        break;
-    case ui::Menu::Action::MainMenu:
+    }
+    else if (std::holds_alternative<ui::LeaveWorld>(command))
+    {
         enterMainMenu();
-        break;
-    case ui::Menu::Action::Exit:
+    }
+    else if (std::holds_alternative<ui::Exit>(command))
+    {
         quit();
-        break;
-    case ui::Menu::Action::None:
-        break;
     }
 }
 
@@ -280,6 +347,7 @@ void Game::updateFrameBudget()
 void Game::onUpdate(F32 dt)
 {
     const core::U64 start = SDL_GetPerformanceCounter();
+    applyUiCommands();
     if (m_state != GameState::Playing)
     {
         // Menus: the world, if there is one, stands still.
@@ -500,7 +568,7 @@ void Game::onRender()
     }
     else
     {
-        applyMenuAction();
+        applyNavigation();
     }
 
     if (m_settings.screenMode != m_prevScreenSettings.screenMode ||
