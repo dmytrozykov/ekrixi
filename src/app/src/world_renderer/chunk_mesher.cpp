@@ -1,4 +1,4 @@
-#include "world/chunk_mesher.hpp"
+#include "world_renderer/chunk_mesher.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -7,7 +7,7 @@
 
 #include "world/noise.hpp"
 
-namespace ekrixi::world
+namespace ekrixi::world_renderer
 {
 
 namespace
@@ -638,16 +638,6 @@ std::vector<LeafSpot> leafSpots(const ChunkMeshData& mesh,
     return spots;
 }
 
-core::U64 crownSeed(core::I32 x, core::I32 topY, core::I32 z)
-{
-    // Different for every trunk, and the same each time a chunk is meshed.
-    constexpr core::U64 kCrownSalt = 0xC20F4A11D3B7E965ULL;
-    return hashColumn(
-        mix64(static_cast<core::U64>(static_cast<core::I64>(topY))) ^
-            kCrownSalt,
-        x, z);
-}
-
 ChunkMeshData meshTree(const BlockRegistry& registry, BlockId trunk, int height,
                        const TreeCrown& crown)
 {
@@ -672,4 +662,4 @@ ChunkMeshData meshTree(const BlockRegistry& registry, BlockId trunk, int height,
     return mesh;
 }
 
-} // namespace ekrixi::world
+} // namespace ekrixi::world_renderer

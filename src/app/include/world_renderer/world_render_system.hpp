@@ -1,42 +1,107 @@
-#ifndef EKRIXI_WORLD_CHUNK_RENDERER_HPP
-#define EKRIXI_WORLD_CHUNK_RENDERER_HPP
+#ifndef EKRIXI_WORLD_RENDERER_WORLD_RENDER_SYSTEM_HPP
+#define EKRIXI_WORLD_RENDERER_WORLD_RENDER_SYSTEM_HPP
 
 #include <array>
 #include <span>
 #include <unordered_map>
 #include <vector>
 
+#include "core/job_pool.hpp"
 #include "render/render.hpp"
 #include "world/block_registry.hpp"
 #include "world/chunk.hpp"
-#include "world/chunk_mesher.hpp"
+#include "world/world.hpp"
+#include "world_renderer/chunk_mesh_queue.hpp"
+#include "world_renderer/chunk_mesher.hpp"
 
-namespace ekrixi::world
+namespace ekrixi::world_renderer
 {
 
-// Draws chunks: keeps one range of packed quads per chunk, all in one shared
-// BufferPool, plus the shader, block texture array and material they all
-// share. The chunk shader pulls the corners of every quad from that buffer, so
-// chunks have no vertex or index buffers. It is the world's side of the render
-// module and the only place that knows how a chunk is drawn.
+using namespace ekrixi::world;
+
+// What the last update() and draw() did, for the debug overlay.
+struct WorldRenderStats
+{
+    std::size_t meshes = 0;      // chunk meshes held on the GPU
+    std::size_t drawnMeshes = 0; // inside the frustum, last frame
+    int pendingMeshes = 0;       // dirty and ready to mesh, not meshing yet
+    int meshesInFlight = 0;      // being meshed, or meshed and not uploaded yet
+    int meshedChunks = 0;        // uploaded this update
+    int workers = 0;             // threads meshing and generating
+    core::F64 meshMs = 0.0;      // main thread time uploading meshes
+};
+
+// Turns a world into pictures: has its changed chunks meshed (ChunkMeshQueue),
+// keeps one range of packed quads per chunk in a shared BufferPool, removes
+// them when the chunk is unloaded, and submits them to the render::Renderer
+// with the shaders, block texture array and materials they all share. The chunk
+// shader pulls the corners of every quad from that buffer, so chunks have no
+// vertex or index buffers. The only place that knows how a chunk is drawn.
 //
 // Must be created after the render::Renderer and destroyed before it.
-class ChunkRenderer
+class WorldRenderSystem
 {
 public:
-    ChunkRenderer() = default;
-    ~ChunkRenderer() = default;
+    // `registry` and `jobs` must outlive the system.
+    WorldRenderSystem(const BlockRegistry& registry, core::JobPool& jobs)
+        : m_registry(&registry), m_jobs(&jobs), m_queue(registry, jobs)
+    {
+    }
 
-    ChunkRenderer(const ChunkRenderer&) = delete;
-    ChunkRenderer& operator=(const ChunkRenderer&) = delete;
-    ChunkRenderer(ChunkRenderer&&) = delete;
-    ChunkRenderer& operator=(ChunkRenderer&&) = delete;
+    ~WorldRenderSystem() = default;
+
+    WorldRenderSystem(const WorldRenderSystem&) = delete;
+    WorldRenderSystem& operator=(const WorldRenderSystem&) = delete;
+    WorldRenderSystem(WorldRenderSystem&&) = delete;
+    WorldRenderSystem& operator=(WorldRenderSystem&&) = delete;
 
     // Builds the chunk shader and the block texture array (layer 0 is the
     // "missing texture" checker, layer i + 1 is registry.textureNames()[i]).
     // Returns false, and logs why, if either can't be created or the device
     // can't run pulled draws.
-    bool init(const BlockRegistry& registry);
+    bool init();
+
+    // Drops every mesh and job, for a new world (or none) whose trees grow with
+    // `crown`.
+    void reset(const TreeCrownParams& crown = {});
+
+    // Call once a frame, after World::update: removes the meshes of unloaded
+    // chunks, uploads finished ones within the stream budget and starts meshing
+    // changed chunks, in the order `priority` gives.
+    void update(World& world, const bx::Vec3& viewer,
+                const ColumnPriority& priority);
+
+    // Milliseconds per update() call that the main thread spends on streaming:
+    // what World::update spent taking in columns, then uploading meshes. At
+    // least one mesh is uploaded per call, so a single slow upload can overrun
+    // the budget.
+    [[nodiscard]] core::F64 streamBudgetMs() const { return m_streamBudgetMs; }
+
+    void setStreamBudgetMs(core::F64 ms);
+
+    [[nodiscard]] const WorldRenderStats& stats() const { return m_stats; }
+
+    // Calls `visit` for every clump of leaves of the meshed trees whose centre
+    // is within `range` blocks of `from`.
+    template <typename Visit>
+    void forEachLeafSpot(const bx::Vec3& from, core::F32 range,
+                         const Visit& visit) const
+    {
+        const core::F32 limit = range * range;
+        for (const auto& [position, spots] : m_leafSpots)
+        {
+            for (const LeafSpot& spot : spots)
+            {
+                const core::F32 dx = spot.centre.at(0) - from.x;
+                const core::F32 dy = spot.centre.at(1) - from.y;
+                const core::F32 dz = spot.centre.at(2) - from.z;
+                if ((dx * dx) + (dy * dy) + (dz * dz) <= limit)
+                {
+                    visit(spot);
+                }
+            }
+        }
+    }
 
     // Where the water is, for the tint of everything seen through it.
     struct WaterView
@@ -64,21 +129,12 @@ public:
 
     [[nodiscard]] LeafStyle leafStyle() const { return m_leafStyle; }
 
-    // Replaces the GPU quads of the chunk at `position`. An empty mesh
-    // removes them.
-    void upload(const ChunkPos& position, const ChunkMeshData& data);
-
-    void remove(const ChunkPos& position);
-
-    // Drops every chunk's quads.
-    void clear();
-
     // Submits the chunk meshes inside `frustum` to the renderer's current
     // frame: all the opaque quads, then the water of the chunks farthest from
     // `viewer` first, so it blends correctly. Returns how many chunks were
     // submitted.
     std::size_t draw(render::Renderer& renderer, const render::Frustum& frustum,
-                     const bx::Vec3& viewer) const;
+                     const bx::Vec3& viewer);
 
     // Draws a cube of block type `block`, `scale` blocks wide, centred on
     // `position` and turned by the unit quaternion `rotation` (x y z w), in
@@ -131,16 +187,26 @@ public:
     // Different shapes of debris made per block.
     static constexpr std::size_t kDebrisShapes = 8;
 
-    [[nodiscard]] std::size_t meshCount() const { return m_meshes.size(); }
-
 private:
     struct ChunkMesh;
+    // Replaces the GPU quads of the chunk at `position`. An empty mesh removes
+    // them.
+    void upload(const ChunkPos& position, const ChunkMeshData& data);
     // Fills the GPU buffers of `mesh` with `data`; false if one fails.
     bool uploadMesh(ChunkMesh& mesh, const ChunkMeshData& data);
     // Makes the debris meshes of every block type.
     bool buildDebris(const BlockRegistry& registry);
     // Makes the extruded pictures of the blocks with a "sprite".
     bool buildSprites(const BlockRegistry& registry);
+
+    const BlockRegistry* m_registry;
+    const core::JobPool* m_jobs;
+    ChunkMeshQueue m_queue;
+    core::F64 m_streamBudgetMs = 4.0;
+    WorldRenderStats m_stats;
+    // The clumps of leaves in each chunk's current mesh.
+    std::unordered_map<ChunkPos, std::vector<LeafSpot>, ChunkPosHash>
+        m_leafSpots;
 
     // Declared so that, destroyed in reverse order, the material goes before
     // the shader and texture it refers to, and the quads before their pool.
@@ -199,6 +265,6 @@ private:
     std::vector<render::Mesh> m_debris;
 };
 
-} // namespace ekrixi::world
+} // namespace ekrixi::world_renderer
 
-#endif // EKRIXI_WORLD_CHUNK_RENDERER_HPP
+#endif // EKRIXI_WORLD_RENDERER_WORLD_RENDER_SYSTEM_HPP

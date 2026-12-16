@@ -30,7 +30,8 @@ constexpr F32 kReach = 5.0F;
 // Delay between blocks placed while the button is held, in seconds.
 constexpr F32 kEditRepeat = 0.2F;
 
-static_assert(gameplay::kCrackStages == world::ChunkRenderer::kCrackStages,
+static_assert(gameplay::kCrackStages ==
+                  world_renderer::WorldRenderSystem::kCrackStages,
               "BreakProgress and the crack textures must agree");
 
 } // namespace
@@ -66,8 +67,9 @@ bool Game::onInit()
     m_inventory = gameplay::Inventory([this](world::BlockId id)
                                       { return m_blocks.maxStack(id); });
 
-    m_chunkRenderer = std::make_unique<world::ChunkRenderer>();
-    if (!m_chunkRenderer->init(m_blocks))
+    m_worldRender =
+        std::make_unique<world_renderer::WorldRenderSystem>(m_blocks, m_jobs);
+    if (!m_worldRender->init())
     {
         SDL_Log("Failed to set up chunk rendering");
         return false;
@@ -249,7 +251,7 @@ void Game::enterMainMenu()
 {
     m_hud.setInventoryOpen(false);
     m_world.reset();
-    m_chunkRenderer->clear();
+    m_worldRender->reset();
     m_drops.clear();
     m_particles.clear();
     m_leafParticles.clear();
@@ -374,9 +376,9 @@ void Game::updateLeaves(F32 dt)
     {
         return std::uniform_real_distribution<F32>(low, high)(m_debrisRandom);
     };
-    m_world->forEachLeafSpot(
+    m_worldRender->forEachLeafSpot(
         m_camera.position(), static_cast<F32>(distance),
-        [&](const world::LeafSpot& spot)
+        [&](const world_renderer::LeafSpot& spot)
         {
             if (uniform(0.0F, 1.0F) >= chance)
             {
@@ -394,7 +396,7 @@ void Game::updateLeaves(F32 dt)
                  .spinSpeed = uniform(1.0F, 4.0F),
                  .size = 0.12F,
                  .life = uniform(6.0F, 9.0F),
-                 .mesh = world::ChunkRenderer::debrisMesh(
+                 .mesh = world_renderer::WorldRenderSystem::debrisMesh(
                      leaves, static_cast<core::U8>(m_debrisRandom() & 0xFFU)),
                  .gravity = 0.1F,
                  .drag = 1.5F,
@@ -437,21 +439,21 @@ void Game::fellTree(const gameplay::Cell& cell)
         world::crownSeed(trunk->x, trunk->bottomY + trunk->height - 1,
                          trunk->z),
         {0.5F, 0.0F, 0.5F}, trunk->height, m_setup.crown);
-    const world::ChunkMeshData mesh =
-        world::meshTree(m_blocks, trunk->block, trunk->height, crown);
+    const world_renderer::ChunkMeshData mesh =
+        world_renderer::meshTree(m_blocks, trunk->block, trunk->height, crown);
 
     // It falls away from the player.
     const bx::Vec3 eye = m_camera.position();
     const core::U32 id = m_treeFalls.start(
         *trunk, std::move(crown), (static_cast<F32>(trunk->x) + 0.5F) - eye.x,
         (static_cast<F32>(trunk->z) + 0.5F) - eye.z);
-    m_chunkRenderer->uploadTree(id, mesh);
+    m_worldRender->uploadTree(id, mesh);
     spawnDebris(trunk->block, {.x = trunk->x, .y = cell.y, .z = trunk->z});
 }
 
 void Game::landTree(const gameplay::FallingTree& tree)
 {
-    m_chunkRenderer->removeTree(tree.id);
+    m_worldRender->removeTree(tree.id);
     const world::World& world = *m_world;
     const auto uniform = [this](F32 low, F32 high)
     {
@@ -492,7 +494,7 @@ void Game::landTree(const gameplay::FallingTree& tree)
                  .spinSpeed = uniform(2.0F, 8.0F),
                  .size = 0.14F,
                  .life = uniform(1.5F, 3.0F),
-                 .mesh = world::ChunkRenderer::debrisMesh(
+                 .mesh = world_renderer::WorldRenderSystem::debrisMesh(
                      items.leaves,
                      static_cast<core::U8>(m_debrisRandom() & 0xFFU)),
                  .gravity = 0.3F,
@@ -537,7 +539,7 @@ void Game::spawnDebris(world::BlockId block, const gameplay::Cell& cell)
              .spinSpeed = uniform(4.0F, 12.0F),
              .size = size,
              .life = uniform(0.8F, 1.4F),
-             .mesh = world::ChunkRenderer::debrisMesh(
+             .mesh = world_renderer::WorldRenderSystem::debrisMesh(
                  block, static_cast<core::U8>(m_debrisRandom() & 0xFFU))});
     }
 }
@@ -773,9 +775,9 @@ void Game::updateFly(F32 dt)
 
 void Game::generateWorld()
 {
-    // The old world's meshes live in the renderer, which it doesn't clear.
+    // The old world's meshes live in the render system.
     m_world.reset();
-    m_chunkRenderer->clear();
+    m_worldRender->reset(m_setup.crown);
     m_hud.setInventoryOpen(false);
     m_inventory.clear();
     m_health.reset();
@@ -803,9 +805,8 @@ void Game::generateWorld()
             params, world::BasicBlocks::fromRegistry(m_blocks));
     }
     m_world = std::make_unique<world::World>(
-        m_blocks, std::move(generator),
-        world::WorldConfig{.viewRadius = m_settings.renderDistance,
-                           .crown = m_setup.crown});
+        m_blocks, m_jobs, std::move(generator),
+        world::WorldConfig{.viewRadius = m_settings.renderDistance});
 
     // Start above the surface, looking slightly down, and drop in.
     const std::array<F64, 3> spawn = findSpawn();
@@ -906,23 +907,26 @@ void Game::updateWater()
         // The top water block's surface is drawn a little below its top.
         if (submerged && m_world->block(bxCell, by + 1, bz) != water)
         {
-            submerged = eye.y < static_cast<F32>(by + 1) -
-                                    world::ChunkRenderer::kWaterSurfaceDrop;
+            submerged =
+                eye.y <
+                static_cast<F32>(by + 1) -
+                    world_renderer::WorldRenderSystem::kWaterSurfaceDrop;
         }
     }
 
     // The sea is the only water the generator makes, and it fills up to the
     // sea level. Below that level but out of the water (a cave), nothing is
     // seen through water, so there is nothing to tint.
-    F32 level = world::ChunkRenderer::kNoWater;
+    F32 level = world_renderer::WorldRenderSystem::kNoWater;
     if (m_setup.kind == world::GeneratorKind::Basic &&
-        (submerged || eye.y >= static_cast<F32>(m_setup.basic.seaLevel) -
-                                   world::ChunkRenderer::kWaterSurfaceDrop))
+        (submerged ||
+         eye.y >= static_cast<F32>(m_setup.basic.seaLevel) -
+                      world_renderer::WorldRenderSystem::kWaterSurfaceDrop))
     {
         level = static_cast<F32>(m_setup.basic.seaLevel) -
-                world::ChunkRenderer::kWaterSurfaceDrop;
+                world_renderer::WorldRenderSystem::kWaterSurfaceDrop;
     }
-    m_chunkRenderer->setWater({.level = level, .camera = eye});
+    m_worldRender->setWater({.level = level, .camera = eye});
     render::Renderer::setClearColor(submerged ? kDeepWater : kSky);
 }
 
@@ -965,8 +969,8 @@ void Game::onRender()
     const core::U64 start = SDL_GetPerformanceCounter();
     updateClipPlanes();
     updateWater();
-    m_chunkRenderer->setLeafStyle(m_settings.leafStyle);
-    m_chunkRenderer->setFaceCulling(m_settings.faceCulling);
+    m_worldRender->setLeafStyle(m_settings.leafStyle);
+    m_worldRender->setFaceCulling(m_settings.faceCulling);
     m_renderer->beginFrame(m_camera);
 
     const core::U64 worldStart = SDL_GetPerformanceCounter();
@@ -979,37 +983,40 @@ void Game::onRender()
     if (m_world)
     {
         m_world->setViewRadius(m_settings.renderDistance);
-        m_world->update(m_camera.position(), frustum, *m_chunkRenderer);
+        const world::ColumnPriority priority = world_renderer::viewPriority(
+            *m_world, m_camera.position(), frustum);
+        m_world->update(m_camera.position(), priority);
+        m_worldRender->update(*m_world, m_camera.position(), priority);
         m_timings.worldMs = msSince(worldStart);
-        m_world->setDrawnMeshes(
-            m_chunkRenderer->draw(*m_renderer, frustum, m_camera.position()));
+        m_worldRender->draw(*m_renderer, frustum, m_camera.position());
         if (m_breaking.cell())
         {
             const gameplay::Cell& at = *m_breaking.cell();
-            m_chunkRenderer->drawCrack(*m_renderer, at.x, at.y, at.z,
-                                       m_breaking.stage());
+            m_worldRender->drawCrack(*m_renderer, at.x, at.y, at.z,
+                                     m_breaking.stage());
         }
         for (const gameplay::DropView& drop : m_drops.views())
         {
-            m_chunkRenderer->drawCube(*m_renderer, drop.block, drop.position,
-                                      drop.rotation, drop.scale);
+            m_worldRender->drawCube(*m_renderer, drop.block, drop.position,
+                                    drop.rotation, drop.scale);
         }
         for (const gameplay::FallingTree& tree : m_treeFalls.trees())
         {
-            m_chunkRenderer->drawTree(*m_renderer, tree.id, tree.model());
+            m_worldRender->drawTree(*m_renderer, tree.id, tree.model());
         }
-        m_particles.draw(*m_renderer, m_chunkRenderer->debrisMeshes(),
-                         m_chunkRenderer->debrisMaterial());
-        m_leafParticles.draw(*m_renderer, m_chunkRenderer->debrisMeshes(),
-                             m_chunkRenderer->debrisMaterial());
+        m_particles.draw(*m_renderer, m_worldRender->debrisMeshes(),
+                         m_worldRender->debrisMaterial());
+        m_leafParticles.draw(*m_renderer, m_worldRender->debrisMeshes(),
+                             m_worldRender->debrisMaterial());
     }
 
     bool generate = false;
 #if EKRIXI_DEBUG_OVERLAY
     if (m_showDebug)
     {
-        generate = m_debugOverlay.draw(*m_renderer, m_camera, m_world.get(),
-                                       m_settings, m_setup, m_timings);
+        generate =
+            m_debugOverlay.draw(*m_renderer, m_camera, m_world.get(),
+                                *m_worldRender, m_settings, m_setup, m_timings);
     }
 #endif
 
@@ -1060,7 +1067,7 @@ void Game::onShutdown()
     m_walk.reset();
     m_hud.reset();
     m_world.reset();
-    m_chunkRenderer.reset();
+    m_worldRender.reset();
     m_renderer.reset();
 }
 

@@ -5,7 +5,7 @@ $output v_texcoord0, v_color0, v_worldPos
 
 // Branches of tree crowns, by vertex pulling. A record of b_pull is a tapered
 // hexagonal tube from one point to another, as described at kBranchWords in
-// world/tree_crown.hpp; keep the two in step. Like a trunk (vs_hex.sc) it is 6
+// world_renderer/crown_packing.hpp; keep the two in step. Like a trunk (vs_hex.sc) it is 6
 // sides of 2 triangles and a fan of 4 triangles for each end: 20 triangles,
 // 60 vertices, or 120 in the wireframe view.
 //

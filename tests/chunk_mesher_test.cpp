@@ -3,11 +3,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_blocks.hpp"
-#include "world/chunk_mesher.hpp"
 #include "world/tree_crown.hpp"
+#include "world_renderer/chunk_mesher.hpp"
 
 using ekrixi::test::TestBlocks;
 using namespace ekrixi::world;
+using namespace ekrixi::world_renderer;
 namespace core = ekrixi::core;
 
 TEST_CASE("an empty chunk has no mesh", "[mesher]")

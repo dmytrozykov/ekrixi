@@ -5,7 +5,7 @@ $output v_texcoord0, v_color0, v_worldPos
 
 // Props (pebbles, sticks, tufts of tall grass), by vertex pulling like the
 // chunk quads. A record of b_pull is one prop, as described at kPropWords in
-// world/chunk_mesher.hpp; keep the two in step. Every kind is 12 triangles, 36
+// world_renderer/chunk_mesher.hpp; keep the two in step. Every kind is 12 triangles, 36
 // vertices, or 72 in the wireframe view. The variant bits of the record are
 // the only source of randomness, so a prop looks the same every time.
 //

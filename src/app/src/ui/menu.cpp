@@ -159,9 +159,10 @@ bool Menu::bindData(Rml::Context& context)
         { value = static_cast<int>(settings->leafStyle); },
         [settings](const Rml::Variant& value)
         {
-            const int style = std::clamp(
-                value.Get<int>(), 0, static_cast<int>(world::LeafStyle::Mesh));
-            settings->leafStyle = static_cast<world::LeafStyle>(style);
+            const int style =
+                std::clamp(value.Get<int>(), 0,
+                           static_cast<int>(world_renderer::LeafStyle::Mesh));
+            settings->leafStyle = static_cast<world_renderer::LeafStyle>(style);
         });
     model.BindFunc(
         "screen_mode", [settings](Rml::Variant& value)

@@ -1,5 +1,5 @@
-#ifndef EKRIXI_WORLD_CHUNK_MESHER_HPP
-#define EKRIXI_WORLD_CHUNK_MESHER_HPP
+#ifndef EKRIXI_WORLD_RENDERER_CHUNK_MESHER_HPP
+#define EKRIXI_WORLD_RENDERER_CHUNK_MESHER_HPP
 
 #include <array>
 #include <vector>
@@ -9,9 +9,12 @@
 #include "world/block_registry.hpp"
 #include "world/chunk.hpp"
 #include "world/tree_crown.hpp"
+#include "world_renderer/crown_packing.hpp"
 
-namespace ekrixi::world
+namespace ekrixi::world_renderer
 {
+
+using namespace ekrixi::world;
 
 // A chunk is drawn from one packed record per quad, kQuadWords 32-bit words
 // each, which the chunk vertex shader (shaders/vs_chunk.sc) expands into four
@@ -93,7 +96,7 @@ struct ChunkMeshData
     // Props in propData.
     core::U32 props = 0;
     // The branches and leaf blobs that grow from the top of tree trunks:
-    // kBranchWords and kBlobWords words per record, see tree_crown.hpp.
+    // kBranchWords and kBlobWords words per record, see crown_packing.hpp.
     std::vector<core::U32> branchData;
     std::vector<core::U32> blobData;
     // Trunks that have a crown in this chunk.
@@ -165,11 +168,6 @@ struct LeafSpot
 [[nodiscard]] std::vector<LeafSpot> leafSpots(const ChunkMeshData& mesh,
                                               const ChunkPos& position);
 
-// The seed that grows the crown of a trunk whose topmost block is at world
-// block coordinates (x, topY, z). The mesher uses it for standing trees; a
-// felled tree uses it too, so it keeps the crown it had.
-[[nodiscard]] core::U64 crownSeed(core::I32 x, core::I32 topY, core::I32 z);
-
 // The mesh of a whole tree on its own: `height` blocks of `trunk` standing on
 // the origin cell (0, 0, 0), plus `crown` (grown with its base at
 // {0.5, 0, 0.5}) if the block has one. Drawn with any model matrix, this is a
@@ -178,6 +176,6 @@ struct LeafSpot
                                      BlockId trunk, int height,
                                      const TreeCrown& crown);
 
-} // namespace ekrixi::world
+} // namespace ekrixi::world_renderer
 
-#endif // EKRIXI_WORLD_CHUNK_MESHER_HPP
+#endif // EKRIXI_WORLD_RENDERER_CHUNK_MESHER_HPP

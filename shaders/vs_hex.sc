@@ -5,7 +5,7 @@ $output v_texcoord0, v_color0, v_worldPos
 
 // Hexagonal blocks (tree trunks), by vertex pulling like the chunk quads. A
 // record of b_pull is a vertical run of one block, as described at kHexWords
-// in world/chunk_mesher.hpp; keep the two in step. The run is a prism with
+// in world_renderer/chunk_mesher.hpp; keep the two in step. The run is a prism with
 // 6 sides of 2 triangles and a fan of 4 triangles for each cap: 20 triangles,
 // 60 vertices, or 120 in the wireframe view. The hexagon stands in the middle
 // of its cell, as wide as the cell along X. A hidden cap collapses to a point.

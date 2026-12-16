@@ -292,61 +292,22 @@ struct Grower
 
 } // namespace
 
+core::U64 crownSeed(core::I32 x, core::I32 topY, core::I32 z)
+{
+    // Different for every trunk, and the same each time a chunk is meshed.
+    constexpr core::U64 kCrownSalt = 0xC20F4A11D3B7E965ULL;
+    return hashColumn(
+        mix64(static_cast<core::U64>(static_cast<core::I64>(topY))) ^
+            kCrownSalt,
+        x, z);
+}
+
 TreeCrown growCrown(U64 seed, const std::array<F32, 3>& base, int height,
                     const TreeCrownParams& params)
 {
     Grower grower(seed, params);
     grower.grow(base, height);
     return std::move(grower.crown);
-}
-
-U32 packCrownPoint(const std::array<F32, 3>& point)
-{
-    const auto axis = [](F32 value, unsigned shift)
-    {
-        const F32 scaled = std::round((value + kCrownPackOrigin) * 16.0F);
-        return static_cast<U32>(std::clamp(scaled, 0.0F, 1023.0F)) << shift;
-    };
-    return axis(point.at(0), 0) | axis(point.at(1), 10) | axis(point.at(2), 20);
-}
-
-std::array<F32, 3> unpackCrownPoint(U32 word)
-{
-    const auto axis = [word](unsigned shift)
-    {
-        return (static_cast<F32>((word >> shift) & 1023U) / 16.0F) -
-               kCrownPackOrigin;
-    };
-    return {axis(0), axis(10), axis(20)};
-}
-
-void packCrown(const TreeCrown& crown, U16 barkLayer, U16 leafLayer,
-               std::vector<U32>& branchWords, std::vector<U32>& blobWords)
-{
-    const auto byte = [](F32 value, F32 scale)
-    {
-        return static_cast<U32>(
-            std::clamp(std::round(value * scale), 0.0F, 255.0F));
-    };
-
-    for (const BranchSegment& branch : crown.branches)
-    {
-        branchWords.push_back(packCrownPoint(branch.start));
-        branchWords.push_back(packCrownPoint(branch.end));
-        branchWords.push_back(byte(branch.startRadius, 256.0F) |
-                              (byte(branch.endRadius, 256.0F) << 8U) |
-                              (static_cast<U32>(barkLayer) << 16U));
-        branchWords.push_back(branch.twist);
-    }
-    for (const LeafBlob& blob : crown.blobs)
-    {
-        blobWords.push_back(packCrownPoint(blob.centre));
-        blobWords.push_back(byte(blob.radius, 32.0F) |
-                            (byte(blob.squash, 255.0F) << 8U) |
-                            (static_cast<U32>(blob.seed) << 16U));
-        blobWords.push_back(static_cast<U32>(leafLayer) |
-                            (byte(blob.shade, 255.0F) << 16U));
-    }
 }
 
 } // namespace ekrixi::world

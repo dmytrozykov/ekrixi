@@ -5,8 +5,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "world/tree_crown.hpp"
+#include "world_renderer/crown_packing.hpp"
 
 using namespace ekrixi::world;
+using namespace ekrixi::world_renderer;
 using ekrixi::core::F32;
 using ekrixi::core::U32;
 using ekrixi::core::U64;

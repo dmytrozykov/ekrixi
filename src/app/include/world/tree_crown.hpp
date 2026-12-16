@@ -9,21 +9,6 @@
 namespace ekrixi::world
 {
 
-// How the leaves of a crown are drawn. The same records serve both, so it can
-// change at any time without meshing again.
-enum class LeafStyle : core::U8
-{
-    // Each blob is one lumpy ball with a leaf texture on it.
-    Texture,
-    // Each blob is a smaller ball dressed in kFoliageLeaves individual leaves,
-    // each of them a small, nearly round piece of geometry.
-    Mesh,
-};
-
-// Leaves per blob in the Mesh style. Keep in step with LEAVES in
-// shaders/vs_foliage.sc.
-constexpr core::U32 kFoliageLeaves = 72;
-
 // The branches and leaves that grow from the top of a tree trunk. They are not
 // blocks: a crown is a handful of tapered branches (hexagonal tubes, like the
 // trunk) ending in lumpy, nearly round blobs of leaves, grown from a seed.
@@ -82,43 +67,17 @@ struct TreeCrown
     std::vector<LeafBlob> blobs;
 };
 
+// The seed that grows the crown of a trunk whose topmost block is at world
+// block coordinates (x, topY, z). The mesher uses it for standing trees; a
+// felled tree uses it too, so it keeps the crown it had.
+[[nodiscard]] core::U64 crownSeed(core::I32 x, core::I32 topY, core::I32 z);
+
 // Grows the crown of a trunk whose lowest block's centre column is at (base[0],
 // base[2]) and whose bottom is at base[1], `height` blocks tall. The same
 // arguments always give the same crown.
 [[nodiscard]] TreeCrown growCrown(core::U64 seed,
                                   const std::array<core::F32, 3>& base,
                                   int height, const TreeCrownParams& params);
-
-// ---- Packed form, read by shaders/vs_branch.sc and vs_leaves.sc -----------
-//
-// A point is one word: x, y and z in 10 bits each, in 1/16 blocks above
-// -kCrownPackOrigin, so it covers -16 to just under 48 blocks. A mesh uses
-// chunk-local coordinates, which puts the whole crown of a trunk in the chunk
-// within range.
-//
-// Branch record (kBranchWords):
-//   word 0  start point
-//   word 1  end point
-//   word 2  bits 0..7 start radius, 8..15 end radius (1/256 blocks),
-//           16..31 texture layer
-//   word 3  bits 0..15 twist (65536 = a full turn)
-// Blob record (kBlobWords):
-//   word 0  centre point
-//   word 1  bits 0..7 radius (1/32 blocks), 8..15 squash (1/255),
-//           16..31 seed
-//   word 2  bits 0..15 texture layer, 16..23 shade (1/255)
-constexpr core::U32 kBranchWords = 4;
-constexpr core::U32 kBlobWords = 3;
-constexpr core::F32 kCrownPackOrigin = 16.0F;
-
-[[nodiscard]] core::U32 packCrownPoint(const std::array<core::F32, 3>& point);
-[[nodiscard]] std::array<core::F32, 3> unpackCrownPoint(core::U32 word);
-
-// Appends the records of `crown`; layers pick the textures of branches and
-// leaves in the block texture array.
-void packCrown(const TreeCrown& crown, core::U16 barkLayer, core::U16 leafLayer,
-               std::vector<core::U32>& branchWords,
-               std::vector<core::U32>& blobWords);
 
 } // namespace ekrixi::world
 

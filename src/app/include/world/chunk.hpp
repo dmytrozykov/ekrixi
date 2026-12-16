@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 
 #include "core/core.hpp"
@@ -142,6 +143,17 @@ private:
     ChunkPos m_position;
     int m_solidCount = 0;
     bool m_dirty = true;
+};
+
+// A chunk and the chunks around it, as they were at one moment (see
+// Chunk::snapshot), for another thread to read.
+struct ChunkSnapshot
+{
+    Chunk chunk;
+    // Indexed by Face; empty where nothing is loaded.
+    std::array<std::optional<Chunk>, kFaceCount> neighbours;
+    // Faces on the closed edge of the world, where nothing will ever be loaded.
+    std::array<bool, kFaceCount> sealed{};
 };
 
 } // namespace ekrixi::world

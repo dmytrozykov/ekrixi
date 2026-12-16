@@ -47,7 +47,8 @@ Layering, lowest first: `core` <- `render` <- `app`. Never depend upward.
 |---|---|---|
 | `ekrixi_core` | `src/core` | types, window, application loop, input; no rendering |
 | `ekrixi_render` | `src/render` | everything that talks to the graphics API |
-| `ekrixi_game` | `src/app/src/world`, `src/app/src/gameplay` | blocks, chunks, meshing, generation, streaming; inventory, break timing, dropped items (Jolt Physics, private to this library) |
+| `ekrixi_game` | `src/app/src/world`, `src/app/src/gameplay` | blocks, chunks, generation, streaming; inventory, break timing, dropped items (Jolt Physics, private to this library). CPU only, does not link `ekrixi_render` |
+| `ekrixi_world_renderer` | `src/app/src/world_renderer` | chunk meshing, mesh jobs, GPU resources and draw submission for the world |
 | `ekrixi` | `src/app` | player, UI, debug overlay, entry points |
 
 Each target has `include/` (public headers) and `src/`, and its own `CMakeLists.txt`.
@@ -109,10 +110,10 @@ Catch2 v3, in `tests/`, run with `ctest --preset debug` (also `sanitize`). `ship
 build them. CI runs them on all three platforms.
 
 - Add the test file to `tests/CMakeLists.txt`.
-- Tests must not need a window or GPU. `World` streaming, `raycast` against loaded chunks,
-  the renderer and UI are not covered.
+- Tests must not need a window or GPU. `raycast` against loaded chunks, the renderer and UI are
+  not covered.
 - Code in the `ekrixi` executable cannot be linked by tests. World and gameplay code is in the
-  `ekrixi_game` library; move other code into it before testing it.
+  `ekrixi_game` library, meshing in `ekrixi_world_renderer`; move other code into it before testing it.
 - Block fixtures are in `tests/fixtures/blocks/`.
 
 Do not claim a change is tested unless a test exercises it.

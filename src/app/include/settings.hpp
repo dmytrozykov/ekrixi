@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "controls/key_bindings.hpp"
-#include "world/tree_crown.hpp"
+#include "world_renderer/crown_packing.hpp"
 
 namespace ekrixi
 {
@@ -62,7 +62,7 @@ struct Settings
 
     // Geometry detail of tree leaves: Texture (low) is a textured ball, Mesh
     // (high) is individual leaves.
-    world::LeafStyle leafStyle = world::LeafStyle::Texture;
+    world_renderer::LeafStyle leafStyle = world_renderer::LeafStyle::Texture;
 
     // Camera clip planes (near and far).
     float nearClip = 0.1F;

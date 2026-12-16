@@ -1,4 +1,4 @@
-#include "world/chunk_renderer.hpp"
+#include "world_renderer/world_render_system.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +11,7 @@
 
 #include <SDL3/SDL.h>
 
-namespace ekrixi::world
+namespace ekrixi::world_renderer
 {
 
 namespace
@@ -398,8 +398,9 @@ void extrude(const Picture& picture, F32 layer,
 
 } // namespace
 
-bool ChunkRenderer::init(const BlockRegistry& registry)
+bool WorldRenderSystem::init()
 {
+    const BlockRegistry& registry = *m_registry;
     if (!render::Renderer::supportsPulling())
     {
         SDL_Log("Chunk rendering needs vertex pulling (storage buffers and "
@@ -560,7 +561,59 @@ bool ChunkRenderer::init(const BlockRegistry& registry)
     return true;
 }
 
-void ChunkRenderer::setWater(const WaterView& water)
+void WorldRenderSystem::setStreamBudgetMs(core::F64 ms)
+{
+    m_streamBudgetMs = std::max(ms, 0.0);
+}
+
+void WorldRenderSystem::update(World& world, const bx::Vec3& viewer,
+                               const ColumnPriority& priority)
+{
+    const core::U64 start = SDL_GetPerformanceCounter();
+    // Taking in columns comes out of the same budget.
+    const core::F64 left =
+        std::max(m_streamBudgetMs - world.stats().generateMs, 0.0);
+    const core::U64 deadline =
+        start +
+        static_cast<core::U64>(
+            left * static_cast<core::F64>(SDL_GetPerformanceFrequency()) /
+            1000.0);
+
+    const auto unloaded = [&world](const auto& entry)
+    {
+        return !world.columnLoaded(entry.first.x, entry.first.z);
+    };
+    std::erase_if(m_meshes, unloaded);
+    std::erase_if(m_leafSpots, unloaded);
+    m_queue.dropUnloaded(world);
+
+    int uploaded = 0;
+    m_queue.collect(
+        deadline,
+        [this, &uploaded](const ChunkPos& position, const ChunkMeshData& data)
+        {
+            upload(position, data);
+            if (data.blobData.empty())
+            {
+                m_leafSpots.erase(position);
+            }
+            else
+            {
+                m_leafSpots[position] = leafSpots(data, position);
+            }
+            ++uploaded;
+        });
+    m_stats.meshMs = core::msSince(start);
+    m_stats.meshedChunks = uploaded;
+
+    m_queue.start(world, viewer, priority);
+    m_stats.meshes = m_meshes.size();
+    m_stats.workers = m_jobs->workers();
+    m_stats.pendingMeshes = m_queue.pending();
+    m_stats.meshesInFlight = static_cast<int>(m_queue.inFlight());
+}
+
+void WorldRenderSystem::setWater(const WaterView& water)
 {
     const render::Vec4 value{.x = water.level,
                              .y = water.camera.x,
@@ -577,13 +630,14 @@ void ChunkRenderer::setWater(const WaterView& water)
     m_debrisMaterial.setVector("u_water", value);
 }
 
-void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
+void WorldRenderSystem::upload(const ChunkPos& position,
+                               const ChunkMeshData& data)
 {
     if (data.quadData.empty() && data.translucentQuadData.empty() &&
         data.hexData.empty() && data.propData.empty() &&
         data.branchData.empty() && data.blobData.empty())
     {
-        remove(position);
+        m_meshes.erase(position);
         return;
     }
 
@@ -592,11 +646,11 @@ void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)
         SDL_Log("Failed to upload the mesh of chunk (%d, %d, %d)",
                 static_cast<int>(position.x), static_cast<int>(position.y),
                 static_cast<int>(position.z));
-        remove(position);
+        m_meshes.erase(position);
     }
 }
 
-bool ChunkRenderer::uploadMesh(ChunkMesh& mesh, const ChunkMeshData& data)
+bool WorldRenderSystem::uploadMesh(ChunkMesh& mesh, const ChunkMeshData& data)
 {
     mesh.faceQuads = data.faceQuads;
     return m_pool.upload(mesh.opaque, data.quadData) &&
@@ -607,7 +661,7 @@ bool ChunkRenderer::uploadMesh(ChunkMesh& mesh, const ChunkMeshData& data)
            m_pool.upload(mesh.blobs, data.blobData);
 }
 
-void ChunkRenderer::uploadTree(U32 id, const ChunkMeshData& data)
+void WorldRenderSystem::uploadTree(U32 id, const ChunkMeshData& data)
 {
     if (!uploadMesh(m_trees[id], data))
     {
@@ -616,18 +670,18 @@ void ChunkRenderer::uploadTree(U32 id, const ChunkMeshData& data)
     }
 }
 
-void ChunkRenderer::removeTree(U32 id)
+void WorldRenderSystem::removeTree(U32 id)
 {
     m_trees.erase(id);
 }
 
-void ChunkRenderer::clearTrees()
+void WorldRenderSystem::clearTrees()
 {
     m_trees.clear();
 }
 
-void ChunkRenderer::drawTree(render::Renderer& renderer, U32 id,
-                             const std::array<F32, 16>& model) const
+void WorldRenderSystem::drawTree(render::Renderer& renderer, U32 id,
+                                 const std::array<F32, 16>& model) const
 {
     const auto found = m_trees.find(id);
     if (found == m_trees.end())
@@ -651,20 +705,18 @@ void ChunkRenderer::drawTree(render::Renderer& renderer, U32 id,
     }
 }
 
-void ChunkRenderer::remove(const ChunkPos& position)
+void WorldRenderSystem::reset(const TreeCrownParams& crown)
 {
-    m_meshes.erase(position);
-}
-
-void ChunkRenderer::clear()
-{
+    m_queue.reset(crown);
     m_meshes.clear();
     m_trees.clear();
+    m_leafSpots.clear();
+    m_stats = {};
 }
 
-std::size_t ChunkRenderer::draw(render::Renderer& renderer,
-                                const render::Frustum& frustum,
-                                const bx::Vec3& viewer) const
+std::size_t WorldRenderSystem::draw(render::Renderer& renderer,
+                                    const render::Frustum& frustum,
+                                    const bx::Vec3& viewer)
 {
     struct Visible
     {
@@ -758,11 +810,12 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
         renderer.drawPulled(chunk.mesh->translucent, kQuadLayout,
                             m_waterMaterial, chunk.model);
     }
+    m_stats.drawnMeshes = visible.size();
     return visible.size();
 }
 
-void ChunkRenderer::drawCrack(render::Renderer& renderer, I32 x, I32 y, I32 z,
-                              int stage) const
+void WorldRenderSystem::drawCrack(render::Renderer& renderer, I32 x, I32 y,
+                                  I32 z, int stage) const
 {
     if (stage < 0 || stage >= kCrackStages)
     {
@@ -778,7 +831,7 @@ void ChunkRenderer::drawCrack(render::Renderer& renderer, I32 x, I32 y, I32 z,
                         kQuadLayout, m_crackMaterial, model);
 }
 
-bool ChunkRenderer::buildDebris(const BlockRegistry& registry)
+bool WorldRenderSystem::buildDebris(const BlockRegistry& registry)
 {
     const render::VertexLayout layout = debrisLayout();
 
@@ -818,7 +871,7 @@ bool ChunkRenderer::buildDebris(const BlockRegistry& registry)
     return true;
 }
 
-bool ChunkRenderer::buildSprites(const BlockRegistry& registry)
+bool WorldRenderSystem::buildSprites(const BlockRegistry& registry)
 {
     const render::VertexLayout layout = debrisLayout();
     m_sprites.clear();
@@ -849,16 +902,16 @@ bool ChunkRenderer::buildSprites(const BlockRegistry& registry)
     return true;
 }
 
-core::U32 ChunkRenderer::debrisMesh(BlockId block, core::U8 shape)
+core::U32 WorldRenderSystem::debrisMesh(BlockId block, core::U8 shape)
 {
     constexpr auto kShapes = static_cast<core::U32>(kDebrisShapes);
     return (static_cast<core::U32>(block) * kShapes) + (shape % kShapes);
 }
 
-void ChunkRenderer::drawCube(render::Renderer& renderer, BlockId block,
-                             const std::array<F32, 3>& position,
-                             const std::array<F32, 4>& rotation,
-                             F32 scale) const
+void WorldRenderSystem::drawCube(render::Renderer& renderer, BlockId block,
+                                 const std::array<F32, 3>& position,
+                                 const std::array<F32, 4>& rotation,
+                                 F32 scale) const
 {
     if (block == kAir || block >= m_cubes.size())
     {
@@ -900,4 +953,4 @@ void ChunkRenderer::drawCube(render::Renderer& renderer, BlockId block,
     renderer.drawPulled(m_cubes.at(block), kQuadLayout, m_material, model);
 }
 
-} // namespace ekrixi::world
+} // namespace ekrixi::world_renderer

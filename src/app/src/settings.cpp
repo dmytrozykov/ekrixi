@@ -124,8 +124,8 @@ Settings Settings::load()
     if (leafStyleIt != json.end() && leafStyleIt->is_string())
     {
         settings.leafStyle = leafStyleIt->get<std::string>() == "mesh"
-                                 ? world::LeafStyle::Mesh
-                                 : world::LeafStyle::Texture;
+                                 ? world_renderer::LeafStyle::Mesh
+                                 : world_renderer::LeafStyle::Texture;
     }
 
     const auto particlesIt = json.find("particleQuality");
@@ -213,9 +213,10 @@ void Settings::save() const
                            {"width", width},
                            {"height", height},
                            {"vsync", vsync},
-                           {"leafStyle", leafStyle == world::LeafStyle::Mesh
-                                             ? "mesh"
-                                             : "texture"},
+                           {"leafStyle",
+                            leafStyle == world_renderer::LeafStyle::Mesh
+                                ? "mesh"
+                                : "texture"},
                            {"particleQuality",
                             particleQuality == ParticleQuality::High ? "high"
                             : particleQuality == ParticleQuality::Medium

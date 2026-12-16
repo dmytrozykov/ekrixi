@@ -24,6 +24,7 @@
 #include "settings.hpp"
 #include "world/world.hpp"
 #include "world/world_setup.hpp"
+#include "world_renderer/world_render_system.hpp"
 
 using ekrixi::ScreenMode;
 
@@ -261,6 +262,7 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool DebugOverlay::draw(render::Renderer& renderer,
                         const render::Camera& camera, world::World* world,
+                        world_renderer::WorldRenderSystem& worldRender,
                         Settings& settings, world::WorldSetup& setup,
                         const FrameTimings& timings)
 {
@@ -282,12 +284,13 @@ bool DebugOverlay::draw(render::Renderer& renderer,
     // counts when vsync is off.
     const world::WorldStats ws =
         world != nullptr ? world->stats() : world::WorldStats{};
+    const world_renderer::WorldRenderStats rs = worldRender.stats();
     const std::array<Segment, 6> segments = {{
         {.label = "Update", .ms = timings.updateMs, .color = rgb(90, 140, 230)},
         {.label = "World: gen", .ms = ws.generateMs, .color = rgb(80, 190, 90)},
-        {.label = "World: mesh", .ms = ws.meshMs, .color = rgb(230, 200, 60)},
+        {.label = "World: mesh", .ms = rs.meshMs, .color = rgb(230, 200, 60)},
         {.label = "World: other",
-         .ms = std::max(timings.worldMs - ws.generateMs - ws.meshMs, 0.0),
+         .ms = std::max(timings.worldMs - ws.generateMs - rs.meshMs, 0.0),
          .color = rgb(140, 140, 140)},
         {.label = "Render",
          .ms = timings.renderMs,
@@ -426,21 +429,22 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y,
                     ws.center.z);
         ImGui::Text("%zu chunks in %zu columns, %zu meshes (%zu drawn)",
-                    ws.chunks, ws.columns, ws.meshes, ws.drawnMeshes);
+                    ws.chunks, ws.columns, rs.meshes, rs.drawnMeshes);
         ImGui::Text("Pending: %d columns, %d meshes", ws.pendingColumns,
-                    ws.pendingMeshes);
+                    rs.pendingMeshes);
         ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
-                    ws.meshedChunks);
+                    rs.meshedChunks);
         ImGui::Text("In flight: %d columns, %d meshes (%d workers)",
-                    ws.columnsInFlight, ws.meshesInFlight, ws.workers);
+                    ws.columnsInFlight, rs.meshesInFlight, rs.workers);
         if (world != nullptr)
         {
-            auto streamBudget = static_cast<float>(world->streamBudgetMs());
+            auto streamBudget =
+                static_cast<float>(worldRender.streamBudgetMs());
             if (ImGui::SliderFloat("Stream budget", &streamBudget,
                                    kMinStreamBudgetMs, kMaxStreamBudgetMs,
                                    "%.1f ms"))
             {
-                world->setStreamBudgetMs(streamBudget);
+                worldRender.setStreamBudgetMs(streamBudget);
             }
         }
         else
@@ -473,7 +477,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         if (ImGui::Combo("Geometry detail", &leafStyle, kLeafStyles.data(),
                          static_cast<int>(kLeafStyles.size())))
         {
-            settings.leafStyle = static_cast<world::LeafStyle>(leafStyle);
+            settings.leafStyle =
+                static_cast<world_renderer::LeafStyle>(leafStyle);
         }
 
         ImGui::SeparatorText("Screen");

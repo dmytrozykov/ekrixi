@@ -2,19 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
-#include <iterator>
 #include <mutex>
-#include <optional>
-#include <thread>
 #include <utility>
 #include <vector>
 
-#include <BS_thread_pool.hpp>
 #include <SDL3/SDL.h>
-
-#include "world/chunk_mesher.hpp"
-#include "world/chunk_renderer.hpp"
 
 namespace ekrixi::world
 {
@@ -22,7 +16,6 @@ namespace ekrixi::world
 namespace
 {
 
-using core::F64;
 using core::I32;
 
 int distSq(int dx, int dz)
@@ -30,40 +23,61 @@ int distSq(int dx, int dz)
     return (dx * dx) + (dz * dz);
 }
 
-constexpr int kNotWanted = -1;
-
-// Jobs handed to the workers at once, per worker. Short queues keep the order
-// of the jobs current when the viewer turns, but a worker that runs dry while
-// the main thread waits for the next frame is wasted. Meshing jobs are far
-// shorter than generation ones, so they need a longer queue.
+// Generation jobs handed to the workers at once, per worker. A short queue
+// keeps the order of the jobs current when the viewer turns.
 constexpr int kColumnJobsPerWorker = 2;
-constexpr int kMeshJobsPerWorker = 8;
 
 ChunkPos columnKey(I32 x, I32 z)
 {
     return {.x = x, .y = 0, .z = z};
 }
 
-core::U64 msToTicks(F64 ms)
-{
-    return static_cast<core::U64>(
-        ms * static_cast<F64>(SDL_GetPerformanceFrequency()) / 1000.0);
-}
-
-// True once `deadline` has passed, except for the first item (`done` == 0), so
-// every call makes progress.
-bool outOfTime(std::size_t done, core::U64 deadline)
-{
-    return done > 0 && SDL_GetPerformanceCounter() >= deadline;
-}
-
 using core::msSince;
 
 } // namespace
 
-// What the workers and the main thread share: the pool, and the queues the
-// workers put finished jobs in. Everything else a job needs is handed to it by
-// value.
+std::vector<ChunkPos> wantedColumns(const ChunkPos& center, int radius,
+                                    int reach, const ColumnPriority& priority)
+{
+    const int outer = radius + reach;
+    std::vector<std::pair<int, ChunkPos>> ranked;
+    for (int dz = -outer; dz <= outer; ++dz)
+    {
+        for (int dx = -outer; dx <= outer; ++dx)
+        {
+            const int d = distSq(dx, dz);
+            if (d > outer * outer)
+            {
+                continue;
+            }
+            const ChunkPos column = columnKey(center.x + dx, center.z + dz);
+            const std::optional<int> rank =
+                priority ? priority(column.x, column.z, reach) : d;
+            if (rank)
+            {
+                ranked.emplace_back(*rank, column);
+            }
+        }
+    }
+    std::ranges::sort(ranked, {}, &std::pair<int, ChunkPos>::first);
+
+    std::vector<ChunkPos> columns;
+    columns.reserve(ranked.size());
+    for (const auto& [rank, column] : ranked)
+    {
+        columns.push_back(column);
+    }
+    return columns;
+}
+
+ChunkPos chunkContaining(const bx::Vec3& position)
+{
+    return {.x = chunkCoord(static_cast<I32>(std::floor(position.x))),
+            .y = chunkCoord(static_cast<I32>(std::floor(position.y))),
+            .z = chunkCoord(static_cast<I32>(std::floor(position.z)))};
+}
+
+// Where the workers put finished columns.
 struct World::Streaming
 {
     struct Column
@@ -72,61 +86,26 @@ struct World::Streaming
         std::vector<std::unique_ptr<Chunk>> chunks;
     };
 
-    struct Mesh
-    {
-        ChunkPos position;
-        core::U64 ticket = 0;
-        ChunkMeshData data;
-    };
-
-    // What a meshing job reads: its own copy of the chunk and the chunks around
-    // it.
-    struct MeshInput
-    {
-        ChunkPos position;
-        core::U64 ticket = 0;
-        Chunk chunk;
-        std::array<std::optional<Chunk>, kFaceCount> neighbours;
-        std::array<bool, kFaceCount> sealed{};
-    };
-
-    explicit Streaming(std::size_t threads) : pool(threads) {}
-
     std::mutex mutex;
     std::vector<Column> columns; // finished, guarded by mutex
-    std::vector<Mesh> meshes;    // finished, guarded by mutex
-    // Last, so the threads are joined before the queues are destroyed.
-    BS::priority_thread_pool pool;
+    // Set when the world is gone, so queued jobs don't bother.
+    std::atomic<bool> cancelled = false;
 };
 
-World::World(const BlockRegistry& registry,
+World::World(const BlockRegistry& registry, core::JobPool& jobs,
              std::unique_ptr<WorldGenerator> generator, WorldConfig config)
-    : m_registry(&registry), m_generator(std::move(generator)), m_config(config)
+    : m_registry(&registry),
+      m_jobs(&jobs),
+      m_generator(std::move(generator)),
+      m_config(config),
+      m_streaming(std::make_shared<Streaming>())
 {
     setViewRadius(m_config.viewRadius);
-    setStreamBudgetMs(m_config.streamBudgetMs);
-
-    // One thread is left for the game itself.
-    const std::size_t cores = std::max(std::thread::hardware_concurrency(), 2U);
-    m_streaming = std::make_unique<Streaming>(cores - 1);
-    m_stats.workers = static_cast<int>(m_streaming->pool.get_thread_count());
 }
 
-// Worker jobs have no try/catch on purpose. The generator and mesher throw
-// only on std::bad_alloc or a bug; neither can be recovered from, and a
-// dropped job would leave its chunk "in flight" forever. An exception escaping
-// a detached task terminates the process, so the failure is loud, not silent.
 World::~World()
 {
-    // Jobs use the generator, the registry and the queues, which die with
-    // this. Whatever they were making is no use any more.
-    m_streaming->pool.purge();
-    m_streaming->pool.wait();
-}
-
-void World::setStreamBudgetMs(F64 ms)
-{
-    m_config.streamBudgetMs = std::max(ms, 0.0);
+    m_streaming->cancelled = true;
 }
 
 void World::setViewRadius(int radius)
@@ -212,69 +191,51 @@ void World::setBlock(I32 x, I32 y, I32 z, BlockId id)
     }
 }
 
-int World::priority(const ChunkPos& center, const render::Frustum& frustum,
-                    int dx, int dz, int reach) const
+std::optional<ChunkSnapshot> World::takeSnapshot(const ChunkPos& position)
 {
-    const int d = distSq(dx, dz);
-    const int radius = m_config.viewRadius + reach;
-    if (d > radius * radius)
+    Chunk* target = chunkAt(position);
+    if (target == nullptr || !target->isDirty())
     {
-        return kNotWanted;
+        return std::nullopt;
     }
 
-    // Whole column, from the lowest chunk to the highest.
-    const auto size = static_cast<core::F32>(kChunkSize);
-    const bx::Vec3 min{static_cast<core::F32>((center.x + dx)) * size,
-                       static_cast<core::F32>(m_config.minChunkY) * size,
-                       static_cast<core::F32>((center.z + dz)) * size};
-    const bx::Vec3 max{min.x + size,
-                       static_cast<core::F32>(m_config.maxChunkY) * size,
-                       min.z + size};
+    ChunkSnapshot snapshot{
+        .chunk = target->snapshot(), .neighbours = {}, .sealed = {}};
+    for (const Face face : kAllFaces)
+    {
+        const std::array<int, 3> step = offset(face);
+        const Chunk* neighbour = chunk({.x = position.x + step.at(0),
+                                        .y = position.y + step.at(1),
+                                        .z = position.z + step.at(2)});
+        if (neighbour != nullptr)
+        {
+            snapshot.neighbours.at(static_cast<std::size_t>(face)) =
+                neighbour->snapshot();
+        }
+    }
+    // Nothing exists below the lowest chunk: its underside is never seen.
+    snapshot.sealed.at(static_cast<std::size_t>(Face::NegY)) =
+        position.y == m_config.minChunkY;
 
-    // Visible chunks sort before every other kind, whatever their distance.
-    constexpr int kTier = 1 << 20;
-    const int near = m_config.nearRadius + reach;
-    if (frustum.intersectsBox(min, max, static_cast<core::F32>(reach) * size))
-    {
-        return d;
-    }
-    const auto margin = static_cast<core::F32>(m_config.prefetchMargin + reach);
-    if (d <= near * near || frustum.intersectsBox(min, max, margin * size))
-    {
-        return kTier + d;
-    }
-    return kNotWanted;
+    target->clearDirty();
+    return snapshot;
 }
 
-void World::update(const bx::Vec3& viewer, const render::Frustum& frustum,
-                   ChunkRenderer& renderer)
+void World::update(const bx::Vec3& viewer, const ColumnPriority& priority)
 {
-    const ChunkPos center{
-        .x = chunkCoord(static_cast<I32>(std::floor(viewer.x))),
-        .y = chunkCoord(static_cast<I32>(std::floor(viewer.y))),
-        .z = chunkCoord(static_cast<I32>(std::floor(viewer.z)))};
+    const ChunkPos center = chunkContaining(viewer);
 
-    // The scans and unloading count against the budget too.
-    const core::U64 start = SDL_GetPerformanceCounter();
-    const core::U64 deadline = start + msToTicks(m_config.streamBudgetMs);
-
-    unloadFarColumns(center, renderer);
-    // Columns first: a column that just arrived can make its neighbours
-    // meshable right away.
+    unloadFarColumns(center);
     collectColumns(center);
-    collectMeshes(renderer, deadline);
-    startGenerating(center, frustum);
-    startMeshing(center, frustum);
+    startGenerating(center, priority);
 
     m_stats.center = center;
     m_stats.chunks = m_chunks.size();
     m_stats.columns = m_columns.size();
-    m_stats.meshes = renderer.meshCount();
     m_stats.columnsInFlight = static_cast<int>(m_generating.size());
-    m_stats.meshesInFlight = static_cast<int>(m_meshing.size());
 }
 
-void World::unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer)
+void World::unloadFarColumns(const ChunkPos& center)
 {
     const int keep = m_config.viewRadius + 2;
     const int keepSq = keep * keep;
@@ -290,12 +251,7 @@ void World::unloadFarColumns(const ChunkPos& center, ChunkRenderer& renderer)
 
         for (I32 y = m_config.minChunkY; y < m_config.maxChunkY; ++y)
         {
-            const ChunkPos pos{.x = column.x, .y = y, .z = column.z};
-            m_chunks.erase(pos);
-            // A mesh still being made for it is dropped when it arrives.
-            m_meshing.erase(pos);
-            renderer.remove(pos);
-            m_leafSpots.erase(pos);
+            m_chunks.erase({.x = column.x, .y = y, .z = column.z});
         }
         it = m_columns.erase(it);
     }
@@ -305,13 +261,17 @@ void World::generateColumnAsync(const ChunkPos& column)
 {
     m_generating.insert(column);
 
-    Streaming* streaming = m_streaming.get();
-    const WorldGenerator* generator = m_generator.get();
     const I32 minY = m_config.minChunkY;
     const I32 maxY = m_config.maxChunkY;
-    streaming->pool.detach_task(
-        [streaming, generator, column, minY, maxY]
+    // No try/catch on purpose: the generator throws only on std::bad_alloc or
+    // a bug, and a dropped job would leave its column "in flight" forever.
+    m_jobs->run(
+        [streaming = m_streaming, generator = m_generator, column, minY, maxY]
         {
+            if (streaming->cancelled)
+            {
+                return;
+            }
             Streaming::Column result{.position = column, .chunks = {}};
             std::vector<Chunk*> raw;
             for (I32 y = minY; y < maxY; ++y)
@@ -325,7 +285,7 @@ void World::generateColumnAsync(const ChunkPos& column)
             const std::scoped_lock lock(streaming->mutex);
             streaming->columns.push_back(std::move(result));
         },
-        BS::pr::normal);
+        core::JobPool::Priority::Normal);
 }
 
 void World::collectColumns(const ChunkPos& center)
@@ -362,191 +322,30 @@ void World::collectColumns(const ChunkPos& center)
 }
 
 void World::startGenerating(const ChunkPos& center,
-                            const render::Frustum& frustum)
+                            const ColumnPriority& priority)
 {
     const auto capacity = static_cast<std::size_t>(kColumnJobsPerWorker) *
-                          static_cast<std::size_t>(m_stats.workers);
-    const int reach = m_config.viewRadius + 1;
+                          static_cast<std::size_t>(m_jobs->workers());
 
-    std::vector<Candidate> missing;
-    for (int dz = -reach; dz <= reach; ++dz)
+    int pending = 0;
+    // One chunk wider than the view, for the neighbours.
+    for (const ChunkPos& column :
+         wantedColumns(center, m_config.viewRadius, 1, priority))
     {
-        for (int dx = -reach; dx <= reach; ++dx)
+        if (m_columns.contains(column) || m_generating.contains(column))
         {
-            // One chunk wider than meshing, for the neighbours meshes cull
-            // against.
-            const int p = priority(center, frustum, dx, dz, 1);
-            const ChunkPos column = columnKey(center.x + dx, center.z + dz);
-            if (p != kNotWanted && !m_columns.contains(column) &&
-                !m_generating.contains(column))
-            {
-                missing.push_back({.pos = column, .distSq = p});
-            }
+            continue;
         }
-    }
-    std::ranges::sort(missing, {}, &Candidate::distSq);
-
-    std::size_t started = 0;
-    while (started < missing.size() && m_generating.size() < capacity)
-    {
-        generateColumnAsync(missing.at(started).pos);
-        ++started;
-    }
-    m_stats.pendingColumns = static_cast<int>(missing.size() - started);
-}
-
-void World::meshChunkAsync(const ChunkPos& position)
-{
-    Streaming::MeshInput input{.position = position,
-                               .ticket = m_nextTicket++,
-                               .chunk = chunkAt(position)->snapshot(),
-                               .neighbours = {},
-                               .sealed = {}};
-    for (const Face face : kAllFaces)
-    {
-        const auto index = static_cast<std::size_t>(face);
-        const std::array<int, 3> step = offset(face);
-        const Chunk* neighbour = chunkAt({.x = position.x + step.at(0),
-                                          .y = position.y + step.at(1),
-                                          .z = position.z + step.at(2)});
-        if (neighbour != nullptr)
+        if (m_generating.size() < capacity)
         {
-            input.neighbours.at(index) = neighbour->snapshot();
-        }
-    }
-    // Nothing exists below the lowest chunk: its underside is never seen.
-    input.sealed.at(static_cast<std::size_t>(Face::NegY)) =
-        position.y == m_config.minChunkY;
-
-    // Anything that changes the chunk or its borders from here on marks it
-    // dirty again, and it is meshed again once this job is done.
-    chunkAt(position)->clearDirty();
-    m_meshing.emplace(position, input.ticket);
-
-    Streaming* streaming = m_streaming.get();
-    const BlockRegistry* registry = m_registry;
-    const TreeCrownParams crown = m_config.crown;
-    streaming->pool.detach_task(
-        [streaming, registry, crown, input = std::move(input)]
-        {
-            ChunkNeighbours neighbours;
-            for (std::size_t i = 0; i < input.neighbours.size(); ++i)
-            {
-                if (input.neighbours.at(i))
-                {
-                    neighbours.byFace.at(i) = &*input.neighbours.at(i);
-                }
-            }
-            neighbours.sealed = input.sealed;
-
-            ChunkMeshData data =
-                meshChunk(input.chunk, neighbours, *registry, crown);
-
-            const std::scoped_lock lock(streaming->mutex);
-            streaming->meshes.push_back({.position = input.position,
-                                         .ticket = input.ticket,
-                                         .data = std::move(data)});
-        },
-        BS::pr::high);
-}
-
-void World::collectMeshes(ChunkRenderer& renderer, core::U64 deadline)
-{
-    std::vector<Streaming::Mesh> done;
-    {
-        const std::scoped_lock lock(m_streaming->mutex);
-        done.swap(m_streaming->meshes);
-    }
-
-    const core::U64 start = SDL_GetPerformanceCounter();
-    std::size_t used = 0;
-    std::size_t next = 0;
-    for (; next < done.size(); ++next)
-    {
-        const Streaming::Mesh& mesh = done.at(next);
-        const auto job = m_meshing.find(mesh.position);
-        if (job == m_meshing.end() || job->second != mesh.ticket)
-        {
-            continue; // the chunk was unloaded in the meantime
-        }
-        if (outOfTime(used, deadline))
-        {
-            break;
-        }
-        m_meshing.erase(job);
-        renderer.upload(mesh.position, mesh.data);
-        if (mesh.data.blobData.empty())
-        {
-            m_leafSpots.erase(mesh.position);
+            generateColumnAsync(column);
         }
         else
         {
-            m_leafSpots[mesh.position] = leafSpots(mesh.data, mesh.position);
-        }
-        ++used;
-    }
-
-    // What is left over waits for the next update.
-    if (next < done.size())
-    {
-        const std::scoped_lock lock(m_streaming->mutex);
-        m_streaming->meshes.insert(
-            m_streaming->meshes.begin(),
-            std::make_move_iterator(done.begin() +
-                                    static_cast<std::ptrdiff_t>(next)),
-            std::make_move_iterator(done.end()));
-    }
-    m_stats.meshMs = msSince(start);
-    m_stats.meshedChunks = static_cast<int>(used);
-}
-
-void World::startMeshing(const ChunkPos& center, const render::Frustum& frustum)
-{
-    const auto capacity = static_cast<std::size_t>(kMeshJobsPerWorker) *
-                          static_cast<std::size_t>(m_stats.workers);
-    const int radius = m_config.viewRadius;
-
-    // A chunk is meshed once its four side neighbours exist, so its borders
-    // are culled against real terrain and never need redoing when more of the
-    // world streams in.
-    std::vector<Candidate> ready;
-    for (int dz = -radius; dz <= radius; ++dz)
-    {
-        for (int dx = -radius; dx <= radius; ++dx)
-        {
-            const int d = priority(center, frustum, dx, dz, 0);
-            const I32 x = center.x + dx;
-            const I32 z = center.z + dz;
-            if (d == kNotWanted || !columnLoaded(x, z) ||
-                !columnLoaded(x + 1, z) || !columnLoaded(x - 1, z) ||
-                !columnLoaded(x, z + 1) || !columnLoaded(x, z - 1))
-            {
-                continue;
-            }
-
-            for (I32 y = m_config.minChunkY; y < m_config.maxChunkY; ++y)
-            {
-                const ChunkPos pos{.x = x, .y = y, .z = z};
-                const Chunk* found = chunk(pos);
-                // One job per chunk: a chunk edited while it is being meshed
-                // waits for that job to finish.
-                if (found != nullptr && found->isDirty() &&
-                    !m_meshing.contains(pos))
-                {
-                    ready.push_back({.pos = pos, .distSq = d});
-                }
-            }
+            ++pending;
         }
     }
-    std::ranges::sort(ready, {}, &Candidate::distSq);
-
-    std::size_t started = 0;
-    while (started < ready.size() && m_meshing.size() < capacity)
-    {
-        meshChunkAsync(ready.at(started).pos);
-        ++started;
-    }
-    m_stats.pendingMeshes = static_cast<int>(ready.size() - started);
+    m_stats.pendingColumns = pending;
 }
 
 } // namespace ekrixi::world

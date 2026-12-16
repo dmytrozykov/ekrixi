@@ -1,10 +1,8 @@
-# BS::thread_pool is a single header; its vcpkg port has no CMake config.
-find_path(BS_THREAD_POOL_INCLUDE_DIR "BS_thread_pool.hpp" REQUIRED)
-find_package(Threads REQUIRED)
 find_package(Jolt CONFIG REQUIRED)
 
-# The world (blocks, chunks, meshing, generation, streaming) and the game rules
-# (inventory, block breaking, drops): a library so the tests can link it.
+# The world (blocks, chunks, generation, streaming) and the game rules
+# (inventory, block breaking, drops): CPU data only, a library so the tests can
+# link it.
 add_library(ekrixi_game STATIC
     src/gameplay/break_progress.cpp
     src/gameplay/camera_bob.cpp
@@ -16,8 +14,6 @@ add_library(ekrixi_game STATIC
     src/world/basic_generator.cpp
     src/world/block_registry.cpp
     src/world/chunk.cpp
-    src/world/chunk_mesher.cpp
-    src/world/chunk_renderer.cpp
     src/world/flat_generator.cpp
     src/world/noise.cpp
     src/world/raycast.cpp
@@ -27,16 +23,32 @@ add_library(ekrixi_game STATIC
 )
 
 target_include_directories(ekrixi_game PUBLIC include)
-target_include_directories(ekrixi_game PRIVATE ${BS_THREAD_POOL_INCLUDE_DIR})
 target_link_libraries(ekrixi_game
-    PUBLIC ekrixi_core ekrixi_render
-    PRIVATE nlohmann_json::nlohmann_json Jolt::Jolt Threads::Threads
+    PUBLIC ekrixi_core bgfx::bx
+    PRIVATE nlohmann_json::nlohmann_json Jolt::Jolt
 )
 
 if(MSVC)
     target_compile_options(ekrixi_game PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
 else()
     target_compile_options(ekrixi_game PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
+endif()
+
+# How the world is drawn: meshing, and the GPU resources made from the meshes.
+add_library(ekrixi_world_renderer STATIC
+    src/world_renderer/chunk_mesh_queue.cpp
+    src/world_renderer/chunk_mesher.cpp
+    src/world_renderer/crown_packing.cpp
+    src/world_renderer/world_render_system.cpp
+)
+
+target_include_directories(ekrixi_world_renderer PUBLIC include)
+target_link_libraries(ekrixi_world_renderer PUBLIC ekrixi_game ekrixi_render)
+
+if(MSVC)
+    target_compile_options(ekrixi_world_renderer PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)
+else()
+    target_compile_options(ekrixi_world_renderer PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
 endif()
 
 # The game itself: debug UI and the Game application, plus the per-platform
@@ -77,6 +89,7 @@ target_compile_definitions(ekrixi PRIVATE
 )
 
 target_link_libraries(ekrixi PRIVATE
+    ekrixi_world_renderer
     ekrixi_game
     ekrixi_core
     ekrixi_render
