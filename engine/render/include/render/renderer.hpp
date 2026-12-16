@@ -1,7 +1,9 @@
 #ifndef EKRIXI_RENDER_RENDERER_HPP
 #define EKRIXI_RENDER_RENDERER_HPP
 
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "core/core.hpp"
 #include "render/buffer_pool.hpp"
@@ -20,17 +22,42 @@ namespace ekrixi::render
 class ImGuiBackend;
 class RmlRenderer;
 
+enum class GraphicsApi : std::uint8_t
+{
+    Auto,
+    Vulkan,
+    Direct3D11,
+    Direct3D12,
+    Metal,
+};
+
+[[nodiscard]] const char* graphicsApiName(GraphicsApi api);
+
+// A graphics adapter by its PCI ids; all zero leaves the choice to bgfx.
+struct GpuId
+{
+    core::U16 vendorId = 0;
+    core::U16 deviceId = 0;
+
+    friend bool operator==(const GpuId&, const GpuId&) = default;
+};
+
+// bgfx only exposes PCI ids, not marketing names.
+[[nodiscard]] const char* gpuVendorName(core::U16 vendorId);
+
 struct RendererDesc
 {
     SDL_Window* window = nullptr;
     bool vsync = true;
     Color clearColor{};
+    // bgfx falls back to another one if the device can't be created.
+    GraphicsApi api = GraphicsApi::Auto;
+    GpuId gpu{};
 };
 
 struct RendererInfo
 {
     const char* apiName = "";
-    // bgfx only exposes PCI ids, not marketing names.
     const char* gpuVendor = "";
     core::U16 deviceId = 0;
 };
@@ -87,6 +114,12 @@ public:
     // Returns false (and logs why) if the device can't be created or a
     // Renderer already exists.
     bool init(const RendererDesc& desc);
+
+    // The APIs this build can run on, never Auto. Usable before init().
+    [[nodiscard]] static std::vector<GraphicsApi> supportedApis();
+
+    // The adapters the running API lists, which may be none. Needs init().
+    [[nodiscard]] static std::vector<GpuId> gpus();
 
     // Call when the window's size in pixels changes.
     void resize(int width, int height);

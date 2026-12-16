@@ -530,7 +530,8 @@ bool DebugOverlay::draw(render::Renderer& renderer,
 
         if (m_resolutions.empty())
         {
-            m_resolutions = Settings::supportedResolutions();
+            m_resolutions =
+                Settings::supportedResolutions(settings.displayId());
         }
         const std::string current = std::to_string(settings.width) + " x " +
                                     std::to_string(settings.height);

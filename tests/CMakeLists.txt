@@ -13,6 +13,7 @@ add_executable(ekrixi_tests
     chunk_test.cpp
     flat_generator_test.cpp
     frustum_test.cpp
+    graphics_settings_test.cpp
     health_test.cpp
     key_bindings_test.cpp
     inventory_test.cpp

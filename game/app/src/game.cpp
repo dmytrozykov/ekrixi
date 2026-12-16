@@ -57,7 +57,9 @@ bool Game::onInit()
     m_renderer = std::make_unique<render::Renderer>();
     if (!m_renderer->init({.window = window(),
                            .vsync = m_settings.vsync,
-                           .clearColor = render::Color::fromRgba(0x87ceebff)}))
+                           .clearColor = render::Color::fromRgba(0x87ceebff),
+                           .api = m_settings.graphicsApi,
+                           .gpu = m_settings.gpu}))
     {
         return false;
     }
@@ -286,6 +288,9 @@ void Game::applyUiCommands()
             m_settings.width = c.width;
             m_settings.height = c.height;
         },
+        [this](const ui::SetMonitor& c) { m_settings.monitor = c.name; },
+        [this](const ui::SetGraphicsApi& c) { m_settings.graphicsApi = c.api; },
+        [this](const ui::SetGpu& c) { m_settings.gpu = c.gpu; },
         [this](const ui::RebindKey& c)
         { m_settings.keys.rebind(c.action, c.key); },
         [this](const ui::ResetKeys&) { m_settings.keys = KeyBindings{}; },
@@ -293,12 +298,19 @@ void Game::applyUiCommands()
         {
             const Settings defaults;
             m_settings.renderDistance = defaults.renderDistance;
-            m_settings.vsync = defaults.vsync;
             m_settings.leafStyle = defaults.leafStyle;
             m_settings.particleQuality = defaults.particleQuality;
+            m_settings.graphicsApi = defaults.graphicsApi;
+            m_settings.gpu = defaults.gpu;
+        },
+        [this](const ui::ResetDisplay&)
+        {
+            const Settings defaults;
+            m_settings.monitor = defaults.monitor;
             m_settings.screenMode = defaults.screenMode;
             m_settings.width = defaults.width;
             m_settings.height = defaults.height;
+            m_settings.vsync = defaults.vsync;
         },
         [this](const ui::SaveSettings&) { m_settings.save(); },
         [this](const ui::SetGenerator& c) { m_setup.kind = c.kind; },
@@ -524,6 +536,19 @@ void Game::applyScreenSettings()
     SDL_Window* win = window();
     const int width = m_settings.width;
     const int height = m_settings.height;
+    const SDL_DisplayID display = m_settings.displayId();
+
+    // Borderless fullscreen covers the display the window is on, so it moves
+    // there first.
+    if (SDL_GetDisplayForWindow(win) != display)
+    {
+        SDL_SetWindowFullscreen(win, false);
+        SDL_SyncWindow(win);
+        const auto centered =
+            static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+        SDL_SetWindowPosition(win, centered, centered);
+        SDL_SyncWindow(win);
+    }
 
     switch (m_settings.screenMode)
     {
@@ -539,8 +564,8 @@ void Game::applyScreenSettings()
     case ScreenMode::Fullscreen:
     {
         SDL_DisplayMode mode;
-        if (SDL_GetClosestFullscreenDisplayMode(
-                SDL_GetDisplayForWindow(win), width, height, 0.0F, true, &mode))
+        if (SDL_GetClosestFullscreenDisplayMode(display, width, height, 0.0F,
+                                                true, &mode))
         {
             SDL_SetWindowFullscreenMode(win, &mode);
         }
@@ -654,6 +679,7 @@ void Game::onRender()
     applyNavigation();
 
     if (m_settings.screenMode != m_prevScreenSettings.screenMode ||
+        m_settings.monitor != m_prevScreenSettings.monitor ||
         m_settings.width != m_prevScreenSettings.width ||
         m_settings.height != m_prevScreenSettings.height)
     {

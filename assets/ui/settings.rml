@@ -10,45 +10,18 @@
 
             <div class="tabs">
                 <div class="tab" data-class-active="tab == 0"
-                     data-event-click="set_tab(0)">Graphics</div>
+                     data-event-click="set_tab(0)">Display</div>
                 <div class="tab" data-class-active="tab == 1"
-                     data-event-click="set_tab(1)">Controls</div>
+                     data-event-click="set_tab(1)">Graphics</div>
+                <div class="tab" data-class-active="tab == 2"
+                     data-event-click="set_tab(2)">Controls</div>
             </div>
 
             <div data-if="tab == 0">
                 <div class="row">
-                    <label>Render distance</label>
+                    <label>Monitor</label>
                     <div class="control">
-                        <input type="range" class="range" data-value="render_distance"
-                               min="2" max="16" step="1"/>
-                        <span class="value">{{ render_distance }}</span>
-                    </div>
-                </div>
-
-                <div class="row">
-                    <label>Particles</label>
-                    <div class="control">
-                        <select data-value="particle_quality">
-                            <option value="0">Low</option>
-                            <option value="1">Medium</option>
-                            <option value="2">High</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="row">
-                    <label>VSync</label>
-                    <div class="control">
-                        <input type="checkbox" class="checkbox" data-checked="vsync"/>
-                    </div>
-                </div>
-
-                <div class="row">
-                    <label>Geometry detail</label>
-                    <div class="control">
-                        <select data-value="leaf_style">
-                            <option value="0">Low</option>
-                            <option value="1">High</option>
+                        <select id="monitor" data-value="monitor">
                         </select>
                     </div>
                 </div>
@@ -73,10 +46,70 @@
                     </div>
                 </div>
 
-                <button data-event-click="reset_graphics">Reset to defaults</button>
+                <div class="row">
+                    <label>VSync</label>
+                    <div class="control">
+                        <input type="checkbox" class="checkbox" data-checked="vsync"/>
+                    </div>
+                </div>
+
+                <button data-event-click="reset_display">Reset to defaults</button>
             </div>
 
             <div data-if="tab == 1">
+                <div class="row">
+                    <label>Graphics API</label>
+                    <div class="control">
+                        <select id="graphics_api" data-value="graphics_api">
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row" data-class-disabled="gpu_count &lt;= 1">
+                    <label>GPU</label>
+                    <div class="control">
+                        <select id="gpu" data-value="gpu"
+                                data-attrif-disabled="gpu_count &lt;= 1">
+                        </select>
+                    </div>
+                </div>
+
+                <p class="note" data-if="restart_needed">Takes effect after restart</p>
+
+                <div class="row">
+                    <label>Render distance</label>
+                    <div class="control">
+                        <input type="range" class="range" data-value="render_distance"
+                               min="2" max="16" step="1"/>
+                        <span class="value">{{ render_distance }}</span>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <label>Particles</label>
+                    <div class="control">
+                        <select data-value="particle_quality">
+                            <option value="0">Low</option>
+                            <option value="1">Medium</option>
+                            <option value="2">High</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <label>Geometry detail</label>
+                    <div class="control">
+                        <select data-value="leaf_style">
+                            <option value="0">Low</option>
+                            <option value="1">High</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button data-event-click="reset_graphics">Reset to defaults</button>
+            </div>
+
+            <div data-if="tab == 2">
                 <div class="row" data-for="label : key_labels">
                     <label>{{ label }}</label>
                     <div class="control">

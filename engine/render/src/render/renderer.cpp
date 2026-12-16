@@ -1,9 +1,11 @@
 #include "render/renderer.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 
 #include <SDL3/SDL.h>
@@ -40,25 +42,23 @@ bool& rendererExists()
     return exists;
 }
 
-const char* gpuVendorName(U16 vendorId)
+bgfx::RendererType::Enum toBgfxType(GraphicsApi api)
 {
-    switch (vendorId)
+    switch (api)
     {
-    case BGFX_PCI_ID_AMD:
-        return "AMD";
-    case BGFX_PCI_ID_NVIDIA:
-        return "NVIDIA";
-    case BGFX_PCI_ID_INTEL:
-        return "Intel";
-    case BGFX_PCI_ID_APPLE:
-        return "Apple";
-    case BGFX_PCI_ID_MICROSOFT:
-        return "Microsoft";
-    case BGFX_PCI_ID_SOFTWARE_RASTERIZER:
-        return "Software";
-    default:
-        return "Unknown";
+    case GraphicsApi::Vulkan:
+        return bgfx::RendererType::Vulkan;
+    case GraphicsApi::Direct3D11:
+        return bgfx::RendererType::Direct3D11;
+    case GraphicsApi::Direct3D12:
+        return bgfx::RendererType::Direct3D12;
+    case GraphicsApi::Metal:
+        return bgfx::RendererType::Metal;
+    case GraphicsApi::Auto:
+        break;
     }
+    // Count lets bgfx pick.
+    return bgfx::RendererType::Count;
 }
 
 U64 toBgfxState(const RenderState& state)
@@ -104,6 +104,85 @@ U64 toBgfxState(const RenderState& state)
 
 } // namespace
 
+const char* graphicsApiName(GraphicsApi api)
+{
+    switch (api)
+    {
+    case GraphicsApi::Vulkan:
+        return "Vulkan";
+    case GraphicsApi::Direct3D11:
+        return "Direct3D 11";
+    case GraphicsApi::Direct3D12:
+        return "Direct3D 12";
+    case GraphicsApi::Metal:
+        return "Metal";
+    case GraphicsApi::Auto:
+        break;
+    }
+    return "Auto";
+}
+
+const char* gpuVendorName(U16 vendorId)
+{
+    switch (vendorId)
+    {
+    case BGFX_PCI_ID_AMD:
+        return "AMD";
+    case BGFX_PCI_ID_NVIDIA:
+        return "NVIDIA";
+    case BGFX_PCI_ID_INTEL:
+        return "Intel";
+    case BGFX_PCI_ID_APPLE:
+        return "Apple";
+    case BGFX_PCI_ID_MICROSOFT:
+        return "Microsoft";
+    case BGFX_PCI_ID_SOFTWARE_RASTERIZER:
+        return "Software";
+    default:
+        return "Unknown";
+    }
+}
+
+std::vector<GraphicsApi> Renderer::supportedApis()
+{
+    // Must have shader profiles in cmake/Shaders.cmake. OpenGL is not offered:
+    // choosing it segfaults on Linux.
+#ifdef __APPLE__
+    constexpr std::array kApis = {GraphicsApi::Metal};
+#elif defined(_WIN32)
+    constexpr std::array kApis = {GraphicsApi::Direct3D11,
+                                  GraphicsApi::Direct3D12, GraphicsApi::Vulkan};
+#else
+    constexpr std::array kApis = {GraphicsApi::Vulkan};
+#endif
+
+    std::array<bgfx::RendererType::Enum, bgfx::RendererType::Count> types{};
+    const U8 count = bgfx::getSupportedRenderers(static_cast<U8>(types.size()),
+                                                 types.data());
+    const std::span built(types.data(), count);
+
+    std::vector<GraphicsApi> apis;
+    for (const GraphicsApi api : kApis)
+    {
+        if (std::ranges::find(built, toBgfxType(api)) != built.end())
+        {
+            apis.push_back(api);
+        }
+    }
+    return apis;
+}
+
+std::vector<GpuId> Renderer::gpus()
+{
+    const bgfx::Caps* caps = bgfx::getCaps();
+    std::vector<GpuId> gpus;
+    for (const auto& gpu : std::span(caps->gpu, caps->numGPUs))
+    {
+        gpus.push_back({.vendorId = gpu.vendorId, .deviceId = gpu.deviceId});
+    }
+    return gpus;
+}
+
 Renderer::Renderer() = default;
 
 Renderer::~Renderer()
@@ -142,7 +221,13 @@ bool Renderer::init(const RendererDesc& desc)
     m_resetFlags = desc.vsync ? BGFX_RESET_VSYNC : 0U;
 
     bgfx::Init init;
-    init.type = bgfx::RendererType::Count;
+    const std::vector<GraphicsApi> apis = supportedApis();
+    const GraphicsApi api = std::ranges::find(apis, desc.api) != apis.end()
+                                ? desc.api
+                                : GraphicsApi::Auto;
+    init.type = toBgfxType(api);
+    init.vendorId = desc.gpu.vendorId;
+    init.deviceId = desc.gpu.deviceId;
     init.resolution.width = static_cast<U32>(m_width);
     init.resolution.height = static_cast<U32>(m_height);
     init.resolution.reset = m_resetFlags;
@@ -161,6 +246,11 @@ bool Renderer::init(const RendererDesc& desc)
     }
     m_initialized = true;
     rendererExists() = true;
+    if (api != GraphicsApi::Auto && bgfx::getRendererType() != toBgfxType(api))
+    {
+        SDL_Log("%s is not available, using %s", graphicsApiName(api),
+                bgfx::getRendererName(bgfx::getRendererType()));
+    }
 
     m_pullUniform = bgfx::createUniform("u_pull", bgfx::UniformType::Vec4).idx;
 

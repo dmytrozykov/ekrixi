@@ -8,7 +8,6 @@
 #include <span>
 #include <string>
 
-#include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
 
 namespace ekrixi
@@ -114,14 +113,79 @@ void parseKeys(const nlohmann::json& json, Settings& settings)
     }
 }
 
+void parseGraphics(const nlohmann::json& json, Settings& settings)
+{
+    const auto monitorIt = json.find("monitor");
+    if (monitorIt != json.end() && monitorIt->is_string())
+    {
+        settings.monitor = monitorIt->get<std::string>();
+    }
+    const auto apiIt = json.find("graphicsApi");
+    if (apiIt != json.end() && apiIt->is_string())
+    {
+        settings.graphicsApi = parseGraphicsApi(apiIt->get<std::string>());
+    }
+    int vendorId = 0;
+    int deviceId = 0;
+    readInt(json, "gpuVendorId", 0, UINT16_MAX, vendorId);
+    readInt(json, "gpuDeviceId", 0, UINT16_MAX, deviceId);
+    settings.gpu = {.vendorId = static_cast<core::U16>(vendorId),
+                    .deviceId = static_cast<core::U16>(deviceId)};
+}
+
+std::vector<SDL_DisplayID> displays()
+{
+    int count = 0;
+    SDL_DisplayID* ids = SDL_GetDisplays(&count);
+    std::vector<SDL_DisplayID> result;
+    if (ids != nullptr)
+    {
+        const std::span found(ids, static_cast<std::size_t>(count));
+        result.assign(found.begin(), found.end());
+    }
+    SDL_free(ids);
+    return result;
+}
+
+std::string displayName(SDL_DisplayID display)
+{
+    const char* name = SDL_GetDisplayName(display);
+    return name != nullptr ? name : "";
+}
+
 } // namespace
 
-std::vector<std::pair<int, int>> Settings::supportedResolutions()
+std::vector<std::string> Settings::monitorNames()
+{
+    std::vector<std::string> names;
+    for (const SDL_DisplayID display : displays())
+    {
+        names.push_back(displayName(display));
+    }
+    return names;
+}
+
+SDL_DisplayID Settings::displayId() const
+{
+    if (!monitor.empty())
+    {
+        for (const SDL_DisplayID display : displays())
+        {
+            if (displayName(display) == monitor)
+            {
+                return display;
+            }
+        }
+    }
+    return SDL_GetPrimaryDisplay();
+}
+
+std::vector<std::pair<int, int>>
+Settings::supportedResolutions(SDL_DisplayID display)
 {
     std::vector<std::pair<int, int>> resolutions;
     int count = 0;
-    SDL_DisplayMode** modes =
-        SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
+    SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &count);
     if (modes != nullptr)
     {
         for (const SDL_DisplayMode* mode :
@@ -182,6 +246,7 @@ Settings Settings::load()
     readFloat(json, "nearClip", settings.nearClip);
     readFloat(json, "farClip", settings.farClip);
     parseKeys(json, settings);
+    parseGraphics(json, settings);
 
     // Keep the clip planes usable: near > 0 and far beyond near.
     settings.nearClip = std::max(settings.nearClip, Settings::kMinNearClip);
@@ -235,6 +300,10 @@ void Settings::save() const
                            {"screenMode", screenModeStr},
                            {"width", width},
                            {"height", height},
+                           {"monitor", monitor},
+                           {"graphicsApi", graphicsApiKey(graphicsApi)},
+                           {"gpuVendorId", gpu.vendorId},
+                           {"gpuDeviceId", gpu.deviceId},
                            {"workerThreads", workerThreads},
                            {"vsync", vsync},
                            {"leafStyle",
