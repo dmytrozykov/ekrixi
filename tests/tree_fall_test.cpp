@@ -17,9 +17,9 @@ using Catch::Approx;
 namespace
 {
 
-constexpr ekrixi::world::BlockId kLog = 3;
-constexpr ekrixi::world::BlockId kLeaves = 4;
-constexpr ekrixi::world::BlockId kStick = 5;
+constexpr ekrixi::content::BlockId kLog = 3;
+constexpr ekrixi::content::BlockId kLeaves = 4;
+constexpr ekrixi::content::BlockId kStick = 5;
 
 // A trunk of `height` logs standing on the cell (2, 10, 3).
 Trunk standing(int height)
@@ -33,7 +33,7 @@ BlockQuery column(int height)
     return [height](core::I32 x, core::I32 y, core::I32 z)
     {
         const bool in = x == 2 && z == 3 && y >= 10 && y < 10 + height;
-        return in ? kLog : ekrixi::world::kAir;
+        return in ? kLog : ekrixi::content::kAir;
     };
 }
 
@@ -74,12 +74,13 @@ TEST_CASE("a trunk is the whole column, from any block of it", "[tree]")
     {
         const auto trunk = findTrunk(column(5), {.x = 2, .y = y, .z = 3});
         REQUIRE(trunk.has_value());
-        CHECK(trunk->bottomY == 10);
-        CHECK(trunk->height == 5);
-        CHECK(trunk->block == kLog);
+        const auto found = trunk.value_or(Trunk{});
+        CHECK(found.bottomY == 10);
+        CHECK(found.height == 5);
+        CHECK(found.block == kLog);
     }
-    CHECK_FALSE(findTrunk(column(5), {.x = 2, .y = 15, .z = 3}).has_value());
-    CHECK_FALSE(findTrunk(column(5), {.x = 0, .y = 12, .z = 3}).has_value());
+    CHECK(!findTrunk(column(5), {.x = 2, .y = 15, .z = 3}).has_value());
+    CHECK(!findTrunk(column(5), {.x = 0, .y = 12, .z = 3}).has_value());
 }
 
 TEST_CASE("a tree that is not touched by anything lies down along its "
@@ -130,7 +131,7 @@ TEST_CASE("a hill in the way stops a tree early", "[tree]")
     std::vector<FallingTree> landed;
     runUntilLanded(falls, wall, landed);
     REQUIRE(landed.size() == 1);
-    CHECK(landed.front().angle < std::numbers::pi_v<float> / 2 - 0.1F);
+    CHECK(landed.front().angle < (std::numbers::pi_v<float> / 2) - 0.1F);
 }
 
 TEST_CASE("a falling tree draws as its model matrix says", "[tree]")
@@ -160,9 +161,10 @@ TEST_CASE("a felled tree breaks into logs, leaves and sticks", "[tree]")
     REQUIRE(landed.size() == 1);
 
     std::mt19937 random(7);
-    const auto drops =
-        fellDrops(landed.front(), {kLog, kLeaves, kStick}, ground(), random);
-    std::map<ekrixi::world::BlockId, int> counts;
+    const auto drops = fellDrops(
+        landed.front(), {.log = kLog, .leaves = kLeaves, .stick = kStick},
+        ground(), random);
+    std::map<ekrixi::content::BlockId, int> counts;
     for (const FellDrop& drop : drops)
     {
         ++counts[drop.block];
@@ -175,8 +177,10 @@ TEST_CASE("a felled tree breaks into logs, leaves and sticks", "[tree]")
     CHECK(counts[kStick] <= 20);
 
     // Without a kind of item, there is none of it.
-    const auto onlyLogs = fellDrops(
-        landed.front(), {kLog, ekrixi::world::kAir, ekrixi::world::kAir},
-        ground(), random);
+    const auto onlyLogs = fellDrops(landed.front(),
+                                    {.log = kLog,
+                                     .leaves = ekrixi::content::kAir,
+                                     .stick = ekrixi::content::kAir},
+                                    ground(), random);
     CHECK(onlyLogs.size() == 5);
 }

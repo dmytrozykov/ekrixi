@@ -1,12 +1,15 @@
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "world/tree_crown.hpp"
+#include "world_renderer/crown_packing.hpp"
 
 using namespace ekrixi::world;
+using namespace ekrixi::world_renderer;
 using ekrixi::core::F32;
 using ekrixi::core::U32;
 using ekrixi::core::U64;
@@ -213,7 +216,7 @@ TEST_CASE("packed points come back to within 1/16 of a block", "[crown]")
         const Point q = unpackCrownPoint(packCrownPoint(p));
         for (std::size_t axis = 0; axis < 3; ++axis)
         {
-            CHECK(std::abs(q.at(axis) - p.at(axis)) <= 1.0F / 32.0F + 1e-5F);
+            CHECK(std::abs(q.at(axis) - p.at(axis)) <= (1.0F / 32.0F) + 1e-5F);
         }
     }
 }
@@ -230,7 +233,8 @@ TEST_CASE("packed records decode to the crown", "[crown]")
     for (std::size_t i = 0; i < crown.branches.size(); ++i)
     {
         const BranchSegment& branch = crown.branches.at(i);
-        const U32* record = &branchWords.at(i * kBranchWords);
+        const auto record =
+            std::span(branchWords).subspan(i * kBranchWords, kBranchWords);
         CHECK(distance(unpackCrownPoint(record[0]), branch.start) < 0.1F);
         CHECK(distance(unpackCrownPoint(record[1]), branch.end) < 0.1F);
         CHECK(static_cast<F32>(record[2] & 255U) / 256.0F ==
@@ -241,7 +245,8 @@ TEST_CASE("packed records decode to the crown", "[crown]")
     for (std::size_t i = 0; i < crown.blobs.size(); ++i)
     {
         const LeafBlob& blob = crown.blobs.at(i);
-        const U32* record = &blobWords.at(i * kBlobWords);
+        const auto record =
+            std::span(blobWords).subspan(i * kBlobWords, kBlobWords);
         CHECK(distance(unpackCrownPoint(record[0]), blob.centre) < 0.1F);
         CHECK(static_cast<F32>(record[1] & 255U) / 32.0F ==
               Catch::Approx(blob.radius).margin(1.0 / 32.0));

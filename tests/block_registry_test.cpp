@@ -5,16 +5,16 @@
 
 #include "test_blocks.hpp"
 
+using ekrixi::content::BlockRegistry;
+using ekrixi::content::Face;
+using ekrixi::content::kAir;
 using ekrixi::test::TestBlocks;
-using ekrixi::world::BlockRegistry;
-using ekrixi::world::Face;
-using ekrixi::world::kAir;
 
 namespace
 {
 
-std::string textureOf(const BlockRegistry& registry, ekrixi::world::BlockId id,
-                      Face face)
+std::string textureOf(const BlockRegistry& registry,
+                      ekrixi::content::BlockId id, Face face)
 {
     return registry.textureNames().at(registry.faceLayer(id, face) - 1U);
 }
@@ -60,9 +60,9 @@ TEST_CASE("hexagonal blocks hide nothing and can be marked unbreakable",
     const TestBlocks blocks;
     const auto& registry = blocks.registry;
     CHECK(registry.shape(TestBlocks::kLog) ==
-          ekrixi::world::BlockShape::HexPrism);
+          ekrixi::content::BlockShape::HexPrism);
     CHECK(registry.shape(TestBlocks::kStone) ==
-          ekrixi::world::BlockShape::Cube);
+          ekrixi::content::BlockShape::Cube);
     CHECK_FALSE(registry.isOpaque(TestBlocks::kLog));
     // Not water-like: it is drawn with the opaque blocks and the player
     // can't walk through it.
@@ -81,8 +81,9 @@ TEST_CASE("a block can declare the textures of its crown", "[registry]")
     const auto& registry = blocks.registry;
     const auto crown = registry.crown(TestBlocks::kTreeLog);
     REQUIRE(crown.has_value());
-    CHECK(registry.textureNames().at(crown->bark - 1U) == "log_side");
-    CHECK(registry.textureNames().at(crown->leaves - 1U) == "leaves");
+    const auto layers = crown.value_or(BlockRegistry::CrownLayers{});
+    CHECK(registry.textureNames().at(layers.bark - 1U) == "log_side");
+    CHECK(registry.textureNames().at(layers.leaves - 1U) == "leaves");
     CHECK_FALSE(registry.crown(TestBlocks::kStone).has_value());
     CHECK_FALSE(registry.crown(kAir).has_value());
 }
@@ -91,7 +92,7 @@ TEST_CASE("props have a shape, a hint label and pickup rules", "[registry]")
 {
     const TestBlocks blocks;
     const auto& registry = blocks.registry;
-    using ekrixi::world::BlockShape;
+    using ekrixi::content::BlockShape;
 
     CHECK(registry.shape(TestBlocks::kPebble) == BlockShape::Pebble);
     CHECK(registry.shape(TestBlocks::kTallGrass) == BlockShape::Grass);

@@ -38,7 +38,7 @@ WarningsAsErrors: >
   bugprone-*,
   readability-identifier-naming
 
-HeaderFilterRegex: '.*/src/(core|render|app)/(src|include)/.*'
+HeaderFilterRegex: '.*/(engine|game)/[a-z_]+/(src|include)/.*'
 FormatStyle: file
 
 CheckOptions:

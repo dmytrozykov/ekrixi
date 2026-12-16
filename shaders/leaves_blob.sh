@@ -10,7 +10,7 @@
 #include "pull.sh"
 
 // Blobs of leaves on tree crowns, by vertex pulling. A record of b_pull is a
-// ball, as described at kBlobWords in world/tree_crown.hpp; keep the two in
+// ball, as described at kBlobWords in world_renderer/crown_packing.hpp; keep the two in
 // step. The ball is an octahedron with each of its 8 faces cut into 9
 // triangles (an octasphere): 72 triangles, 216 vertices, or 432 in the
 // wireframe view. Every point of the lattice is pushed onto a sphere, then in

@@ -5,11 +5,11 @@ $output v_texcoord0, v_color0, v_worldPos
 
 // Individual leaves on tree crowns, by vertex pulling: the "Mesh" leaf style.
 // A record of b_pull is the same blob record vs_leaves.sc draws as a ball (see
-// kBlobWords in world/tree_crown.hpp), but here it becomes LEAVES small, nearly
+// kBlobWords in world_renderer/crown_packing.hpp), but here it becomes LEAVES small, nearly
 // round leaves lying on and around the ball. Each leaf is a hexagon stretched
 // a little along one axis, a fan of 4 triangles: 12 vertices, or 24 in the
 // wireframe view. The leaves are seen from both sides, so the material doesn't
-// cull. Keep LEAVES in step with kFoliageLeaves in world/tree_crown.hpp.
+// cull. Keep LEAVES in step with kFoliageLeaves in world_renderer/crown_packing.hpp.
 //
 // Every number about a leaf comes from a hash of the blob's seed and the
 // leaf's index, so a crown looks the same on every frame and in every mesh.

@@ -13,9 +13,9 @@ namespace
 {
 
 // Tools hold one to a slot, as in the game.
-Inventory bag(const ekrixi::world::BlockRegistry& registry)
+Inventory bag(const ekrixi::content::BlockRegistry& registry)
 {
-    return Inventory([&registry](ekrixi::world::BlockId id)
+    return Inventory([&registry](ekrixi::content::BlockId id)
                      { return registry.maxStack(id); });
 }
 

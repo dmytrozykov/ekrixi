@@ -6,6 +6,7 @@
 
 #include "world/basic_generator.hpp"
 
+using namespace ekrixi::content;
 using namespace ekrixi::world;
 
 namespace
@@ -50,6 +51,32 @@ bool sameBlocks(const Chunk& a, const Chunk& b)
         }
     }
     return true;
+}
+
+// Whether the column around the origin holds any log block.
+bool hasLog(const BasicGenerator& generator)
+{
+    for (const auto& chunk : column(generator))
+    {
+        if (chunk->isUniform())
+        {
+            continue;
+        }
+        for (int y = 0; y < kChunkSize; ++y)
+        {
+            for (int z = 0; z < kChunkSize; ++z)
+            {
+                for (int x = 0; x < kChunkSize; ++x)
+                {
+                    if (chunk->get(x, y, z) == kBlocks.log)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
 }
 
 } // namespace
@@ -158,30 +185,6 @@ TEST_CASE("trees are the same however a column is made", "[generator][trees]")
 TEST_CASE("no trees without chance or without a log block",
           "[generator][trees]")
 {
-    const auto hasLog = [](const BasicGenerator& generator)
-    {
-        for (const auto& chunk : column(generator))
-        {
-            if (!chunk->isUniform())
-            {
-                for (int y = 0; y < kChunkSize; ++y)
-                {
-                    for (int z = 0; z < kChunkSize; ++z)
-                    {
-                        for (int x = 0; x < kChunkSize; ++x)
-                        {
-                            if (chunk->get(x, y, z) == kBlocks.log)
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return false;
-    };
-
     CHECK_FALSE(
         hasLog(BasicGenerator({.seed = 99, .treeChance = 0.0}, kBlocks)));
     BasicBlocks noLog = kBlocks;

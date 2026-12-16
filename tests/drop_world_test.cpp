@@ -13,7 +13,7 @@ using Catch::Matchers::WithinAbs;
 namespace
 {
 
-constexpr ekrixi::world::BlockId kDirt = 1;
+constexpr ekrixi::content::BlockId kDirt = 1;
 
 // Solid ground up to and including y = 0 (so its top is at y = 1), loaded for
 // -10 <= x, z <= 10.
@@ -29,7 +29,8 @@ Terrain flatGround(ekrixi::core::I32 x, ekrixi::core::I32 y,
 
 void run(DropWorld& drops, const TerrainQuery& terrain, float seconds)
 {
-    for (float t = 0.0F; t < seconds; t += 1.0F / 60.0F)
+    const long steps = std::lround(seconds * 60.0F);
+    for (long i = 0; i < steps; ++i)
     {
         drops.step(1.0F / 60.0F, terrain);
     }
@@ -74,7 +75,7 @@ TEST_CASE("an item keeps its rotation about Y and has the item size", "[drops]")
 TEST_CASE("breaking a block leaves one item", "[drops]")
 {
     DropWorld drops;
-    drops.spawnBreak(kDirt, {0, 3, 0});
+    drops.spawnBreak(kDirt, {.x = 0, .y = 3, .z = 0});
     CHECK(drops.itemCount() == 1);
     CHECK(drops.views().size() == 1);
 }
@@ -158,7 +159,7 @@ TEST_CASE("a full inventory leaves the item on the ground", "[drops]")
 TEST_CASE("clear removes everything and the world can be used again", "[drops]")
 {
     DropWorld drops;
-    drops.spawnBreak(kDirt, {0, 3, 0});
+    drops.spawnBreak(kDirt, {.x = 0, .y = 3, .z = 0});
     drops.step(1.0F / 60.0F, flatGround);
     drops.clear();
     CHECK(drops.views().empty());

@@ -9,8 +9,8 @@ using namespace ekrixi::gameplay;
 
 namespace
 {
-constexpr Cell kA{1, 2, 3};
-constexpr Cell kB{1, 2, 4};
+constexpr Cell kA{.x = 1, .y = 2, .z = 3};
+constexpr Cell kB{.x = 1, .y = 2, .z = 4};
 } // namespace
 
 TEST_CASE("a block breaks after kBreakSeconds of holding", "[break]")

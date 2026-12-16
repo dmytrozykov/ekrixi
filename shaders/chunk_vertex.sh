@@ -9,7 +9,7 @@
 // per quad (two triangles), or 12 in the wireframe view (the edges of those
 // triangles). This works out which corner of which quad gl_VertexID is.
 //
-// The record is described at kQuadWords in world/chunk_mesher.hpp. Keep the
+// The record is described at kQuadWords in world_renderer/chunk_mesher.hpp. Keep the
 // two in step, and the corner order and winding with what the mesher used to
 // emit: corners (u, v) = (0,0) (1,0) (1,1) (0,1), front faces clockwise
 // seen from outside.

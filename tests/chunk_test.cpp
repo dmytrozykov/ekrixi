@@ -5,6 +5,7 @@
 
 #include "world/chunk.hpp"
 
+using namespace ekrixi::content;
 using namespace ekrixi::world;
 
 TEST_CASE("world coordinates floor into chunks", "[chunk]")
