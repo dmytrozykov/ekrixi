@@ -4,6 +4,7 @@
 #include <ranges>
 
 #include <SDL3/SDL.h>
+#include <tracy/Tracy.hpp>
 
 #include "world_renderer/world_shaders.hpp"
 
@@ -87,6 +88,7 @@ void ChunkRenderer::setStreamBudgetMs(core::F64 ms)
 void ChunkRenderer::schedule(World& world, const bx::Vec3& viewer,
                              const ColumnPriority& priority)
 {
+    ZoneScopedN("ChunkRenderer::schedule");
     const auto unloaded = [&world](const auto& entry)
     {
         return !world.columnLoaded(entry.first.x, entry.first.z);
@@ -99,6 +101,7 @@ void ChunkRenderer::schedule(World& world, const bx::Vec3& viewer,
 
 void ChunkRenderer::uploadFinished(const World& world)
 {
+    ZoneScopedN("ChunkRenderer::uploadFinished");
     const core::U64 start = SDL_GetPerformanceCounter();
     // Taking in columns comes out of the same budget.
     const core::F64 left =
@@ -169,6 +172,8 @@ std::size_t ChunkRenderer::draw(render::Renderer& renderer,
                                 const render::Frustum& frustum,
                                 const bx::Vec3& viewer)
 {
+    ZoneScopedN("ChunkRenderer::draw");
+
     struct Visible
     {
         const ChunkMesh* mesh;

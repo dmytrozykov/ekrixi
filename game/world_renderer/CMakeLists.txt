@@ -20,7 +20,7 @@ target_include_directories(game_world_renderer PUBLIC include)
 # engine_render.
 target_link_libraries(game_world_renderer
     PUBLIC game_world engine_render
-    PRIVATE bgfx::bgfx)
+    PRIVATE bgfx::bgfx ekrixi_tracy)
 
 if(MSVC)
     target_compile_options(game_world_renderer PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <SDL3/SDL.h>
+#include <tracy/Tracy.hpp>
 
 namespace ekrixi::world_renderer
 {
@@ -200,6 +201,7 @@ void ChunkMeshQueue::meshAsync(const ChunkPos& position, ChunkSnapshot snapshot)
         [finished = m_finished, registry = m_registry, crown = m_crown,
          position, ticket, input = std::move(snapshot)]
         {
+            ZoneScopedN("mesh chunk");
             if (finished->cancelled())
             {
                 return;

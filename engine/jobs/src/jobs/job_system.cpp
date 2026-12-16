@@ -5,6 +5,8 @@
 #include <exception>
 #include <optional>
 
+#include <tracy/Tracy.hpp>
+
 namespace ekrixi::jobs
 {
 
@@ -16,7 +18,7 @@ JobSystem::JobSystem(const JobSystemConfig& config)
     {
         for (int i = 0; i < m_budget.workers; ++i)
         {
-            m_threads.emplace_back([this] { work(); });
+            m_threads.emplace_back([this, i] { work(i); });
         }
     }
     catch (...)
@@ -92,8 +94,11 @@ bool JobSystem::queuesEmpty() const
     return m_latency.empty() && m_throughput.empty();
 }
 
-void JobSystem::work()
+void JobSystem::work([[maybe_unused]] int index)
 {
+#ifdef TRACY_ENABLE
+    tracy::SetThreadName(("Worker " + std::to_string(index)).c_str());
+#endif
     std::unique_lock lock(m_mutex);
     while (true)
     {
@@ -118,6 +123,8 @@ void JobSystem::work()
         std::optional<std::string> error;
         try
         {
+            ZoneScopedN("job");
+            ZoneText(job.name.data(), job.name.size());
             job.body();
         }
         catch (const std::exception& e)

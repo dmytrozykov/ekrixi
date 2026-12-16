@@ -6,6 +6,7 @@
 
 #include <bx/math.h>
 #include <imgui.h>
+#include <tracy/Tracy.hpp>
 
 namespace ekrixi
 {
@@ -50,6 +51,7 @@ Game::Game(const Settings& settings)
 
 bool Game::onInit()
 {
+    ZoneScopedN("Game::onInit");
     applyScreenSettings();
 
     m_renderer = std::make_unique<render::Renderer>();
@@ -266,6 +268,7 @@ void Game::enterMainMenu()
 
 void Game::applyUiCommands()
 {
+    ZoneScopedN("Game::applyUiCommands");
     const auto navigate = [this](const Navigation& command)
     {
         m_pendingNavigation = command;
@@ -316,6 +319,7 @@ void Game::applyUiCommands()
 
 void Game::applyNavigation()
 {
+    ZoneScopedN("Game::applyNavigation");
     if (!m_pendingNavigation)
     {
         return;
@@ -378,6 +382,7 @@ void Game::logJobFailures()
 
 bool Game::updatePlayer(F32 dt)
 {
+    ZoneScopedN("Game::updatePlayer");
     player::Player& player = m_session.player();
     m_controller->updateMode(m_settings.flyMode, player);
     if (m_controller->flying())
@@ -401,6 +406,7 @@ bool Game::updatePlayer(F32 dt)
 
 void Game::updateGameplay(F32 dt, bool walked)
 {
+    ZoneScopedN("Game::updateGameplay");
     const player::Player& player = m_session.player();
     if (walked)
     {
@@ -423,6 +429,7 @@ void Game::updateGameplay(F32 dt, bool walked)
 
 void Game::updateStreaming()
 {
+    ZoneScopedN("Game::updateStreaming");
     world::World* world = m_session.world();
     if (world == nullptr)
     {
@@ -449,6 +456,7 @@ render::Frustum Game::viewFrustum() const
 
 void Game::generateWorld()
 {
+    ZoneScopedN("Game::generateWorld");
     // The old world's meshes live in the render system.
     m_session.end();
     m_worldRender->reset(m_setup.crown);
@@ -512,6 +520,7 @@ void Game::updateWater()
 
 void Game::applyScreenSettings()
 {
+    ZoneScopedN("Game::applyScreenSettings");
     SDL_Window* win = window();
     const int width = m_settings.width;
     const int height = m_settings.height;
@@ -546,6 +555,7 @@ void Game::applyScreenSettings()
 
 core::F64 Game::prepareRender()
 {
+    ZoneScopedN("Game::prepareRender");
     updateWater();
     m_worldRender->vegetation().setLeafStyle(m_settings.leafStyle);
     m_worldRender->chunks().setFaceCulling(m_settings.faceCulling);
@@ -563,6 +573,7 @@ core::F64 Game::prepareRender()
 
 void Game::renderWorld(const render::Frustum& frustum)
 {
+    ZoneScopedN("Game::renderWorld");
     m_worldRender->chunks().draw(*m_renderer, frustum,
                                  m_controller->camera().position());
     const gameplay::BreakProgress& breaking = m_interaction->breaking();
@@ -576,11 +587,13 @@ void Game::renderWorld(const render::Frustum& frustum)
 
 void Game::renderEffects()
 {
+    ZoneScopedN("Game::renderEffects");
     m_effects->draw(*m_renderer);
 }
 
 bool Game::renderUi()
 {
+    ZoneScopedN("Game::renderUi");
     const render::Camera& camera = m_controller->camera();
     world::World* world = m_session.world();
     bool generate = false;
@@ -623,7 +636,10 @@ void Game::onRender()
     // Everything but the world, up to handing the frame to bgfx; bgfx's own
     // submit is in its stats, and the wait for vsync is not work.
     m_timings.renderMs = msSince(start) - uploadMs;
-    m_renderer->endFrame();
+    {
+        ZoneNamedN(presentZone, "present", true);
+        m_renderer->endFrame();
+    }
 
     if (m_settings.vsync != m_renderer->vsync())
     {

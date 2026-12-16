@@ -11,7 +11,9 @@ add_library(game_world STATIC
 )
 
 target_include_directories(game_world PUBLIC include)
-target_link_libraries(game_world PUBLIC game_content engine_jobs bgfx::bx)
+target_link_libraries(game_world
+    PUBLIC game_content engine_jobs bgfx::bx
+    PRIVATE ekrixi_tracy)
 
 if(MSVC)
     target_compile_options(game_world PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)

@@ -21,6 +21,7 @@
     },
     "nlohmann-json",
     "rmlui",
-    "sdl3"
+    "sdl3",
+    "tracy"
   ]
 }

@@ -21,7 +21,7 @@ ctest --preset debug
 ```
 
 Other presets: `ci` (warnings are errors, what CI uses), `sanitize` (ASan+UBSan),
-`tsan` (ThreadSanitizer), `release`, `relwithdebinfo`, `ship`.
+`tsan` (ThreadSanitizer), `release`, `relwithdebinfo`, `profile` (Tracy), `ship`.
 
 ## Before commit
 

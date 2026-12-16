@@ -7,7 +7,7 @@ add_library(engine_jobs STATIC
 )
 
 target_include_directories(engine_jobs PUBLIC include)
-target_link_libraries(engine_jobs PUBLIC Threads::Threads)
+target_link_libraries(engine_jobs PUBLIC Threads::Threads PRIVATE ekrixi_tracy)
 
 if(MSVC)
     target_compile_options(engine_jobs PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)

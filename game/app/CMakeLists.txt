@@ -46,6 +46,7 @@ target_link_libraries(ekrixi PRIVATE
     engine_core
     nlohmann_json::nlohmann_json
     RmlUi::RmlUi
+    ekrixi_tracy
 )
 
 if(MSVC)
