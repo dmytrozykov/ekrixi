@@ -28,6 +28,10 @@ int distSq(int dx, int dz)
 // keeps the order of the jobs current when the viewer turns.
 constexpr int kColumnJobsPerWorker = 2;
 
+// A failed column is retried, as the cause may pass (out of memory), but not
+// forever: the generator may fail the same way every time.
+constexpr int kColumnAttempts = 3;
+
 ChunkPos columnKey(I32 x, I32 z)
 {
     return {.x = x, .y = 0, .z = z};
@@ -245,7 +249,9 @@ void World::update(const bx::Vec3& viewer, const ColumnPriority& priority)
     m_stats.chunks = m_chunks.size();
     m_stats.columns = m_columns.size();
     m_stats.columnsInFlight = static_cast<int>(m_generating.size());
-    m_stats.failedColumns = static_cast<int>(m_failedColumns.size());
+    m_stats.failedColumns = static_cast<int>(
+        std::ranges::count_if(m_columnFailures, [](const auto& entry)
+                              { return entry.second >= kColumnAttempts; }));
 }
 
 void World::shutdown()
@@ -288,12 +294,8 @@ bool World::spawnAreaIn(const ChunkPos& center) const
         columnKey(center.x, center.z), columnKey(center.x + 1, center.z),
         columnKey(center.x - 1, center.z), columnKey(center.x, center.z + 1),
         columnKey(center.x, center.z - 1)};
-    return std::ranges::all_of(area,
-                               [this](const ChunkPos& column)
-                               {
-                                   return m_columns.contains(column) ||
-                                          m_failedColumns.contains(column);
-                               });
+    return std::ranges::all_of(area, [this](const ChunkPos& column)
+                               { return m_columns.contains(column); });
 }
 
 void World::unloadFarColumns(const ChunkPos& center)
@@ -316,6 +318,14 @@ void World::unloadFarColumns(const ChunkPos& center)
         }
         it = m_columns.erase(it);
     }
+
+    // A column the viewer comes back to is tried again.
+    std::erase_if(m_columnFailures,
+                  [&center, keepSq](const auto& entry)
+                  {
+                      return distSq(entry.first.x - center.x,
+                                    entry.first.z - center.z) > keepSq;
+                  });
 }
 
 void World::generateColumnAsync(const ChunkPos& column)
@@ -370,6 +380,7 @@ void World::collectColumns(const ChunkPos& center)
             m_chunks.emplace(pos, std::move(chunk));
         }
         m_columns.insert(column.position);
+        m_columnFailures.erase(column.position);
         ++taken;
     }
     m_stats.generateMs = msSince(start);
@@ -385,7 +396,12 @@ void World::dropFailedColumns()
             ++it;
             continue;
         }
-        m_failedColumns.insert(it->first);
+        // Given up: in, but with no chunks. The neighbours are then meshed,
+        // and the hole stays solid like any block that isn't loaded.
+        if (++m_columnFailures[it->first] >= kColumnAttempts)
+        {
+            m_columns.insert(it->first);
+        }
         it = m_generating.erase(it);
     }
 }
@@ -401,8 +417,7 @@ void World::startGenerating(const ChunkPos& center,
     for (const ChunkPos& column :
          wantedColumns(center, m_config.viewRadius, 1, priority))
     {
-        if (m_columns.contains(column) || m_generating.contains(column) ||
-            m_failedColumns.contains(column))
+        if (m_columns.contains(column) || m_generating.contains(column))
         {
             continue;
         }

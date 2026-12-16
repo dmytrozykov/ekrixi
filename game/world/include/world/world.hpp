@@ -56,7 +56,7 @@ struct WorldStats
     std::size_t columns = 0;
     int pendingColumns = 0;     // wanted, not generating yet
     int columnsInFlight = 0;    // being generated on the workers
-    int failedColumns = 0;      // their generation threw; left unloaded
+    int failedColumns = 0;      // given up on; loaded without chunks
     int generatedColumns = 0;   // taken in this update
     core::F64 generateMs = 0.0; // main thread time taking in columns
     ChunkPos center;            // chunk the viewer is in
@@ -67,7 +67,7 @@ enum class WorldLoadState : std::uint8_t
 {
     NotStarted,   // constructed; no update() yet, so no jobs
     Initializing, // streaming; the viewer's column or a neighbour is not in yet
-    Ready,        // those 5 were all loaded (or failed) once; streaming goes on
+    Ready,        // those 5 were all loaded once; streaming goes on
     ShuttingDown, // shutdown() called: nothing loaded, jobs still in flight
     Stopped,      // nothing loaded and no job in flight
 };
@@ -119,6 +119,8 @@ public:
     // nullptr when that chunk is not loaded.
     [[nodiscard]] const Chunk* chunk(const ChunkPos& position) const;
 
+    // Also true for a column that was given up on after failing to generate,
+    // which has no chunks.
     [[nodiscard]] bool columnLoaded(core::I32 x, core::I32 z) const;
 
     // Copies the chunk at `position` and its neighbours, and marks it clean:
@@ -162,13 +164,13 @@ private:
     void unloadFarColumns(const ChunkPos& center);
     // Takes in the columns the workers finished.
     void collectColumns(const ChunkPos& center);
-    // Gives up on the columns whose job threw.
+    // Counts the jobs that threw, giving up on a column that keeps failing.
     void dropFailedColumns();
     // Starts jobs for the best candidates until the workers have enough queued.
     void startGenerating(const ChunkPos& center,
                          const ColumnPriority& priority);
     void generateColumnAsync(const ChunkPos& column);
-    // The viewer's column and its 4 neighbours are each loaded or failed.
+    // The viewer's column and its 4 neighbours are each loaded.
     [[nodiscard]] bool spawnAreaIn(const ChunkPos& center) const;
     // Forgets finished jobs and throws their results away.
     void drainJobs();
@@ -183,9 +185,8 @@ private:
     std::unordered_set<ChunkPos, ChunkPosHash> m_columns;
     // Columns being generated, as ChunkPos with y = 0.
     std::unordered_map<ChunkPos, jobs::JobHandle, ChunkPosHash> m_generating;
-    // Columns not to generate again: the generator is deterministic, so it
-    // would only fail the same way.
-    std::unordered_set<ChunkPos, ChunkPosHash> m_failedColumns;
+    // How often the job of a column has thrown, as ChunkPos with y = 0.
+    std::unordered_map<ChunkPos, int, ChunkPosHash> m_columnFailures;
     WorldStats m_stats;
     WorldLoadState m_state = WorldLoadState::NotStarted;
     // Shared with the jobs, which may outlive the world.

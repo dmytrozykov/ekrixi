@@ -4,6 +4,7 @@
 #include <future>
 #include <limits>
 #include <memory>
+#include <new>
 #include <stdexcept>
 #include <thread>
 #include <unordered_set>
@@ -72,6 +73,23 @@ public:
             throw std::runtime_error("no terrain here");
         }
     }
+};
+
+// Empty terrain that fails once, at (0, 0), as if out of memory.
+class FlakyGenerator : public WorldGenerator
+{
+public:
+    void generate(Chunk& chunk) const override
+    {
+        if (chunk.position().x == 0 && chunk.position().z == 0 &&
+            !m_failed.exchange(true))
+        {
+            throw std::bad_alloc();
+        }
+    }
+
+private:
+    mutable std::atomic<bool> m_failed = false;
 };
 
 // Waits until `done`, for jobs that waitIdle() cannot wait for because some
@@ -148,7 +166,8 @@ std::unique_ptr<World> gatedWorld(const TestBlocks& blocks, JobSystem& jobs,
 
 } // namespace
 
-TEST_CASE("a column that fails to generate is given up on", "[world][jobs]")
+TEST_CASE("a column that keeps failing to generate is given up on",
+          "[world][jobs]")
 {
     const TestBlocks blocks;
     JobSystem jobs;
@@ -156,20 +175,58 @@ TEST_CASE("a column that fails to generate is given up on", "[world][jobs]")
                 WorldConfig{.viewRadius = 1, .minChunkY = 0, .maxChunkY = 1});
     load(world);
 
-    CHECK_FALSE(world.columnLoaded(0, 0));
-    CHECK(world.columnLoaded(1, 0));
+    // Loaded without chunks, and solid.
+    CHECK(world.columnLoaded(0, 0));
+    CHECK(world.chunk({}) == nullptr);
+    CHECK(world.isSolid(0, 8, 0));
     CHECK(world.stats().failedColumns == 1);
     CHECK(world.loadState() == WorldLoadState::Ready);
 
-    world.update(kViewer);
+    // Its 4 neighbours are meshed all the same.
+    ChunkMeshQueue queue(blocks.registry, jobs);
+    queue.start(world, kViewer, {});
+    CHECK(queue.inFlight() == 4);
+
     jobs.waitIdle();
     world.update(kViewer);
     CHECK(world.stats().columnsInFlight == 0);
 
     const auto failures = jobs.takeFailures();
-    REQUIRE(failures.size() == 1);
+    REQUIRE(failures.size() == 3);
     CHECK(failures.front().job == "generate column (0, 0)");
     CHECK(failures.front().error == "no terrain here");
+}
+
+TEST_CASE("a column that fails once is generated again", "[world][jobs]")
+{
+    const TestBlocks blocks;
+    JobSystem jobs;
+    World world(blocks.registry, jobs, std::make_unique<FlakyGenerator>(),
+                WorldConfig{.viewRadius = 1, .minChunkY = 0, .maxChunkY = 1});
+    load(world);
+
+    CHECK(world.chunk({}) != nullptr);
+    CHECK(world.stats().failedColumns == 0);
+    CHECK(jobs.takeFailures().size() == 1);
+}
+
+TEST_CASE("a failed column is forgotten once the viewer leaves it",
+          "[world][jobs]")
+{
+    const TestBlocks blocks;
+    JobSystem jobs;
+    World world(blocks.registry, jobs, std::make_unique<FailingGenerator>(),
+                WorldConfig{.viewRadius = 1, .minChunkY = 0, .maxChunkY = 1});
+    load(world);
+    REQUIRE(jobs.takeFailures().size() == 3);
+
+    load(world, {}, {10000.0F, 8.0F, 0.0F});
+    CHECK_FALSE(world.columnLoaded(0, 0));
+    CHECK(world.stats().failedColumns == 0);
+
+    load(world);
+    CHECK(world.stats().failedColumns == 1);
+    CHECK(jobs.takeFailures().size() == 3);
 }
 
 TEST_CASE("finished meshes do not hold back new jobs", "[world][mesh]")
