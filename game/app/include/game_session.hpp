@@ -8,7 +8,7 @@
 #include "core/core.hpp"
 #include "gameplay/health.hpp"
 #include "gameplay/inventory.hpp"
-#include "jobs/job_pool.hpp"
+#include "jobs/job_system.hpp"
 #include "player/player.hpp"
 #include "world/world.hpp"
 #include "world/world_setup.hpp"
@@ -21,7 +21,7 @@ class GameSession
 {
 public:
     // `blocks`, `jobs` and `setup` must outlive the session.
-    GameSession(const content::BlockRegistry& blocks, jobs::JobPool& jobs,
+    GameSession(const content::BlockRegistry& blocks, jobs::JobSystem& jobs,
                 const world::WorldSetup& setup);
 
     // Replaces the world with a new one from the setup, empties the inventory
@@ -48,7 +48,7 @@ private:
     [[nodiscard]] std::array<core::F64, 3> findSpawn() const;
 
     const content::BlockRegistry* m_blocks;
-    jobs::JobPool* m_jobs;
+    jobs::JobSystem* m_jobs;
     const world::WorldSetup* m_setup;
     std::unique_ptr<world::World> m_world;
     player::Player m_player;

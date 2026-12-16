@@ -19,6 +19,11 @@ namespace ekrixi
 struct Settings;
 } // namespace ekrixi
 
+namespace ekrixi::jobs
+{
+class JobSystem;
+} // namespace ekrixi::jobs
+
 namespace ekrixi::world
 {
 class World;
@@ -62,7 +67,8 @@ public:
     [[nodiscard]] bool draw(render::Renderer& renderer,
                             const render::Camera& camera, world::World* world,
                             world_renderer::ChunkRenderer& chunks,
-                            Settings& settings, world::WorldSetup& setup,
+                            const jobs::JobSystem& jobs, Settings& settings,
+                            world::WorldSetup& setup,
                             const FrameTimings& timings);
 
 private:

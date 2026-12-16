@@ -11,7 +11,7 @@
 #include "debug/debug_overlay.hpp"
 #include "game_session.hpp"
 #include "interaction_system.hpp"
-#include "jobs/job_pool.hpp"
+#include "jobs/job_system.hpp"
 #include "player/player_controller.hpp"
 #include "render/render.hpp"
 #include "settings/settings.hpp"
@@ -77,6 +77,8 @@ private:
     // Streams the world around the camera and starts its generation and meshing
     // jobs.
     void updateStreaming();
+    // Logs the background jobs that threw since the last frame.
+    void logJobFailures();
     // Everything the draw calls need, GPU uploads included. Returns the
     // milliseconds spent uploading chunk meshes.
     core::F64 prepareRender();
@@ -112,7 +114,7 @@ private:
     Settings m_prevScreenSettings; // For detecting changes
     content::BlockRegistry m_blocks;
     // After m_blocks, which the jobs read.
-    jobs::JobPool m_jobs;
+    jobs::JobSystem m_jobs;
     world::WorldSetup m_setup;
     // After m_jobs and m_setup, which its world uses.
     GameSession m_session;

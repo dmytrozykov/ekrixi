@@ -46,7 +46,7 @@ Layering, lowest first; never depend upward. The engine never includes game code
 | Target | Path | Holds |
 |---|---|---|
 | `engine_core` | `engine/core` | types, window, application loop, input; no rendering |
-| `engine_jobs` | `engine/jobs` | the shared worker pool (`JobPool`) |
+| `engine_jobs` | `engine/jobs` | the shared worker threads (`JobSystem`) |
 | `engine_physics` | `engine/physics` | Jolt Physics (public) and its process-wide setup |
 | `engine_render` | `engine/render` | everything that talks to the graphics API |
 | `game_content` | `game/content` | block and item definitions, registries loaded from `assets/` |

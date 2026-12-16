@@ -41,8 +41,8 @@
         },
         {
             "name": "tsan",
-            "description": "ThreadSanitizer, to catch data races in the thread pool",
-            "inherits": "debug",
+            "description": "ThreadSanitizer, to catch data races between threads",
+            "inherits": "ci",
             "condition": {
                 "type": "notEquals",
                 "lhs": "${hostSystemName}",

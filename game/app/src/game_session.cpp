@@ -15,7 +15,7 @@ namespace ekrixi
 using core::F64;
 
 GameSession::GameSession(const content::BlockRegistry& blocks,
-                         jobs::JobPool& jobs, const world::WorldSetup& setup)
+                         jobs::JobSystem& jobs, const world::WorldSetup& setup)
     : m_blocks(&blocks),
       m_jobs(&jobs),
       m_setup(&setup),

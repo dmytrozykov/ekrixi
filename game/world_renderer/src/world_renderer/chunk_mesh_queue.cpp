@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -78,7 +79,7 @@ struct ChunkMeshQueue::Mesh
 };
 
 ChunkMeshQueue::ChunkMeshQueue(const BlockRegistry& registry,
-                               jobs::JobPool& jobs)
+                               jobs::JobSystem& jobs)
     : m_registry(&registry),
       m_jobs(&jobs),
       m_finished(std::make_shared<jobs::Outbox<Mesh>>())
@@ -98,6 +99,7 @@ void ChunkMeshQueue::reset(const TreeCrownParams& crown)
     m_crown = crown;
     m_meshing.clear();
     m_pending = 0;
+    m_failed = 0;
 }
 
 void ChunkMeshQueue::start(World& world, const bx::Vec3& viewer,
@@ -109,6 +111,23 @@ void ChunkMeshQueue::start(World& world, const bx::Vec3& viewer,
     // A chunk is meshed once its four side neighbours exist, so its borders
     // are culled against real terrain and never need redoing when more of the
     // world streams in.
+    // Only unfinished jobs keep a worker busy: a finished mesh waiting to be
+    // collected must not hold back the next job. A failed one never delivers a
+    // mesh, so its entry is dropped here.
+    std::size_t running = 0;
+    for (auto it = m_meshing.begin(); it != m_meshing.end();)
+    {
+        const jobs::JobHandle::State state = it->second.job.state();
+        if (state != jobs::JobHandle::State::Failed)
+        {
+            running += state == jobs::JobHandle::State::Pending ? 1U : 0U;
+            ++it;
+            continue;
+        }
+        ++m_failed;
+        it = m_meshing.erase(it);
+    }
+
     int pending = 0;
     for (const ChunkPos& column : wantedColumns(
              chunkContaining(viewer), world.viewRadius(), 0, priority))
@@ -134,7 +153,8 @@ void ChunkMeshQueue::start(World& world, const bx::Vec3& viewer,
             {
                 continue;
             }
-            if (m_meshing.size() >= capacity)
+            // The second limit holds when uploading is what falls behind.
+            if (running >= capacity || m_meshing.size() >= 2 * capacity)
             {
                 ++pending;
                 continue;
@@ -142,6 +162,7 @@ void ChunkMeshQueue::start(World& world, const bx::Vec3& viewer,
             if (auto snapshot = world.takeSnapshot(position))
             {
                 meshAsync(position, std::move(*snapshot));
+                ++running;
             }
         }
     }
@@ -151,11 +172,11 @@ void ChunkMeshQueue::start(World& world, const bx::Vec3& viewer,
 void ChunkMeshQueue::meshAsync(const ChunkPos& position, ChunkSnapshot snapshot)
 {
     const core::U64 ticket = m_nextTicket++;
-    m_meshing.emplace(position, ticket);
-
-    // No try/catch on purpose: the mesher throws only on std::bad_alloc or a
-    // bug, and a dropped job would leave its chunk "in flight" forever.
-    m_jobs->run(
+    jobs::JobHandle job = m_jobs->run(
+        "mesh chunk (" + std::to_string(position.x) + ", " +
+            std::to_string(position.y) + ", " + std::to_string(position.z) +
+            ")",
+        jobs::Workload::Latency,
         [finished = m_finished, registry = m_registry, crown = m_crown,
          position, ticket, input = std::move(snapshot)]
         {
@@ -179,8 +200,9 @@ void ChunkMeshQueue::meshAsync(const ChunkPos& position, ChunkSnapshot snapshot)
             finished->push({.position = position,
                             .ticket = ticket,
                             .data = std::move(data)});
-        },
-        jobs::JobPool::Priority::High);
+        });
+    m_meshing.emplace(position,
+                      Meshing{.ticket = ticket, .job = std::move(job)});
 }
 
 void ChunkMeshQueue::collect(core::U64 deadline, const Take& take)
@@ -193,7 +215,7 @@ void ChunkMeshQueue::collect(core::U64 deadline, const Take& take)
     {
         const Mesh& mesh = done.at(next);
         const auto job = m_meshing.find(mesh.position);
-        if (job == m_meshing.end() || job->second != mesh.ticket)
+        if (job == m_meshing.end() || job->second.ticket != mesh.ticket)
         {
             continue; // the chunk was unloaded in the meantime
         }

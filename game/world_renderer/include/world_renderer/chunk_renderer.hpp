@@ -8,7 +8,7 @@
 #include <bx/math.h>
 
 #include "content/block_registry.hpp"
-#include "jobs/job_pool.hpp"
+#include "jobs/job_system.hpp"
 #include "render/render.hpp"
 #include "world/chunk.hpp"
 #include "world/world.hpp"
@@ -30,6 +30,7 @@ struct WorldRenderStats
     int meshedChunks = 0;        // uploaded this frame
     int workers = 0;             // threads meshing and generating
     core::F64 meshMs = 0.0;      // main thread time uploading meshes
+    int failedMeshes = 0;        // meshing threw, since the world was made
 };
 
 // Turns a world into pictures: has its changed chunks meshed (ChunkMeshQueue),
@@ -43,7 +44,7 @@ class ChunkRenderer
 public:
     // All four must outlive the renderer, and `registry` the last job `jobs`
     // runs.
-    ChunkRenderer(const content::BlockRegistry& registry, jobs::JobPool& jobs,
+    ChunkRenderer(const content::BlockRegistry& registry, jobs::JobSystem& jobs,
                   WorldRenderResources& resources,
                   const VegetationRenderer& vegetation)
         : m_jobs(&jobs),
@@ -145,7 +146,7 @@ private:
     // Fills the GPU buffers of `mesh` with `data`; false if one fails.
     bool uploadMesh(ChunkMesh& mesh, const ChunkMeshData& data);
 
-    const jobs::JobPool* m_jobs;
+    const jobs::JobSystem* m_jobs;
     WorldRenderResources* m_resources;
     const VegetationRenderer* m_vegetation;
     ChunkMeshQueue m_queue;

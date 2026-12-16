@@ -1,13 +1,14 @@
 #include <chrono>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <thread>
 #include <unordered_set>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "jobs/job_pool.hpp"
+#include "jobs/job_system.hpp"
 #include "render/camera.hpp"
 #include "render/frustum.hpp"
 #include "test_blocks.hpp"
@@ -19,7 +20,7 @@ using namespace ekrixi::content;
 using namespace ekrixi::world;
 using namespace ekrixi::world_renderer;
 using ekrixi::core::U64;
-using ekrixi::jobs::JobPool;
+using ekrixi::jobs::JobSystem;
 using ekrixi::render::Camera;
 using ekrixi::render::Frustum;
 using ekrixi::test::TestBlocks;
@@ -30,13 +31,14 @@ namespace
 const bx::Vec3 kViewer{0.0F, 8.0F, 0.0F};
 constexpr U64 kNoDeadline = std::numeric_limits<U64>::max();
 
-std::unique_ptr<World> flatWorld(const TestBlocks& blocks, JobPool& jobs)
+std::unique_ptr<World> flatWorld(const TestBlocks& blocks, JobSystem& jobs,
+                                 int viewRadius = 1)
 {
     return std::make_unique<World>(
         blocks.registry, jobs,
         std::make_unique<FlatGenerator>(std::vector<FlatLayer>{
             {.block = blocks.registry.find("stone"), .thickness = 4}}),
-        WorldConfig{.viewRadius = 1, .minChunkY = 0, .maxChunkY = 1});
+        WorldConfig{.viewRadius = viewRadius, .minChunkY = 0, .maxChunkY = 1});
 }
 
 // Updates until every column around kViewer that is wanted has arrived.
@@ -55,13 +57,73 @@ void load(World& world, const ColumnPriority& priority = {})
     FAIL("the world did not load");
 }
 
+// Empty terrain, except that the column at (0, 0) cannot be generated.
+class FailingGenerator : public WorldGenerator
+{
+public:
+    void generate(Chunk& chunk) const override
+    {
+        if (chunk.position().x == 0 && chunk.position().z == 0)
+        {
+            throw std::runtime_error("no terrain here");
+        }
+    }
+};
+
 } // namespace
+
+TEST_CASE("a column that fails to generate is given up on", "[world][jobs]")
+{
+    const TestBlocks blocks;
+    JobSystem jobs;
+    World world(blocks.registry, jobs, std::make_unique<FailingGenerator>(),
+                WorldConfig{.viewRadius = 1, .minChunkY = 0, .maxChunkY = 1});
+    load(world);
+
+    CHECK_FALSE(world.columnLoaded(0, 0));
+    CHECK(world.columnLoaded(1, 0));
+    CHECK(world.stats().failedColumns == 1);
+
+    world.update(kViewer);
+    jobs.waitIdle();
+    world.update(kViewer);
+    CHECK(world.stats().columnsInFlight == 0);
+
+    const auto failures = jobs.takeFailures();
+    REQUIRE(failures.size() == 1);
+    CHECK(failures.front().job == "generate column (0, 0)");
+    CHECK(failures.front().error == "no terrain here");
+}
+
+TEST_CASE("finished meshes do not hold back new jobs", "[world][mesh]")
+{
+    const TestBlocks blocks;
+    // One worker: eight meshing jobs at once.
+    JobSystem jobs({.workerThreads = 1});
+    const std::unique_ptr<World> world = flatWorld(blocks, jobs, 3);
+    ChunkMeshQueue queue(blocks.registry, jobs);
+    load(*world);
+
+    queue.start(*world, kViewer, {});
+    REQUIRE(queue.inFlight() == 8);
+    jobs.waitIdle();
+
+    // Nothing has been collected, but the workers are free again.
+    queue.start(*world, kViewer, {});
+    CHECK(queue.inFlight() == 16);
+    jobs.waitIdle();
+
+    // Twice the capacity waiting to be collected is as far as it goes.
+    queue.start(*world, kViewer, {});
+    CHECK(queue.inFlight() == 16);
+    CHECK(queue.pending() > 0);
+}
 
 TEST_CASE("a world's chunks are meshed, remeshed on edits and forgotten",
           "[world][mesh]")
 {
     const TestBlocks blocks;
-    JobPool jobs;
+    JobSystem jobs;
     const std::unique_ptr<World> owned = flatWorld(blocks, jobs);
     World& world = *owned;
     ChunkMeshQueue queue(blocks.registry, jobs);
@@ -113,7 +175,7 @@ TEST_CASE("a column is meshed only once its four neighbours exist",
           "[world][mesh]")
 {
     const TestBlocks blocks;
-    JobPool jobs;
+    JobSystem jobs;
     const std::unique_ptr<World> world = flatWorld(blocks, jobs);
     ChunkMeshQueue queue(blocks.registry, jobs);
 
@@ -128,7 +190,7 @@ TEST_CASE("finished meshes are taken within the deadline or thrown away",
           "[world][mesh]")
 {
     const TestBlocks blocks;
-    auto jobs = std::make_unique<JobPool>();
+    auto jobs = std::make_unique<JobSystem>();
     const std::unique_ptr<World> world = flatWorld(blocks, *jobs);
     ChunkMeshQueue queue(blocks.registry, *jobs);
     load(*world);
@@ -176,7 +238,7 @@ TEST_CASE("visible columns come first and far ones behind are not wanted",
           "[world][mesh]")
 {
     const TestBlocks blocks;
-    JobPool jobs;
+    JobSystem jobs;
     const std::unique_ptr<World> world = flatWorld(blocks, jobs);
     // At (0, 0, -4), looking down +Z.
     const Camera camera;

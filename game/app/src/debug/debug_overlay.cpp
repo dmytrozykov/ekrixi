@@ -20,6 +20,7 @@
 #include <bx/math.h>
 #include <imgui.h>
 
+#include "jobs/job_system.hpp"
 #include "render/render.hpp"
 #include "settings/settings.hpp"
 #include "world/world.hpp"
@@ -263,8 +264,8 @@ bool DebugOverlay::worldTab(world::WorldSetup& setup, bool hasWorld)
 bool DebugOverlay::draw(render::Renderer& renderer,
                         const render::Camera& camera, world::World* world,
                         world_renderer::ChunkRenderer& chunks,
-                        Settings& settings, world::WorldSetup& setup,
-                        const FrameTimings& timings)
+                        const jobs::JobSystem& jobs, Settings& settings,
+                        world::WorldSetup& setup, const FrameTimings& timings)
 {
     bool generate = false;
     // Restart smoothing when vsync changes, as the frame rate jumps.
@@ -434,8 +435,14 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                     rs.pendingMeshes);
         ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
                     rs.meshedChunks);
-        ImGui::Text("In flight: %d columns, %d meshes (%d workers)",
-                    ws.columnsInFlight, rs.meshesInFlight, rs.workers);
+        ImGui::Text("In flight: %d columns, %d meshes", ws.columnsInFlight,
+                    rs.meshesInFlight);
+        const jobs::CpuBudget& cpus = jobs.budget();
+        ImGui::Text("Workers: %d (%d usable CPUs, %d reserved)", cpus.workers,
+                    cpus.usable, cpus.reserved);
+        ImGui::Text("Failed: %d columns, %d meshes (%llu jobs)",
+                    ws.failedColumns, rs.failedMeshes,
+                    static_cast<unsigned long long>(jobs.failedTotal()));
         if (world != nullptr)
         {
             auto streamBudget = static_cast<float>(chunks.streamBudgetMs());

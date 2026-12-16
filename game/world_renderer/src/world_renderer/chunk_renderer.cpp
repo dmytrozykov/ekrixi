@@ -131,6 +131,7 @@ void ChunkRenderer::uploadFinished(const World& world)
     m_stats.workers = m_jobs->workers();
     m_stats.pendingMeshes = m_queue.pending();
     m_stats.meshesInFlight = static_cast<int>(m_queue.inFlight());
+    m_stats.failedMeshes = m_queue.failed();
 }
 
 void ChunkRenderer::upload(const ChunkPos& position, const ChunkMeshData& data)

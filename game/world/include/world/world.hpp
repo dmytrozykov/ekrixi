@@ -13,7 +13,7 @@
 
 #include "content/block_registry.hpp"
 #include "core/core.hpp"
-#include "jobs/job_pool.hpp"
+#include "jobs/job_system.hpp"
 #include "jobs/outbox.hpp"
 #include "world/chunk.hpp"
 #include "world/world_generator.hpp"
@@ -55,6 +55,7 @@ struct WorldStats
     std::size_t columns = 0;
     int pendingColumns = 0;     // wanted, not generating yet
     int columnsInFlight = 0;    // being generated on the workers
+    int failedColumns = 0;      // their generation threw; left unloaded
     int generatedColumns = 0;   // taken in this update
     core::F64 generateMs = 0.0; // main thread time taking in columns
     ChunkPos center;            // chunk the viewer is in
@@ -64,10 +65,10 @@ struct WorldStats
 // WorldGenerator as the viewer moves and drops them when it moves away. A
 // column is every chunk at one (x, z); columns are the unit of loading.
 //
-// Columns are generated on a JobPool. The thread that calls update() (and every
-// other member) owns the chunks; workers hand back finished columns through a
-// queue, and others only ever get snapshots, so no chunk is read by a worker
-// while the world changes it.
+// Columns are generated on a JobSystem. The thread that calls update() (and
+// every other member) owns the chunks; workers hand back finished columns
+// through a queue, and others only ever get snapshots, so no chunk is read by a
+// worker while the world changes it.
 //
 // Generated terrain is not saved: an unloaded column comes back from the
 // generator when the viewer returns, so edits made with setBlock() are lost
@@ -76,7 +77,7 @@ class World
 {
 public:
     // `registry` and `jobs` must outlive the world.
-    World(const content::BlockRegistry& registry, jobs::JobPool& jobs,
+    World(const content::BlockRegistry& registry, jobs::JobSystem& jobs,
           std::unique_ptr<WorldGenerator> generator, WorldConfig config = {});
 
     // Jobs still queued do nothing.
@@ -138,13 +139,15 @@ private:
     void unloadFarColumns(const ChunkPos& center);
     // Takes in the columns the workers finished.
     void collectColumns(const ChunkPos& center);
+    // Gives up on the columns whose job threw.
+    void dropFailedColumns();
     // Starts jobs for the best candidates until the workers have enough queued.
     void startGenerating(const ChunkPos& center,
                          const ColumnPriority& priority);
     void generateColumnAsync(const ChunkPos& column);
 
     const content::BlockRegistry* m_registry;
-    jobs::JobPool* m_jobs;
+    jobs::JobSystem* m_jobs;
     std::shared_ptr<const WorldGenerator> m_generator;
     WorldConfig m_config;
 
@@ -152,7 +155,10 @@ private:
     // Loaded columns, as ChunkPos with y = 0.
     std::unordered_set<ChunkPos, ChunkPosHash> m_columns;
     // Columns being generated, as ChunkPos with y = 0.
-    std::unordered_set<ChunkPos, ChunkPosHash> m_generating;
+    std::unordered_map<ChunkPos, jobs::JobHandle, ChunkPosHash> m_generating;
+    // Columns not to generate again: the generator is deterministic, so it
+    // would only fail the same way.
+    std::unordered_set<ChunkPos, ChunkPosHash> m_failedColumns;
     WorldStats m_stats;
     // Shared with the jobs, which may outlive the world.
     std::shared_ptr<jobs::Outbox<Column>> m_finished;

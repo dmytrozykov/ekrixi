@@ -43,6 +43,7 @@ Game::Game(const Settings& settings)
       }),
       m_settings(settings),
       m_prevScreenSettings(m_settings),
+      m_jobs({.workerThreads = settings.workerThreads}),
       m_session(m_blocks, m_jobs, m_setup)
 {
 }
@@ -363,6 +364,16 @@ void Game::onUpdate(F32 dt)
     const core::U64 streamStart = SDL_GetPerformanceCounter();
     updateStreaming();
     m_timings.worldMs = msSince(streamStart);
+    logJobFailures();
+}
+
+void Game::logJobFailures()
+{
+    for (const jobs::JobFailure& failure : m_jobs.takeFailures())
+    {
+        SDL_Log("Job '%s' failed: %s", failure.job.c_str(),
+                failure.error.c_str());
+    }
 }
 
 bool Game::updatePlayer(F32 dt)
@@ -577,8 +588,8 @@ bool Game::renderUi()
     if (m_showDebug)
     {
         generate = m_debugOverlay.draw(*m_renderer, camera, world,
-                                       m_worldRender->chunks(), m_settings,
-                                       m_setup, m_timings);
+                                       m_worldRender->chunks(), m_jobs,
+                                       m_settings, m_setup, m_timings);
     }
 #endif
 

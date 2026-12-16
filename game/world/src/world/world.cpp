@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -86,7 +87,7 @@ struct World::Column
     std::vector<std::unique_ptr<Chunk>> chunks;
 };
 
-World::World(const BlockRegistry& registry, jobs::JobPool& jobs,
+World::World(const BlockRegistry& registry, jobs::JobSystem& jobs,
              std::unique_ptr<WorldGenerator> generator, WorldConfig config)
     : m_registry(&registry),
       m_jobs(&jobs),
@@ -221,12 +222,14 @@ void World::update(const bx::Vec3& viewer, const ColumnPriority& priority)
 
     unloadFarColumns(center);
     collectColumns(center);
+    dropFailedColumns();
     startGenerating(center, priority);
 
     m_stats.center = center;
     m_stats.chunks = m_chunks.size();
     m_stats.columns = m_columns.size();
     m_stats.columnsInFlight = static_cast<int>(m_generating.size());
+    m_stats.failedColumns = static_cast<int>(m_failedColumns.size());
 }
 
 void World::unloadFarColumns(const ChunkPos& center)
@@ -253,13 +256,12 @@ void World::unloadFarColumns(const ChunkPos& center)
 
 void World::generateColumnAsync(const ChunkPos& column)
 {
-    m_generating.insert(column);
-
     const I32 minY = m_config.minChunkY;
     const I32 maxY = m_config.maxChunkY;
-    // No try/catch on purpose: the generator throws only on std::bad_alloc or
-    // a bug, and a dropped job would leave its column "in flight" forever.
-    m_jobs->run(
+    jobs::JobHandle job = m_jobs->run(
+        "generate column (" + std::to_string(column.x) + ", " +
+            std::to_string(column.z) + ")",
+        jobs::Workload::Throughput,
         [finished = m_finished, generator = m_generator, column, minY, maxY]
         {
             if (finished->cancelled())
@@ -277,8 +279,8 @@ void World::generateColumnAsync(const ChunkPos& column)
             generator->generateColumn(raw);
 
             finished->push(std::move(result));
-        },
-        jobs::JobPool::Priority::Normal);
+        });
+    m_generating.emplace(column, std::move(job));
 }
 
 void World::collectColumns(const ChunkPos& center)
@@ -310,6 +312,20 @@ void World::collectColumns(const ChunkPos& center)
     m_stats.generatedColumns = taken;
 }
 
+void World::dropFailedColumns()
+{
+    for (auto it = m_generating.begin(); it != m_generating.end();)
+    {
+        if (it->second.state() != jobs::JobHandle::State::Failed)
+        {
+            ++it;
+            continue;
+        }
+        m_failedColumns.insert(it->first);
+        it = m_generating.erase(it);
+    }
+}
+
 void World::startGenerating(const ChunkPos& center,
                             const ColumnPriority& priority)
 {
@@ -321,7 +337,8 @@ void World::startGenerating(const ChunkPos& center,
     for (const ChunkPos& column :
          wantedColumns(center, m_config.viewRadius, 1, priority))
     {
-        if (m_columns.contains(column) || m_generating.contains(column))
+        if (m_columns.contains(column) || m_generating.contains(column) ||
+            m_failedColumns.contains(column))
         {
             continue;
         }
