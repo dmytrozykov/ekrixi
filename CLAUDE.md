@@ -38,3 +38,16 @@ CI also runs clang-tidy 21 with warnings as errors on `src/`. Style comes from
 - Never commit (or push) unless the user explicitly tells you to.
 - Never run the application (screenshot testing, smoke runs, anything that launches it) unless the user explicitly tells you to. Build and `ctest` are fine.
 - Commit messages are a single short line. No body and no `Co-Authored-By` trailer.
+- Execute exactly the requested task. Do not expand scope.
+- Prefer the smallest correct implementation.
+- Do not introduce speculative abstractions or features.
+- Do not investigate unrelated code.
+- Do not produce plans unless the task requires one.
+- Do not narrate routine operations.
+- Keep responses short and factual.
+- Do not repeat information already established.
+- Ask questions only when blocked by material ambiguity.
+- Stop when the requested acceptance criteria are satisfied.
+- Before starting any task, check available skills for applicable instructions.
+- Do not merely rely on a skill's description; load and follow its full instructions.
+- If multiple skills apply, follow all of them.
