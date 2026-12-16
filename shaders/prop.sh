@@ -17,6 +17,11 @@
 //
 // Define PROP_TRIANGLES before including this.
 
+// x and y as in lod_fade.sh; z: the distance in blocks beyond which a prop has
+// the simpler shape. Each prop is drawn by one of the two shaders only, picked
+// by the distance to its own block, so the choice does not depend on chunks.
+uniform vec4 u_fade;
+
 #define PROP_TAU 6.2831853
 #define PROP_HEX_STEP 1.0471976
 
@@ -202,7 +207,17 @@ void main()
     }
 
     vec3 position = origin + local;
-    gl_Position = mul(u_modelViewProj, vec4(position, 1.0));
+    vec3 camera = mul(u_invView, vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vec3 centre = mul(u_model[0], vec4(origin + vec3(0.5, 0.0, 0.5), 1.0)).xyz;
+    bool isFar = length(centre - camera) > u_fade.z;
+#if PROP_TRIANGLES == 4
+    bool drawn = isFar;
+#else
+    bool drawn = !isFar;
+#endif
+    // A prop the other shader draws is moved out of the clip volume whole.
+    gl_Position = drawn ? mul(u_modelViewProj, vec4(position, 1.0))
+                        : vec4(2.0, 2.0, 2.0, 1.0);
     v_texcoord0 = vec3(local.x * 2.0 + local.y * 3.0, local.z * 2.0 + local.y * 3.0, layer);
     v_color0 = vec4(shade, shade, shade, 1.0);
     v_worldPos = mul(u_model[0], vec4(position, 1.0)).xyz;

@@ -46,9 +46,9 @@ struct LodSettings
 // "Vegetation": tall grass, like the item distances above.
 struct VegetationLodSettings
 {
-    float lowDistance = 12.0F;
-    float fadeStart = 24.0F;
-    float fadeEnd = 40.0F;
+    float lowDistance = 24.0F;
+    float fadeStart = 48.0F;
+    float fadeEnd = 80.0F;
 
     [[nodiscard]] bool operator==(const VegetationLodSettings&) const = default;
 };

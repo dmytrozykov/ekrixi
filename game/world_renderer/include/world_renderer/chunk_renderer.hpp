@@ -170,6 +170,7 @@ private:
         render::Mat4 model;
         core::F32 distance = 0.0F; // squared, from the viewer to the centre
         core::F32 nearest = 0.0F;  // squared, to the nearest point
+        core::F32 farthest = 0.0F; // squared, to the farthest point
         core::U8 seen = 0;         // faces the viewer can see, see Face
         core::U8 skirts = 0;       // faces that need skirts
     };

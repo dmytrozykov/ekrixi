@@ -94,11 +94,13 @@ void ChunkRenderer::setLod(const LodSettings& lod,
 {
     m_lod = lod;
     m_vegetationLod = vegetation;
-    const render::Vec4 items = {
-        .x = lod.itemFadeStart, .y = lod.itemFadeEnd, .z = 0.0F, .w = 0.0F};
+    const render::Vec4 items = {.x = lod.itemFadeStart,
+                                .y = lod.itemFadeEnd,
+                                .z = lod.itemLowDistance,
+                                .w = 0.0F};
     const render::Vec4 grass = {.x = vegetation.fadeStart,
                                 .y = vegetation.fadeEnd,
-                                .z = 0.0F,
+                                .z = vegetation.lowDistance,
                                 .w = 0.0F};
     m_propMaterial.setVector("u_fade", items);
     m_propLowMaterial.setVector("u_fade", items);
@@ -290,10 +292,14 @@ void ChunkRenderer::collectVisible(const render::Frustum& frustum,
         const F32 nx = std::max(std::abs(dx) - half, 0.0F);
         const F32 ny = std::max(std::abs(dy) - half, 0.0F);
         const F32 nz = std::max(std::abs(dz) - half, 0.0F);
+        const F32 fx = std::abs(dx) + half;
+        const F32 fy = std::abs(dy) + half;
+        const F32 fz = std::abs(dz) + half;
         m_visible.push_back(
             {&mesh, render::Mat4::translation(min.x, min.y, min.z),
              (dx * dx) + (dy * dy) + (dz * dz),
              (nx * nx) + (ny * ny) + (nz * nz),
+             (fx * fx) + (fy * fy) + (fz * fz),
              m_faceCulling
                  ? facesSeenFrom(position, viewer.x, viewer.y, viewer.z)
                  : kAllSeen,
@@ -358,13 +364,15 @@ void ChunkRenderer::drawProps(render::Renderer& renderer,
                               const render::Material& full,
                               const render::Material& low) const
 {
-    // Each chunk's props in full, simplified or not at all, by its distance.
+    // Each prop is in full or simplified by its own distance (see prop.sh), so
+    // a chunk that spans lowDistance is drawn by both shaders.
+    const F32 lowSq = lowDistance * lowDistance;
     for (const bool simple : {false, true})
     {
         for (const Visible& chunk : m_visible)
         {
             if (chunk.nearest <= fadeEnd * fadeEnd &&
-                (chunk.distance > lowDistance * lowDistance) == simple)
+                (simple ? chunk.farthest > lowSq : chunk.nearest <= lowSq))
             {
                 renderer.drawPulled(chunk.mesh->*stream,
                                     simple ? kPropLowLayout : kPropLayout,

@@ -138,11 +138,11 @@ vegetationPreset(DetailQuality quality)
     switch (quality)
     {
     case DetailQuality::Low:
-        return {.lowDistance = 8.0F, .fadeStart = 16.0F, .fadeEnd = 24.0F};
+        return {.lowDistance = 16.0F, .fadeStart = 32.0F, .fadeEnd = 48.0F};
     case DetailQuality::High:
-        return {.lowDistance = 16.0F, .fadeStart = 32.0F, .fadeEnd = 56.0F};
+        return {.lowDistance = 32.0F, .fadeStart = 64.0F, .fadeEnd = 112.0F};
     case DetailQuality::VeryHigh:
-        return {.lowDistance = 24.0F, .fadeStart = 48.0F, .fadeEnd = 80.0F};
+        return {.lowDistance = 48.0F, .fadeStart = 96.0F, .fadeEnd = 160.0F};
     case DetailQuality::Medium:
         break;
     }
