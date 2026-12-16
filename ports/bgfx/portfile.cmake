@@ -1,6 +1,6 @@
 # Overlay of vcpkg's bgfx port (external/vcpkg/ports/bgfx) that adds
-# vulkan-mailbox-without-vsync.patch and the profiler feature. Keep the rest in
-# step with upstream when the vcpkg baseline moves.
+# vulkan-mailbox-without-vsync.patch, the metal-*.patch fixes and the profiler
+# feature. Keep the rest in step with upstream when the vcpkg baseline moves.
 
 if(VCPKG_TARGET_IS_WINDOWS)
   vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
@@ -19,6 +19,8 @@ vcpkg_extract_source_archive(
   PATCHES
     fix-dependencies.patch
     vulkan-mailbox-without-vsync.patch
+    metal-buffer-update-offset.patch
+    metal-vertex-count-draws.patch
 )
 file(REMOVE_RECURSE
   "${SOURCE_PATH}/bgfx/3rdparty/dear-imgui"

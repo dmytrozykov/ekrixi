@@ -1,0 +1,86 @@
+diff --git a/bgfx/src/renderer_mtl.mm b/bgfx/src/renderer_mtl.mm
+index 3163d62..79826e0 100644
+--- a/bgfx/src/renderer_mtl.mm
++++ b/bgfx/src/renderer_mtl.mm
+@@ -4999,37 +4999,42 @@ static void setTimestamp(void* _data)
+ 
+ 					uint32_t numVertices = draw.m_numVertices;
+ 					uint8_t  numStreams  = 0;
+-					for (uint32_t idx = 0, streamMask = draw.m_streamMask
+-						; 0 != streamMask
+-						; streamMask >>= 1, idx += 1, ++numStreams
+-						)
++					// setVertexCount() marks a draw without vertex buffers with
++					// a mask of UINT8_MAX; its streams hold no valid handles.
++					if (UINT8_MAX != draw.m_streamMask)
+ 					{
+-						const uint32_t ntz = bx::uint32_cnttz(streamMask);
+-						streamMask >>= ntz;
+-						idx         += ntz;
+-
+-						currentState.m_stream[idx].m_layoutHandle   = draw.m_stream[idx].m_layoutHandle;
+-						currentState.m_stream[idx].m_handle         = draw.m_stream[idx].m_handle;
+-						currentState.m_stream[idx].m_startVertex    = draw.m_stream[idx].m_startVertex;
+-
+-						const uint16_t handle = draw.m_stream[idx].m_handle.idx;
+-						const VertexBufferMtl& vb = m_vertexBuffers[handle];
+-						const uint16_t decl = isValid(draw.m_stream[idx].m_layoutHandle)
+-							? draw.m_stream[idx].m_layoutHandle.idx
+-							: vb.m_layoutHandle.idx;
+-						const VertexLayout& layout = m_vertexLayouts[decl];
+-						const uint32_t stride = layout.m_stride;
+-
+-						layouts[numStreams] = &layout;
+-
+-						numVertices = bx::uint32_min(UINT32_MAX == draw.m_numVertices
+-							? vb.m_size/stride
+-							: draw.m_numVertices
+-							, numVertices
+-							);
+-						const uint32_t offset = draw.m_stream[idx].m_startVertex * stride;
++						for (uint32_t idx = 0, streamMask = draw.m_streamMask
++							; 0 != streamMask
++							; streamMask >>= 1, idx += 1, ++numStreams
++							)
++						{
++							const uint32_t ntz = bx::uint32_cnttz(streamMask);
++							streamMask >>= ntz;
++							idx         += ntz;
++
++							currentState.m_stream[idx].m_layoutHandle   = draw.m_stream[idx].m_layoutHandle;
++							currentState.m_stream[idx].m_handle         = draw.m_stream[idx].m_handle;
++							currentState.m_stream[idx].m_startVertex    = draw.m_stream[idx].m_startVertex;
++
++							const uint16_t handle = draw.m_stream[idx].m_handle.idx;
++							const VertexBufferMtl& vb = m_vertexBuffers[handle];
++							const uint16_t decl = isValid(draw.m_stream[idx].m_layoutHandle)
++								? draw.m_stream[idx].m_layoutHandle.idx
++								: vb.m_layoutHandle.idx;
++							const VertexLayout& layout = m_vertexLayouts[decl];
++							const uint32_t stride = layout.m_stride;
++
++							layouts[numStreams] = &layout;
++
++							numVertices = bx::uint32_min(UINT32_MAX == draw.m_numVertices
++								? vb.m_size/stride
++								: draw.m_numVertices
++								, numVertices
++								);
++							const uint32_t offset = draw.m_stream[idx].m_startVertex * stride;
+ 
+-						rce.setVertexBuffer(vb.m_ptr, offset, idx+1);
++							rce.setVertexBuffer(vb.m_ptr, offset, idx+1);
++						}
+ 					}
+ 
+ 					if (!isValid(currentProgram) )
+@@ -5040,7 +5045,8 @@ static void setTimestamp(void* _data)
+ 					{
+ 						currentPso = NULL;
+ 
+-						if (0 < numStreams)
++						if (0 < numStreams
++						||  UINT8_MAX == draw.m_streamMask)
+ 						{
+ 							currentPso = getPipelineState(
+ 								  newFlags
