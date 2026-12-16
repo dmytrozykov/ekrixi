@@ -109,6 +109,8 @@ private:
     };
 
     void work();
+    // Lets the workers empty the queues, then joins them.
+    void stop();
     // Whether a worker may take a job now. Needs m_mutex.
     [[nodiscard]] bool runnable() const;
     // Needs m_mutex.

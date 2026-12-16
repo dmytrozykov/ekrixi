@@ -12,13 +12,28 @@ JobSystem::JobSystem(const JobSystemConfig& config)
     : m_budget(planWorkers(detectCpu(), config.workerThreads))
 {
     m_threads.reserve(static_cast<std::size_t>(m_budget.workers));
-    for (int i = 0; i < m_budget.workers; ++i)
+    try
     {
-        m_threads.emplace_back([this] { work(); });
+        for (int i = 0; i < m_budget.workers; ++i)
+        {
+            m_threads.emplace_back([this] { work(); });
+        }
+    }
+    catch (...)
+    {
+        // The destructor will not run, and destroying a joinable thread
+        // terminates the process.
+        stop();
+        throw;
     }
 }
 
 JobSystem::~JobSystem()
+{
+    stop();
+}
+
+void JobSystem::stop()
 {
     {
         const std::scoped_lock lock(m_mutex);
