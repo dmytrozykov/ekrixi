@@ -1,6 +1,6 @@
 # Overlay of vcpkg's bgfx port (external/vcpkg/ports/bgfx) that adds
-# vulkan-mailbox-without-vsync.patch. Keep the rest in step with upstream when
-# the vcpkg baseline moves.
+# vulkan-mailbox-without-vsync.patch and the profiler feature. Keep the rest in
+# step with upstream when the vcpkg baseline moves.
 
 if(VCPKG_TARGET_IS_WINDOWS)
   vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
@@ -40,6 +40,11 @@ vcpkg_check_features(
     tools         BGFX_BUILD_TOOLS
     multithreaded BGFX_CONFIG_MULTITHREADED
 )
+
+if("profiler" IN_LIST FEATURES)
+  list(APPEND FEATURE_OPTIONS
+    "-DCMAKE_PROJECT_INCLUDE=${CMAKE_CURRENT_LIST_DIR}/profiler.cmake")
+endif()
 
 if(VCPKG_LIBRARY_LINKAGE STREQUAL dynamic)
   set(BGFX_LIBRARY_TYPE "SHARED")

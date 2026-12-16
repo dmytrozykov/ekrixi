@@ -12,6 +12,7 @@
 
 #include "render/imgui_backend.hpp"
 #include "render/native_window.hpp"
+#include "render/profiler_callback.hpp"
 #include "render/rml_renderer.hpp"
 
 namespace ekrixi::render
@@ -145,6 +146,7 @@ bool Renderer::init(const RendererDesc& desc)
     init.resolution.width = static_cast<U32>(m_width);
     init.resolution.height = static_cast<U32>(m_height);
     init.resolution.reset = m_resetFlags;
+    init.callback = detail::profilerCallback();
 
     if (!detail::fillPlatformData(desc.window, init.platformData))
     {

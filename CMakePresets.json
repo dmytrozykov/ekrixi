@@ -30,7 +30,8 @@
             "inherits": "relwithdebinfo",
             "cacheVariables": {
                 "BUILD_TESTING": "OFF",
-                "EKRIXI_TRACY": "ON"
+                "EKRIXI_TRACY": "ON",
+                "VCPKG_MANIFEST_FEATURES": "bgfx-profiler"
             }
         },
         {

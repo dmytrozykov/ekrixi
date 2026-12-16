@@ -10,6 +10,7 @@ add_library(engine_render STATIC
     src/render/material_property_block.cpp
     src/render/mesh.cpp
     src/render/particle_system.cpp
+    src/render/profiler_callback.cpp
     src/render/range_allocator.cpp
     src/render/renderer.cpp
     src/render/rml_renderer.cpp
@@ -40,7 +41,7 @@ target_include_directories(engine_render PRIVATE src)
 # Rml::RenderInterface that the app hands to its Rml context.
 target_link_libraries(engine_render
     PUBLIC engine_core bgfx::bx imgui::imgui RmlUi::RmlUi
-    PRIVATE bgfx::bgfx bgfx::bimg
+    PRIVATE bgfx::bgfx bgfx::bimg ekrixi_tracy
 )
 
 if(MSVC)
