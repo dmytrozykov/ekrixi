@@ -4,6 +4,9 @@
 #include <unordered_map>
 
 #include <RmlUi/Core/RenderInterface.h>
+// Defines Rml::Texture, which RmlUi otherwise only forward-declares and
+// clang-tidy then confuses with render::Texture.
+#include <RmlUi/Core/Texture.h>
 
 #include "core/core.hpp"
 #include "render/shader.hpp"

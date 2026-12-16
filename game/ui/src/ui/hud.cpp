@@ -60,8 +60,8 @@ Projected project(const std::array<F32, 16>& viewProj, const Vec2& screen,
     {
         return {};
     }
-    return {.pos = {(((row(0) / w) + 1.0F) * 0.5F) * screen.x,
-                    (1.0F - (row(1) / w)) * 0.5F * screen.y},
+    return {.pos = {.x = (((row(0) / w) + 1.0F) * 0.5F) * screen.x,
+                    .y = (1.0F - (row(1) / w)) * 0.5F * screen.y},
             .visible = true};
 }
 
@@ -576,7 +576,7 @@ void Hud::reset()
     m_shownVersion.reset();
     m_hotbarSlots = {};
     m_gridSlots = {};
-    m_edges = {};
+    m_edges.fill(nullptr);
 }
 
 void Hud::setInventoryOpen(bool open)
@@ -632,9 +632,10 @@ void Hud::draw(render::Renderer& renderer,
     m_crosshair->SetProperty("display", crosshair ? "block" : "none");
     if (crosshair && target)
     {
-        placeOutline(m_edges, *target, exposed,
-                     m_registry->bounds(target->block), camera, aspect,
-                     {static_cast<F32>(size.x), static_cast<F32>(size.y)});
+        placeOutline(
+            m_edges, *target, exposed, m_registry->bounds(target->block),
+            camera, aspect,
+            {.x = static_cast<F32>(size.x), .y = static_cast<F32>(size.y)});
     }
     else
     {

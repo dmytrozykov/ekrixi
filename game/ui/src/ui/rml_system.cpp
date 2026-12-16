@@ -1,5 +1,6 @@
 #include "ui/rml_system.hpp"
 
+#include <bit>
 #include <cstddef>
 #include <cstdio>
 #include <string>
@@ -82,7 +83,7 @@ namespace
 
 SDL_IOStream* toStream(Rml::FileHandle file)
 {
-    return reinterpret_cast<SDL_IOStream*>(file);
+    return std::bit_cast<SDL_IOStream*>(file);
 }
 
 } // namespace
@@ -93,7 +94,7 @@ Rml::FileHandle RmlFiles::Open(const Rml::String& path)
     std::string full = path;
     const char* base = SDL_GetBasePath();
     if (base != nullptr && !path.starts_with('/') &&
-        !(path.size() > 1 && path[1] == ':'))
+        (path.size() <= 1 || path[1] != ':'))
     {
         full = std::string(base) + path;
     }

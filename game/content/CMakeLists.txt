@@ -6,8 +6,7 @@ add_library(game_content STATIC
 
 target_include_directories(game_content PUBLIC include)
 target_link_libraries(game_content
-    PUBLIC engine_core
-    PRIVATE nlohmann_json::nlohmann_json
+    PUBLIC engine_core nlohmann_json::nlohmann_json
 )
 
 if(MSVC)

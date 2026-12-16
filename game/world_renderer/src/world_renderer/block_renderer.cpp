@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <span>
 #include <string>
+#include <utility>
 
 #include <SDL3/SDL.h>
 #include <bx/math.h>
@@ -48,8 +49,8 @@ struct Picture
 
     [[nodiscard]] bool solid(std::ptrdiff_t x, std::ptrdiff_t y) const
     {
-        return x >= 0 && y >= 0 && static_cast<std::size_t>(x) < width &&
-               static_cast<std::size_t>(y) < height &&
+        return x >= 0 && y >= 0 && std::cmp_less(x, width) &&
+               std::cmp_less(y, height) &&
                opaque.at((static_cast<std::size_t>(y) * width) +
                          static_cast<std::size_t>(x));
     }
@@ -66,7 +67,8 @@ Picture readPicture(const std::string& name)
     {
         return {};
     }
-    const auto* bytes = static_cast<const core::U8*>(file.data.get());
+    const std::span bytes(static_cast<const core::U8*>(file.data.get()),
+                          file.size);
     const auto word = [bytes](std::size_t offset)
     {
         return static_cast<std::size_t>(bytes[offset]) |

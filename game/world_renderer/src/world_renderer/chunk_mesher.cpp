@@ -509,7 +509,7 @@ void findProps(const Chunk& chunk, const BlockRegistry& registry,
                     continue;
                 }
                 const core::U64 hash = hashColumn(
-                    mix64(static_cast<core::U64>(at.y * kN + y) ^ kPropSalt),
+                    mix64(static_cast<core::U64>((at.y * kN) + y) ^ kPropSalt),
                     (at.x * kN) + x, (at.z * kN) + z);
                 const auto variant = static_cast<U32>(hash >> 40U) & 0x7FFFU;
                 mesh.propData.push_back(

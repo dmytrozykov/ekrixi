@@ -1,4 +1,5 @@
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 #include <catch2/catch_test_macros.hpp>
@@ -20,7 +21,8 @@ bool flatGround(float /*x*/, float y, float /*z*/)
 
 void run(ParticleSystem& particles, float seconds)
 {
-    for (float t = 0.0F; t < seconds; t += 1.0F / 60.0F)
+    const long steps = std::lround(seconds * 60.0F);
+    for (long i = 0; i < steps; ++i)
     {
         particles.step(1.0F / 60.0F, flatGround);
     }

@@ -49,6 +49,7 @@ protected:
     void onShutdown() override;
 
 private:
+    void onKeyDown(const SDL_KeyboardEvent& key);
     // Escape: opens the pause menu, or goes back one menu.
     void handleEscape();
     // Opens or closes the inventory screen (the E key). Opening frees the

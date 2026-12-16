@@ -81,8 +81,9 @@ TEST_CASE("a block can declare the textures of its crown", "[registry]")
     const auto& registry = blocks.registry;
     const auto crown = registry.crown(TestBlocks::kTreeLog);
     REQUIRE(crown.has_value());
-    CHECK(registry.textureNames().at(crown->bark - 1U) == "log_side");
-    CHECK(registry.textureNames().at(crown->leaves - 1U) == "leaves");
+    const auto layers = crown.value_or(BlockRegistry::CrownLayers{});
+    CHECK(registry.textureNames().at(layers.bark - 1U) == "log_side");
+    CHECK(registry.textureNames().at(layers.leaves - 1U) == "leaves");
     CHECK_FALSE(registry.crown(TestBlocks::kStone).has_value());
     CHECK_FALSE(registry.crown(kAir).has_value());
 }

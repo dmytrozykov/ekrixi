@@ -26,6 +26,40 @@ constexpr F32 kFriction = 0.7F;
 // Slower than this, a landing particle just rests.
 constexpr F32 kRestSpeed = 1.0F;
 
+// Moves a particle by its velocity, bouncing off solid ground. One axis at a
+// time, so a hit on one still lets it slide on the others.
+void collide(std::array<F32, 3>& position, std::array<F32, 3>& velocity,
+             F32& spinSpeed, F32 reach, F32 dt,
+             const ParticleSystem::SolidQuery& solid)
+{
+    for (std::size_t axis = 0; axis < 3; ++axis)
+    {
+        const F32 v = velocity.at(axis);
+        if (v == 0.0F)
+        {
+            continue;
+        }
+        std::array<F32, 3> probe = position;
+        probe.at(axis) += (v * dt) + (v > 0.0F ? reach : -reach);
+        if (!solid(probe.at(0), probe.at(1), probe.at(2)))
+        {
+            position.at(axis) += v * dt;
+            continue;
+        }
+        velocity.at(axis) = -v * kRestitution;
+        if (axis == 1)
+        {
+            velocity.at(0) *= kFriction;
+            velocity.at(2) *= kFriction;
+            spinSpeed *= kFriction;
+            if (std::abs(velocity.at(1)) < kRestSpeed)
+            {
+                velocity.at(1) = 0.0F;
+            }
+        }
+    }
+}
+
 } // namespace
 
 void ParticleSystem::spawn(const Spawn& spawn)
@@ -86,36 +120,7 @@ void ParticleSystem::step(F32 dt, const SolidQuery& solid)
             }
         }
         p.angle += p.spinSpeed * dt;
-        const F32 reach = p.size * 0.5F;
-
-        // One axis at a time, so a hit on one still lets it slide on the
-        // others.
-        for (std::size_t axis = 0; axis < 3; ++axis)
-        {
-            const F32 v = p.velocity.at(axis);
-            if (v == 0.0F)
-            {
-                continue;
-            }
-            std::array<F32, 3> probe = p.position;
-            probe.at(axis) += (v * dt) + (v > 0.0F ? reach : -reach);
-            if (!solid(probe.at(0), probe.at(1), probe.at(2)))
-            {
-                p.position.at(axis) += v * dt;
-                continue;
-            }
-            p.velocity.at(axis) = -v * kRestitution;
-            if (axis == 1)
-            {
-                p.velocity.at(0) *= kFriction;
-                p.velocity.at(2) *= kFriction;
-                p.spinSpeed *= kFriction;
-                if (std::abs(p.velocity.at(1)) < kRestSpeed)
-                {
-                    p.velocity.at(1) = 0.0F;
-                }
-            }
-        }
+        collide(p.position, p.velocity, p.spinSpeed, p.size * 0.5F, dt, solid);
     }
 }
 

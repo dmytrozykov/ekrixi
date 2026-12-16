@@ -59,6 +59,13 @@ public:
     }
 
 private:
+    // Number keys and the wheel pick the hotbar slot.
+    static void selectSlot(const controls::InputState& input,
+                           gameplay::Inventory& inventory);
+    // Works out targetExposed() and hint() for target().
+    void inspectTarget(const world::World& world,
+                       const gameplay::Inventory& inventory);
+
     // Breaks the block in `cell`: its drop, its debris, and whatever stood on
     // it that needs it.
     void breakBlock(const gameplay::Cell& cell, const bx::Vec3& eye);

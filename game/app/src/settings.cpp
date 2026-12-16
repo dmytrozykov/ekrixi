@@ -48,6 +48,72 @@ void parseScreenMode(const nlohmann::json& json, Settings& settings)
     }
 }
 
+// Leaves `value` alone when `key` isn't an integer.
+void readInt(const nlohmann::json& json, const char* key, int min, int max,
+             int& value)
+{
+    const auto it = json.find(key);
+    if (it != json.end() && it->is_number_integer())
+    {
+        value = std::clamp(it->get<int>(), min, max);
+    }
+}
+
+// Leaves `value` alone when `key` isn't a number.
+void readFloat(const nlohmann::json& json, const char* key, float& value)
+{
+    const auto it = json.find(key);
+    if (it != json.end() && it->is_number())
+    {
+        value = it->get<float>();
+    }
+}
+
+void parseParticleQuality(const nlohmann::json& json, Settings& settings)
+{
+    const auto it = json.find("particleQuality");
+    if (it == json.end() || !it->is_string())
+    {
+        return;
+    }
+    const std::string quality = it->get<std::string>();
+    if (quality == "high")
+    {
+        settings.particleQuality = ParticleQuality::High;
+    }
+    else if (quality == "medium")
+    {
+        settings.particleQuality = ParticleQuality::Medium;
+    }
+    else
+    {
+        settings.particleQuality = ParticleQuality::Low;
+    }
+}
+
+void parseKeys(const nlohmann::json& json, Settings& settings)
+{
+    const auto keysIt = json.find("keys");
+    if (keysIt == json.end() || !keysIt->is_object())
+    {
+        return;
+    }
+    for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
+    {
+        const auto it = keysIt->find(controls::kKeyActionLabels.at(i));
+        if (it == keysIt->end() || !it->is_string())
+        {
+            continue;
+        }
+        const SDL_Scancode key =
+            SDL_GetScancodeFromName(it->get<std::string>().c_str());
+        if (key != SDL_SCANCODE_UNKNOWN)
+        {
+            settings.keys.rebind(i, key);
+        }
+    }
+}
+
 } // namespace
 
 std::vector<std::pair<int, int>> Settings::supportedResolutions()
@@ -88,31 +154,13 @@ Settings Settings::load()
         return settings;
     }
 
-    const auto renderDistanceIt = json.find("renderDistance");
-    if (renderDistanceIt != json.end() && renderDistanceIt->is_number_integer())
-    {
-        settings.renderDistance = std::clamp(renderDistanceIt->get<int>(),
-                                             Settings::kMinRenderDistance,
-                                             Settings::kMaxRenderDistance);
-    }
-
+    readInt(json, "renderDistance", Settings::kMinRenderDistance,
+            Settings::kMaxRenderDistance, settings.renderDistance);
     parseScreenMode(json, settings);
-
-    const auto widthIt = json.find("width");
-    if (widthIt != json.end() && widthIt->is_number_integer())
-    {
-        settings.width =
-            std::clamp(widthIt->get<int>(), Settings::kMinWindowSize,
-                       Settings::kMaxWindowSize);
-    }
-
-    const auto heightIt = json.find("height");
-    if (heightIt != json.end() && heightIt->is_number_integer())
-    {
-        settings.height =
-            std::clamp(heightIt->get<int>(), Settings::kMinWindowSize,
-                       Settings::kMaxWindowSize);
-    }
+    readInt(json, "width", Settings::kMinWindowSize, Settings::kMaxWindowSize,
+            settings.width);
+    readInt(json, "height", Settings::kMinWindowSize, Settings::kMaxWindowSize,
+            settings.height);
 
     const auto vsyncIt = json.find("vsync");
     if (vsyncIt != json.end() && vsyncIt->is_boolean())
@@ -128,46 +176,10 @@ Settings Settings::load()
                                  : world_renderer::LeafStyle::Texture;
     }
 
-    const auto particlesIt = json.find("particleQuality");
-    if (particlesIt != json.end() && particlesIt->is_string())
-    {
-        const std::string quality = particlesIt->get<std::string>();
-        settings.particleQuality = quality == "high" ? ParticleQuality::High
-                                   : quality == "medium"
-                                       ? ParticleQuality::Medium
-                                       : ParticleQuality::Low;
-    }
-
-    const auto nearClipIt = json.find("nearClip");
-    if (nearClipIt != json.end() && nearClipIt->is_number())
-    {
-        settings.nearClip = nearClipIt->get<float>();
-    }
-
-    const auto farClipIt = json.find("farClip");
-    if (farClipIt != json.end() && farClipIt->is_number())
-    {
-        settings.farClip = farClipIt->get<float>();
-    }
-
-    const auto keysIt = json.find("keys");
-    if (keysIt != json.end() && keysIt->is_object())
-    {
-        for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
-        {
-            const auto it = keysIt->find(controls::kKeyActionLabels[i]);
-            if (it == keysIt->end() || !it->is_string())
-            {
-                continue;
-            }
-            const SDL_Scancode key =
-                SDL_GetScancodeFromName(it->get<std::string>().c_str());
-            if (key != SDL_SCANCODE_UNKNOWN)
-            {
-                settings.keys.rebind(i, key);
-            }
-        }
-    }
+    parseParticleQuality(json, settings);
+    readFloat(json, "nearClip", settings.nearClip);
+    readFloat(json, "farClip", settings.farClip);
+    parseKeys(json, settings);
 
     // Keep the clip planes usable: near > 0 and far beyond near.
     settings.nearClip = std::max(settings.nearClip, Settings::kMinNearClip);
@@ -204,8 +216,18 @@ void Settings::save() const
     nlohmann::json keysJson = nlohmann::json::object();
     for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
     {
-        keysJson[controls::kKeyActionLabels[i]] =
-            SDL_GetScancodeName(keys.keys[i]);
+        keysJson[controls::kKeyActionLabels.at(i)] =
+            SDL_GetScancodeName(keys.keys.at(i));
+    }
+
+    std::string qualityStr = "low";
+    if (particleQuality == ParticleQuality::High)
+    {
+        qualityStr = "high";
+    }
+    else if (particleQuality == ParticleQuality::Medium)
+    {
+        qualityStr = "medium";
     }
 
     file << nlohmann::json{{"renderDistance", renderDistance},
@@ -217,11 +239,7 @@ void Settings::save() const
                             leafStyle == world_renderer::LeafStyle::Mesh
                                 ? "mesh"
                                 : "texture"},
-                           {"particleQuality",
-                            particleQuality == ParticleQuality::High ? "high"
-                            : particleQuality == ParticleQuality::Medium
-                                ? "medium"
-                                : "low"},
+                           {"particleQuality", qualityStr},
                            {"nearClip", nearClip},
                            {"farClip", farClip},
                            {"keys", keysJson}}

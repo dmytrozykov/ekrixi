@@ -8,6 +8,8 @@
 #include <string_view>
 #include <vector>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include "content/block.hpp"
 #include "core/core.hpp"
 
@@ -292,6 +294,12 @@ private:
     }
 
     core::U16 internTexture(const std::string& name);
+
+    // The steps of load() for one block file.
+    std::array<core::U16, kFaceCount>
+    internFaces(const nlohmann::json& textures, const std::string& name);
+    void addProperties(const nlohmann::json& json);
+    Traits readTraits(const nlohmann::json& json, const std::string& name);
 
     // Index 0 is air.
     std::vector<Block> m_blocks{Block{.name = "air", .layers = {}}};

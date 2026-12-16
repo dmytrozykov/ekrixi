@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -134,14 +135,14 @@ RmlRenderer::CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
                    static_cast<U32>(indices.size() * sizeof(int))),
         BGFX_BUFFER_INDEX32);
     geometry->indexCount = static_cast<U32>(indices.size());
-    return reinterpret_cast<Rml::CompiledGeometryHandle>(geometry.release());
+    return std::bit_cast<Rml::CompiledGeometryHandle>(geometry.release());
 }
 
 void RmlRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry,
                                  Rml::Vector2f translation,
                                  Rml::TextureHandle texture)
 {
-    const auto* compiled = reinterpret_cast<const Geometry*>(geometry);
+    const auto* compiled = std::bit_cast<const Geometry*>(geometry);
     if (compiled == nullptr)
     {
         return;
@@ -172,7 +173,7 @@ void RmlRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry,
 void RmlRenderer::ReleaseGeometry(Rml::CompiledGeometryHandle geometry)
 {
     const std::unique_ptr<Geometry> compiled(
-        reinterpret_cast<Geometry*>(geometry));
+        std::bit_cast<Geometry*>(geometry));
     if (compiled)
     {
         bgfx::destroy(compiled->vertices);

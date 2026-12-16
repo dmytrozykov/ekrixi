@@ -367,7 +367,8 @@ TEST_CASE("the quads of a face are contiguous in face order", "[mesher][faces]")
     {
         for (core::U32 i = 0; i < mesh.faceQuads.at(face); ++i, ++quad)
         {
-            const core::U32 word = mesh.quadData.at(quad * kQuadWords);
+            const core::U32 word =
+                mesh.quadData.at(std::size_t{quad} * kQuadWords);
             CHECK(((word >> 25) & 7U) == face);
         }
     }
@@ -376,26 +377,26 @@ TEST_CASE("the quads of a face are contiguous in face order", "[mesher][faces]")
 
 TEST_CASE("a viewer sees the faces that point towards it", "[mesher][faces]")
 {
-    constexpr auto bit = [](Face face)
+    constexpr auto kBit = [](Face face)
     {
         return static_cast<core::U8>(1U << static_cast<unsigned>(face));
     };
-    const ChunkPos origin{0, 0, 0};
+    const ChunkPos origin{.x = 0, .y = 0, .z = 0};
 
     // Far along +X, +Y and +Z: only the positive faces.
     CHECK(facesSeenFrom(origin, 500.0F, 500.0F, 500.0F) ==
-          (bit(Face::PosX) | bit(Face::PosY) | bit(Face::PosZ)));
+          (kBit(Face::PosX) | kBit(Face::PosY) | kBit(Face::PosZ)));
     // Far along -X, -Y and -Z: only the negative faces.
     CHECK(facesSeenFrom(origin, -500.0F, -500.0F, -500.0F) ==
-          (bit(Face::NegX) | bit(Face::NegY) | bit(Face::NegZ)));
+          (kBit(Face::NegX) | kBit(Face::NegY) | kBit(Face::NegZ)));
     // Inside: all of them.
     CHECK(facesSeenFrom(origin, 16.0F, 16.0F, 16.0F) == 0x3F);
     // On the boundary plane the face is kept.
-    CHECK((facesSeenFrom(origin, 0.0F, 16.0F, 16.0F) & bit(Face::PosX)) != 0);
-    CHECK((facesSeenFrom(origin, 32.0F, 16.0F, 16.0F) & bit(Face::NegX)) != 0);
+    CHECK((facesSeenFrom(origin, 0.0F, 16.0F, 16.0F) & kBit(Face::PosX)) != 0);
+    CHECK((facesSeenFrom(origin, 32.0F, 16.0F, 16.0F) & kBit(Face::NegX)) != 0);
     // Chunk position is taken into account.
     CHECK(facesSeenFrom({2, 0, 0}, 16.0F, 16.0F, 16.0F) ==
-          (0x3F & ~bit(Face::PosX)));
+          (0x3F & ~kBit(Face::PosX)));
 }
 
 TEST_CASE("faces to draw merge into runs of quads", "[mesher][faces]")

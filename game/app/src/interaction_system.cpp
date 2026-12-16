@@ -33,6 +33,49 @@ void InteractionSystem::holdOff()
     m_editCooldown = kEditRepeat;
 }
 
+void InteractionSystem::selectSlot(const controls::InputState& in,
+                                   gameplay::Inventory& inventory)
+{
+    for (std::size_t i = 0; i < gameplay::Inventory::kHotbar; ++i)
+    {
+        if (in.wasKeyPressed(static_cast<SDL_Scancode>(SDL_SCANCODE_1 + i)))
+        {
+            inventory.select(i);
+        }
+    }
+    // Scrolling down (negative) moves to the next slot.
+    inventory.scroll(-static_cast<int>(std::lround(in.mouseWheel())));
+}
+
+void InteractionSystem::inspectTarget(const world::World& world,
+                                      const gameplay::Inventory& inventory)
+{
+    m_targetExposed = {};
+    if (!m_target)
+    {
+        return;
+    }
+    for (const content::Face face : content::kAllFaces)
+    {
+        const std::array<int, 3> n = content::offset(face);
+        m_targetExposed.at(static_cast<std::size_t>(face)) =
+            !m_blocks->isOpaque(world.block(m_target->x + n.at(0),
+                                            m_target->y + n.at(1),
+                                            m_target->z + n.at(2)));
+    }
+    if (m_blocks->isProp(m_target->block))
+    {
+        m_targetExposed.fill(true);
+    }
+    if (m_blocks->isPickup(m_target->block))
+    {
+        const std::string& label = m_blocks->label(m_target->block);
+        m_hint = inventory.canAccept(m_target->block)
+                     ? "[RMB] Pick up " + label
+                     : label + " (inventory full)";
+    }
+}
+
 void InteractionSystem::update(F32 dt, const controls::InputState& in,
                                bool captured, const render::Camera& camera)
 {
@@ -46,41 +89,11 @@ void InteractionSystem::update(F32 dt, const controls::InputState& in,
 
     world::World& world = *m_session->world();
     gameplay::Inventory& inventory = m_session->inventory();
-    for (std::size_t i = 0; i < gameplay::Inventory::kHotbar; ++i)
-    {
-        if (in.wasKeyPressed(static_cast<SDL_Scancode>(SDL_SCANCODE_1 + i)))
-        {
-            inventory.select(i);
-        }
-    }
-    // Scrolling down (negative) moves to the next slot.
-    inventory.scroll(-static_cast<int>(std::lround(in.mouseWheel())));
+    selectSlot(in, inventory);
 
     m_target = world::raycast(world, *m_blocks, camera.position(),
                               camera.forward(), kReach);
-    m_targetExposed = {};
-    if (m_target)
-    {
-        for (const content::Face face : content::kAllFaces)
-        {
-            const std::array<int, 3> n = content::offset(face);
-            m_targetExposed.at(static_cast<std::size_t>(face)) =
-                !m_blocks->isOpaque(world.block(m_target->x + n.at(0),
-                                                m_target->y + n.at(1),
-                                                m_target->z + n.at(2)));
-        }
-        if (m_blocks->isProp(m_target->block))
-        {
-            m_targetExposed.fill(true);
-        }
-        if (m_blocks->isPickup(m_target->block))
-        {
-            const std::string& label = m_blocks->label(m_target->block);
-            m_hint = inventory.canAccept(m_target->block)
-                         ? "[RMB] Pick up " + label
-                         : label + " (inventory full)";
-        }
-    }
+    inspectTarget(world, inventory);
 
     m_editCooldown = std::max(0.0F, m_editCooldown - dt);
     const bool breakHeld =

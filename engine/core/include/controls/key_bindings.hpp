@@ -38,7 +38,7 @@ struct KeyBindings
 
     [[nodiscard]] SDL_Scancode operator[](KeyAction action) const
     {
-        return keys[static_cast<std::size_t>(action)];
+        return keys.at(static_cast<std::size_t>(action));
     }
 
     // Gives `key` to action `index`. A key is one action's at a time, so the
@@ -49,10 +49,10 @@ struct KeyBindings
         {
             if (other == key)
             {
-                other = keys[index];
+                other = keys.at(index);
             }
         }
-        keys[index] = key;
+        keys.at(index) = key;
     }
 };
 

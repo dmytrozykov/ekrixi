@@ -30,9 +30,16 @@ enum class ParticleQuality : std::uint8_t
 // How far from the player, in blocks, leaves drift down from trees; 0 for none.
 [[nodiscard]] constexpr int leafParticleDistance(ParticleQuality quality)
 {
-    return quality == ParticleQuality::Low      ? 0
-           : quality == ParticleQuality::Medium ? 32
-                                                : 64;
+    switch (quality)
+    {
+    case ParticleQuality::Low:
+        return 0;
+    case ParticleQuality::Medium:
+        return 32;
+    case ParticleQuality::High:
+        break;
+    }
+    return 64;
 }
 
 // Player-facing options. Owned by Game, which applies them each frame. The

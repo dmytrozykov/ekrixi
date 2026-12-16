@@ -6,6 +6,7 @@
 #include <functional>
 #include <random>
 #include <string>
+#include <utility>
 
 #include "render/renderer.hpp"
 #include "render/rml_renderer.hpp"
@@ -229,10 +230,10 @@ bool Menu::bindData(Rml::Context& context)
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
         {
             const int index = args.empty() ? -1 : args[0].Get<int>();
-            m_rebinding = index >= 0 && index < static_cast<int>(
-                                                    controls::kKeyActionCount)
-                              ? index
-                              : -1;
+            m_rebinding =
+                index >= 0 && std::cmp_less(index, controls::kKeyActionCount)
+                    ? index
+                    : -1;
             updateKeyNames();
         });
     model.BindEventCallback(
@@ -417,9 +418,9 @@ void Menu::updateKeyNames()
     m_keyNames.resize(controls::kKeyActionCount);
     for (std::size_t i = 0; i < controls::kKeyActionCount; ++i)
     {
-        m_keyNames[i] = static_cast<int>(i) == m_rebinding
+        m_keyNames[i] = std::cmp_equal(i, m_rebinding)
                             ? "Press a key..."
-                            : SDL_GetScancodeName(m_settings->keys.keys[i]);
+                            : SDL_GetScancodeName(m_settings->keys.keys.at(i));
     }
     // Called once while binding, before the handle exists.
     if (m_model)

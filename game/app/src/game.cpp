@@ -141,31 +141,7 @@ void Game::onEvent(const SDL_Event& event)
     switch (event.type)
     {
     case SDL_EVENT_KEY_DOWN:
-        if (event.key.key == SDLK_ESCAPE && !event.key.repeat)
-        {
-            handleEscape();
-        }
-        else if (event.key.scancode ==
-                     m_settings.keys[controls::KeyAction::Inventory] &&
-                 !event.key.repeat && m_state == GameState::Playing &&
-                 m_session.world() != nullptr && !m_controller->flying())
-        {
-            setInventoryOpen(!m_hud.inventoryOpen());
-        }
-#if EKRIXI_DEBUG_OVERLAY
-        else if (event.key.key == SDLK_F2 && !event.key.repeat)
-        {
-            m_showDebug = !m_showDebug;
-        }
-#endif
-        else if (event.key.key == SDLK_V && !event.key.repeat)
-        {
-            m_settings.vsync = !m_settings.vsync;
-        }
-        else if (event.key.key == SDLK_F && !event.key.repeat)
-        {
-            m_renderer->setWireframe(!m_renderer->wireframe());
-        }
+        onKeyDown(event.key);
         break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         m_renderer->resize(event.window.data1, event.window.data2);
@@ -181,6 +157,38 @@ void Game::onEvent(const SDL_Event& event)
         break;
     default:
         break;
+    }
+}
+
+void Game::onKeyDown(const SDL_KeyboardEvent& key)
+{
+    if (key.repeat)
+    {
+        return;
+    }
+    if (key.key == SDLK_ESCAPE)
+    {
+        handleEscape();
+    }
+    else if (key.scancode == m_settings.keys[controls::KeyAction::Inventory] &&
+             m_state == GameState::Playing && m_session.world() != nullptr &&
+             !m_controller->flying())
+    {
+        setInventoryOpen(!m_hud.inventoryOpen());
+    }
+#if EKRIXI_DEBUG_OVERLAY
+    else if (key.key == SDLK_F2)
+    {
+        m_showDebug = !m_showDebug;
+    }
+#endif
+    else if (key.key == SDLK_V)
+    {
+        m_settings.vsync = !m_settings.vsync;
+    }
+    else if (key.key == SDLK_F)
+    {
+        m_renderer->setWireframe(!m_renderer->wireframe());
     }
 }
 
@@ -247,7 +255,7 @@ void Game::enterMainMenu()
 {
     m_hud.setInventoryOpen(false);
     m_session.end();
-    m_worldRender->reset();
+    (*m_worldRender).reset();
     m_effects->clear();
     m_interaction->clearTarget();
     m_state = GameState::MainMenu;
@@ -590,7 +598,7 @@ void Game::onShutdown()
     m_session.end();
     m_interaction.reset();
     m_effects.reset();
-    m_worldRender.reset();
+    m_worldRender = nullptr;
     m_renderer.reset();
 }
 

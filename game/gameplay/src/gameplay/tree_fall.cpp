@@ -134,9 +134,10 @@ std::vector<FallingTree> TreeFalls::step(F32 dt, const CellQuery& solid)
 
             // Anything in the way (a hill, another trunk) stops it: look at
             // points along the underside of the trunk.
-            for (F32 s = 1.5F; s <= static_cast<F32>(tree.trunk.height);
-                 s += 0.5F)
+            const int points = (tree.trunk.height * 2) - 2;
+            for (int point = 0; point < points; ++point)
             {
+                const F32 s = 1.5F + (0.5F * static_cast<F32>(point));
                 const std::array<F32, 3> at = tree.toWorld({0.5F, s, 0.5F});
                 if (solid(static_cast<I32>(std::floor(at.at(0))),
                           static_cast<I32>(std::floor(at.at(1) - 0.4F)),
