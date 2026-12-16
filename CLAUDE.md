@@ -5,10 +5,12 @@ Load the `cpp-project-setup` skill before changing CMake, CI, dependencies or pr
 
 ## Layering
 
-`core` <- `render` <- `app`. In `app`: the `ekrixi_game` library (CPU only, never includes `render`; world data,
-generation and streaming in `src/app/src/world`, inventory, block breaking and drops with Jolt Physics in
-`src/app/src/gameplay`), then `ekrixi_world_renderer` (`src/app/src/world_renderer`: meshing and GPU resources),
-then the `ekrixi` executable. Never depend upward.
+Engine (`engine/`, knows nothing about the game): `engine_core` (types, window, input), `engine_jobs`
+(worker pool), `engine_physics` (Jolt), `engine_render` (everything that talks to bgfx). Game (`game/`):
+`game_content` (block definitions, registry) <- `game_world` (chunks, generation, streaming) <- `gameplay`
+(inventory, breaking, drops; links `engine_physics`) and `game_world_render` (`game/world_renderer`: meshing
+and GPU resources), then the `ekrixi` executable (`game/app`, plus `game/ui`). `game_content`, `game_world` and
+`gameplay` are CPU only and never link `engine_render`. Never depend upward.
 Must build on Linux, Windows (MSVC) and macOS.
 
 ## Commands
@@ -29,7 +31,7 @@ git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run -Werror
 cmake --build --preset ci && ctest --preset ci
 ```
 
-CI also runs clang-tidy 21 with warnings as errors on `src/`. Style comes from
+CI also runs clang-tidy 21 with warnings as errors on `engine/` and `game/`. Style comes from
 `.clang-format` and `.clang-tidy`. The build is warning-free with `-Wshadow -Wconversion
 -Wsign-conversion`; keep it that way. Tests must not need a window or GPU.
 

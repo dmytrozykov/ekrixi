@@ -24,8 +24,8 @@ add_executable(ekrixi_tests
 )
 
 # RangeAllocator is private to the renderer.
-target_include_directories(ekrixi_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/render/src)
-target_link_libraries(ekrixi_tests PRIVATE ekrixi_world_renderer Catch2::Catch2WithMain)
+target_include_directories(ekrixi_tests PRIVATE ${CMAKE_SOURCE_DIR}/engine/render/src)
+target_link_libraries(ekrixi_tests PRIVATE game_world_render gameplay Catch2::Catch2WithMain)
 
 # Keeps the tests out of the game's directory. Fixtures are found next to the
 # executable, like the game's assets.

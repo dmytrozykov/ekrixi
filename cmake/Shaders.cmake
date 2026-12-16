@@ -8,8 +8,9 @@
 #
 # It also generates <build>/generated/shaders/embedded_shaders.cpp, which
 # includes those headers and defines ekrixi::render::detail::embeddedShaders()
-# (declared in src/render/embedded_shaders.hpp), so adding a shader needs no C++
-# edit. The shader table is rewritten only when the set of shaders changes.
+# (declared in engine/render/src/render/embedded_shaders.hpp), so adding a
+# shader needs no C++ edit. The shader table is rewritten only when the set of
+# shaders changes.
 # Requires find_package(bgfx) with the "tools" feature.
 #
 # Profiles: GLSL 430 (storage buffers, which the chunk shader pulls its

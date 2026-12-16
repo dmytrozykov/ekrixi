@@ -13,7 +13,7 @@ using Catch::Matchers::WithinAbs;
 namespace
 {
 
-constexpr ekrixi::world::BlockId kDirt = 1;
+constexpr ekrixi::content::BlockId kDirt = 1;
 
 // Solid ground up to and including y = 0 (so its top is at y = 1), loaded for
 // -10 <= x, z <= 10.

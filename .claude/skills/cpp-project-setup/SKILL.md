@@ -41,17 +41,23 @@ tooling (Makefile, pre-commit, FetchContent, coverage gates) unless asked.
 
 ## Layout
 
-Layering, lowest first: `core` <- `render` <- `app`. Never depend upward.
+Layering, lowest first; never depend upward. The engine never includes game code.
 
 | Target | Path | Holds |
 |---|---|---|
-| `ekrixi_core` | `src/core` | types, window, application loop, input; no rendering |
-| `ekrixi_render` | `src/render` | everything that talks to the graphics API |
-| `ekrixi_game` | `src/app/src/world`, `src/app/src/gameplay` | blocks, chunks, generation, streaming; inventory, break timing, dropped items (Jolt Physics, private to this library). CPU only, does not link `ekrixi_render` |
-| `ekrixi_world_renderer` | `src/app/src/world_renderer` | chunk meshing, mesh jobs, GPU resources and draw submission for the world |
-| `ekrixi` | `src/app` | player, UI, debug overlay, entry points |
+| `engine_core` | `engine/core` | types, window, application loop, input; no rendering |
+| `engine_jobs` | `engine/jobs` | the shared worker pool (`JobPool`) |
+| `engine_physics` | `engine/physics` | Jolt Physics (public) and its process-wide setup |
+| `engine_render` | `engine/render` | everything that talks to the graphics API |
+| `game_content` | `game/content` | block and item definitions, registries loaded from `assets/` |
+| `game_world` | `game/world` | chunks, generation, streaming. CPU only |
+| `gameplay` | `game/gameplay` | inventory, crafting, break timing, dropped items (links `engine_physics` privately). CPU only |
+| `game_world_render` | `game/world_renderer` | chunk meshing, mesh jobs, GPU resources and draw submission for the world |
+| `ekrixi` | `game/app`, `game/ui` | player, settings, UI, debug overlay, entry points |
 
-Each target has `include/` (public headers) and `src/`, and its own `CMakeLists.txt`.
+`game_content`, `game_world` and `gameplay` never link `engine_render`. Each directory has
+`include/<module>/` (public headers), `src/<module>/`, and its own `CMakeLists.txt`;
+`game/ui` adds its sources to `ekrixi`.
 
 ## Common changes
 
@@ -87,7 +93,7 @@ CI runs these (formatting and clang-tidy use LLVM 21):
 git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run -Werror
 cmake --build --preset debug
 ctest --preset debug
-jq -r '.[].file' build/debug/compile_commands.json | grep -F "$(pwd)/src/" |
+jq -r '.[].file' build/debug/compile_commands.json | grep -E "^$(pwd)/(engine|game)/" |
   xargs clang-tidy -p build/debug --quiet --warnings-as-errors='*'
 ```
 
@@ -112,8 +118,9 @@ build them. CI runs them on all three platforms.
 - Add the test file to `tests/CMakeLists.txt`.
 - Tests must not need a window or GPU. `raycast` against loaded chunks, the renderer and UI are
   not covered.
-- Code in the `ekrixi` executable cannot be linked by tests. World and gameplay code is in the
-  `ekrixi_game` library, meshing in `ekrixi_world_renderer`; move other code into it before testing it.
+- Code in the `ekrixi` executable cannot be linked by tests. Content, world and gameplay code
+  is in `game_content`, `game_world` and `gameplay`, meshing in `game_world_render`; move other
+  code into a library before testing it.
 - Block fixtures are in `tests/fixtures/blocks/`.
 
 Do not claim a change is tested unless a test exercises it.

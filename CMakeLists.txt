@@ -25,10 +25,17 @@ include(Shaders)
 include(Textures)
 include(Data)
 
-# Layering, lowest first: core <- render <- app (the ekrixi executable).
-add_subdirectory(src/core)
-add_subdirectory(src/render)
-add_subdirectory(src/app)
+# Layering, lowest first. The engine knows nothing about the game.
+add_subdirectory(engine/core)
+add_subdirectory(engine/jobs)
+add_subdirectory(engine/physics)
+add_subdirectory(engine/render)
+add_subdirectory(game/content)
+add_subdirectory(game/world)
+add_subdirectory(game/gameplay)
+add_subdirectory(game/world_renderer)
+add_subdirectory(game/app)
+add_subdirectory(game/ui)
 
 # Defines BUILD_TESTING, on by default.
 include(CTest)

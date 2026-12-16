@@ -6,7 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "core/job_pool.hpp"
+#include "jobs/job_pool.hpp"
 #include "test_blocks.hpp"
 #include "world/flat_generator.hpp"
 #include "world/world.hpp"
@@ -14,7 +14,7 @@
 
 using namespace ekrixi::world;
 using namespace ekrixi::world_renderer;
-using ekrixi::core::JobPool;
+using ekrixi::jobs::JobPool;
 using ekrixi::test::TestBlocks;
 
 TEST_CASE("a world's chunks are meshed, remeshed on edits and forgotten",

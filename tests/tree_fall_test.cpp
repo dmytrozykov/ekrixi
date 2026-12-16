@@ -17,9 +17,9 @@ using Catch::Approx;
 namespace
 {
 
-constexpr ekrixi::world::BlockId kLog = 3;
-constexpr ekrixi::world::BlockId kLeaves = 4;
-constexpr ekrixi::world::BlockId kStick = 5;
+constexpr ekrixi::content::BlockId kLog = 3;
+constexpr ekrixi::content::BlockId kLeaves = 4;
+constexpr ekrixi::content::BlockId kStick = 5;
 
 // A trunk of `height` logs standing on the cell (2, 10, 3).
 Trunk standing(int height)
@@ -33,7 +33,7 @@ BlockQuery column(int height)
     return [height](core::I32 x, core::I32 y, core::I32 z)
     {
         const bool in = x == 2 && z == 3 && y >= 10 && y < 10 + height;
-        return in ? kLog : ekrixi::world::kAir;
+        return in ? kLog : ekrixi::content::kAir;
     };
 }
 
@@ -162,7 +162,7 @@ TEST_CASE("a felled tree breaks into logs, leaves and sticks", "[tree]")
     std::mt19937 random(7);
     const auto drops =
         fellDrops(landed.front(), {kLog, kLeaves, kStick}, ground(), random);
-    std::map<ekrixi::world::BlockId, int> counts;
+    std::map<ekrixi::content::BlockId, int> counts;
     for (const FellDrop& drop : drops)
     {
         ++counts[drop.block];
@@ -176,7 +176,7 @@ TEST_CASE("a felled tree breaks into logs, leaves and sticks", "[tree]")
 
     // Without a kind of item, there is none of it.
     const auto onlyLogs = fellDrops(
-        landed.front(), {kLog, ekrixi::world::kAir, ekrixi::world::kAir},
+        landed.front(), {kLog, ekrixi::content::kAir, ekrixi::content::kAir},
         ground(), random);
     CHECK(onlyLogs.size() == 5);
 }

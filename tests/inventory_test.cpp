@@ -6,8 +6,8 @@ using ekrixi::gameplay::Inventory;
 
 namespace
 {
-constexpr ekrixi::world::BlockId kDirt = 1;
-constexpr ekrixi::world::BlockId kStone = 2;
+constexpr ekrixi::content::BlockId kDirt = 1;
+constexpr ekrixi::content::BlockId kStone = 2;
 } // namespace
 
 TEST_CASE("a new inventory is empty", "[inventory]")
@@ -146,13 +146,13 @@ TEST_CASE("version changes with every edit", "[inventory]")
 
 namespace
 {
-constexpr ekrixi::world::BlockId kTool = 3;
+constexpr ekrixi::content::BlockId kTool = 3;
 
 // Tools hold one to a slot; everything else the usual 64.
 Inventory withTools()
 {
     return Inventory(
-        [](ekrixi::world::BlockId block)
+        [](ekrixi::content::BlockId block)
         { return static_cast<ekrixi::core::U8>(block == kTool ? 1 : 64); });
 }
 } // namespace
