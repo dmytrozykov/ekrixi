@@ -121,15 +121,21 @@ vec3 grassPoint(uint seed, uint tri, uint corner)
 
 vec3 propPoint(uint kind, uint seed, uint tri, uint corner)
 {
+    // One return: FXC warns that an early one leaves the result uninitialized.
+    vec3 p;
     if (kind == 1u)
     {
-        return stickPoint(seed, tri, corner);
+        p = stickPoint(seed, tri, corner);
     }
-    if (kind == 2u)
+    else if (kind == 2u)
     {
-        return grassPoint(seed, tri, corner);
+        p = grassPoint(seed, tri, corner);
     }
-    return pebblePoint(seed, tri, corner);
+    else
+    {
+        p = pebblePoint(seed, tri, corner);
+    }
+    return p;
 }
 
 void main()
