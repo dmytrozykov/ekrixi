@@ -25,6 +25,9 @@ cmake --build --preset debug
 ./build/debug/ekrixi
 ```
 
+To package a signed build for other Macs, see
+[Releasing for macOS](docs/macos-release.md).
+
 ### Tests
 
 ```sh
