@@ -61,6 +61,24 @@ struct Segment
     ImU32 color;
 };
 
+const char* loadStateName(world::WorldLoadState state)
+{
+    switch (state)
+    {
+    case world::WorldLoadState::NotStarted:
+        return "not started";
+    case world::WorldLoadState::Initializing:
+        return "initializing";
+    case world::WorldLoadState::Ready:
+        return "ready";
+    case world::WorldLoadState::ShuttingDown:
+        return "shutting down";
+    case world::WorldLoadState::Stopped:
+        return "stopped";
+    }
+    return "unknown";
+}
+
 // A bar of the segments laid end to end, with a line at the budget. The bar
 // spans the budget, or the whole frame when that is longer.
 void budgetBar(std::span<const Segment> segments, core::F64 budgetMs)
@@ -427,6 +445,9 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                         terrain->precipitation, terrain->erosion);
         }
 
+        ImGui::Text("World: %s", world != nullptr
+                                     ? loadStateName(world->loadState())
+                                     : "none");
         ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y,
                     ws.center.z);
         ImGui::Text("%zu chunks in %zu columns, %zu meshes (%zu drawn)",

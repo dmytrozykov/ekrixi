@@ -220,16 +220,80 @@ void World::update(const bx::Vec3& viewer, const ColumnPriority& priority)
 {
     const ChunkPos center = chunkContaining(viewer);
 
-    unloadFarColumns(center);
-    collectColumns(center);
-    dropFailedColumns();
-    startGenerating(center, priority);
+    if (m_state == WorldLoadState::ShuttingDown ||
+        m_state == WorldLoadState::Stopped)
+    {
+        drainJobs();
+    }
+    else
+    {
+        if (m_state == WorldLoadState::NotStarted)
+        {
+            m_state = WorldLoadState::Initializing;
+        }
+        unloadFarColumns(center);
+        collectColumns(center);
+        dropFailedColumns();
+        startGenerating(center, priority);
+        if (m_state == WorldLoadState::Initializing && spawnAreaIn(center))
+        {
+            m_state = WorldLoadState::Ready;
+        }
+    }
 
     m_stats.center = center;
     m_stats.chunks = m_chunks.size();
     m_stats.columns = m_columns.size();
     m_stats.columnsInFlight = static_cast<int>(m_generating.size());
     m_stats.failedColumns = static_cast<int>(m_failedColumns.size());
+}
+
+void World::shutdown()
+{
+    if (m_state == WorldLoadState::ShuttingDown ||
+        m_state == WorldLoadState::Stopped)
+    {
+        return;
+    }
+    m_finished->cancel();
+    m_chunks.clear();
+    m_columns.clear();
+    m_state = WorldLoadState::ShuttingDown;
+    drainJobs();
+
+    m_stats.chunks = 0;
+    m_stats.columns = 0;
+    m_stats.pendingColumns = 0;
+    m_stats.columnsInFlight = static_cast<int>(m_generating.size());
+    m_stats.generatedColumns = 0;
+    m_stats.generateMs = 0.0;
+}
+
+void World::drainJobs()
+{
+    // Handles first: a job pushes before its handle reads finished, so take()
+    // then gets the result of every job forgotten here.
+    std::erase_if(m_generating,
+                  [](const auto& entry) { return entry.second.finished(); });
+    (void)m_finished->take();
+    if (m_generating.empty())
+    {
+        m_state = WorldLoadState::Stopped;
+    }
+}
+
+bool World::spawnAreaIn(const ChunkPos& center) const
+{
+    const std::array<ChunkPos, 5> area = {
+        columnKey(center.x, center.z), columnKey(center.x + 1, center.z),
+        columnKey(center.x - 1, center.z), columnKey(center.x, center.z + 1),
+        columnKey(center.x, center.z - 1)};
+    return std::ranges::all_of(area,
+                               [this](const ChunkPos& column)
+                               {
+                                   return m_columns.contains(column) ||
+                                          m_failedColumns.contains(column);
+                               });
 }
 
 void World::unloadFarColumns(const ChunkPos& center)

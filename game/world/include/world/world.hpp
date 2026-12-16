@@ -2,6 +2,7 @@
 #define EKRIXI_WORLD_WORLD_HPP
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -61,6 +62,16 @@ struct WorldStats
     ChunkPos center;            // chunk the viewer is in
 };
 
+// Where a world is in its life. It only moves forward.
+enum class WorldLoadState : std::uint8_t
+{
+    NotStarted,   // constructed; no update() yet, so no jobs
+    Initializing, // streaming; the viewer's column or a neighbour is not in yet
+    Ready,        // those 5 were all loaded (or failed) once; streaming goes on
+    ShuttingDown, // shutdown() called: nothing loaded, jobs still in flight
+    Stopped,      // nothing loaded and no job in flight
+};
+
 // An infinite world: owns the chunks around the viewer, creates them with a
 // WorldGenerator as the viewer moves and drops them when it moves away. A
 // column is every chunk at one (x, z); columns are the unit of loading.
@@ -80,7 +91,8 @@ public:
     World(const content::BlockRegistry& registry, jobs::JobSystem& jobs,
           std::unique_ptr<WorldGenerator> generator, WorldConfig config = {});
 
-    // Jobs still queued do nothing.
+    // May be destroyed in any state. Queued jobs do nothing, and running ones
+    // finish into an outbox nobody reads.
     ~World();
 
     World(const World&) = delete;
@@ -90,8 +102,19 @@ public:
 
     // Streams columns in and out around `viewer` (world block coordinates), in
     // the order `priority` gives. Work is handed to the workers a few jobs at a
-    // time, so the order stays current when it changes.
+    // time, so the order stays current when it changes. The first call starts
+    // the loading; after shutdown() it only waits out the jobs.
+    //
+    // The world is Ready once the viewer's column and its 4 neighbours are in,
+    // so a `priority` that never wants one of them keeps it Initializing.
     void update(const bx::Vec3& viewer, const ColumnPriority& priority = {});
+
+    // Stops streaming for good: unloads every column and starts no more jobs.
+    // Later update() calls only wait out the jobs in flight, then the world is
+    // Stopped (at once when none are in flight).
+    void shutdown();
+
+    [[nodiscard]] WorldLoadState loadState() const { return m_state; }
 
     // nullptr when that chunk is not loaded.
     [[nodiscard]] const Chunk* chunk(const ChunkPos& position) const;
@@ -145,6 +168,10 @@ private:
     void startGenerating(const ChunkPos& center,
                          const ColumnPriority& priority);
     void generateColumnAsync(const ChunkPos& column);
+    // The viewer's column and its 4 neighbours are each loaded or failed.
+    [[nodiscard]] bool spawnAreaIn(const ChunkPos& center) const;
+    // Forgets finished jobs and throws their results away.
+    void drainJobs();
 
     const content::BlockRegistry* m_registry;
     jobs::JobSystem* m_jobs;
@@ -160,6 +187,7 @@ private:
     // would only fail the same way.
     std::unordered_set<ChunkPos, ChunkPosHash> m_failedColumns;
     WorldStats m_stats;
+    WorldLoadState m_state = WorldLoadState::NotStarted;
     // Shared with the jobs, which may outlive the world.
     std::shared_ptr<jobs::Outbox<Column>> m_finished;
 };
