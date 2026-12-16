@@ -40,6 +40,7 @@ CI also runs clang-tidy 21 with warnings as errors on `engine/` and `game/`. Sty
 - Never commit (or push) unless the user explicitly tells you to.
 - Never run the application (screenshot testing, smoke runs, anything that launches it) unless the user explicitly tells you to. Build and `ctest` are fine.
 - Commit messages are a single short line. No body and no `Co-Authored-By` trailer.
+- Never leave a plan document behind after executing it: delete it, and never commit it.
 - Execute exactly the requested task. Do not expand scope.
 - Prefer the smallest correct implementation.
 - Do not introduce speculative abstractions or features.
