@@ -10,7 +10,7 @@ add_library(engine_core STATIC
 )
 
 target_include_directories(engine_core PUBLIC include)
-target_link_libraries(engine_core PUBLIC SDL3::SDL3)
+target_link_libraries(engine_core PUBLIC SDL3::SDL3 PRIVATE ekrixi_tracy)
 
 if(MSVC)
     target_compile_options(engine_core PRIVATE /W4 /Zc:__cplusplus /Zc:preprocessor)

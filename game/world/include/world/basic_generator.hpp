@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 #include "content/block.hpp"
@@ -157,6 +158,11 @@ public:
 
     void generate(Chunk& chunk) const override;
     void generateColumn(std::span<Chunk* const> chunks) const override;
+    // Samples the terrain at the centres of the cells, without making the
+    // blocks, so far tiles cost about as much as near chunks.
+    [[nodiscard]] LodTileData
+    generateLod(const LodTilePos& position,
+                const content::BlockRegistry& registry) const override;
     [[nodiscard]] std::optional<TerrainProbe> probe(core::I32 x,
                                                     core::I32 z) const override;
 
@@ -192,6 +198,47 @@ private:
     void layerSurface(std::vector<content::BlockId>& blocks, core::I32 x0,
                       core::I32 z0, int bx, int bz) const;
 
+    // What covers the stone of column (wx, wz) whose surface block is at y.
+    struct Cover
+    {
+        content::BlockId top = content::kAir;
+        content::BlockId filler = content::kAir;
+        int depth = 0; // blocks of filler under the top
+    };
+
+    [[nodiscard]] Cover coverAt(core::I32 wx, core::I32 wz, int y) const;
+
+    // The 3D noise at one point of its grid, in [-1, 1].
+    [[nodiscard]] core::F64 terrainNoise(core::F64 x, core::F64 y,
+                                         core::F64 z) const;
+
+    // Points of the noise grid that were already sampled, by grid position.
+    using NoiseCache = std::unordered_map<ChunkPos, core::F64, ChunkPosHash>;
+
+    // The noise at any point, interpolated from the grid like buildColumn does.
+    [[nodiscard]] core::F64 noiseAround(core::F64 x, core::F64 y, core::F64 z,
+                                        NoiseCache& cache) const;
+
+    // A column of cells of a LOD tile: its surface, at its centre.
+    struct CellColumn
+    {
+        Surface surface;
+        core::F64 x = 0.0;
+        core::F64 z = 0.0;
+    };
+
+    // Whether the cell of `size` blocks from y = `base` in `column` is ground.
+    [[nodiscard]] bool cellSolid(const CellColumn& column, core::I32 base,
+                                 int size, NoiseCache& cache) const;
+    // The blocks of the cells of `column` in a tile whose lowest block is at
+    // y0, from the apron below to the apron above, into `blocks`.
+    void fillCells(const CellColumn& column, core::I32 y0, int size,
+                   NoiseCache& cache,
+                   std::span<content::BlockId, kChunkSize + 2> blocks) const;
+
+    // How far from the surface the 3D noise can still change a block.
+    [[nodiscard]] int noiseBand() const;
+
     // Where the trunk of a tree square is, and how tall; nullopt if the square
     // has none. Decided from the seed alone, whatever the terrain is like.
     struct Trunk
@@ -207,6 +254,13 @@ private:
     // square, and its top block is grass with open air above.
     void placeTree(std::vector<content::BlockId>& blocks, core::I32 x0,
                    core::I32 z0, int bx, int bz) const;
+    // The trunks placeTree grows in the square of blocks of side `size` from
+    // (x0, z0), found without generating it.
+    [[nodiscard]] std::vector<TreeSpot> treesIn(core::I32 x0, core::I32 z0,
+                                                int size) const;
+    // The y of the grass block on top of column (wx, wz), if grass is on top.
+    [[nodiscard]] std::optional<int> grassTop(core::I32 wx, core::I32 wz,
+                                              NoiseCache& cache) const;
 
     // Puts a pebble, a stick or a tuft of tall grass on top of the column if
     // it is bare ground with air above. Runs after placeTree.

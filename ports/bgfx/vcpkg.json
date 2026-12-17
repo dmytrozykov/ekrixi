@@ -1,7 +1,7 @@
 {
   "name": "bgfx",
   "version": "1.129.8940-496",
-  "port-version": 2,
+  "port-version": 4,
   "maintainers": "Sandy Carter <bwrsandman@users.noreply.github.com>",
   "description": "Cross-platform, graphics API agnostic, Bring Your Own Engine/Framework style rendering library.",
   "homepage": "https://bkaradzic.github.io/bgfx/overview.html",
@@ -34,6 +34,9 @@
     "multithreaded": {
       "description": "Encode and render on different threads",
       "supports": "!emscripten"
+    },
+    "profiler": {
+      "description": "Report bgfx's internal profiler scopes through CallbackI::profilerBegin and profilerEnd."
     },
     "tools": {
       "$comment": "Use '\"host\": true' in dependencies of vcpkg.json in manifest mode.",

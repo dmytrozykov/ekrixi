@@ -249,6 +249,12 @@ select option:checked
     color: #7fa6ff;
 }
 
+.note
+{
+    display: block;
+    color: #9fb4e8;
+}
+
 select:disabled, .disabled
 {
     opacity: 0.4;

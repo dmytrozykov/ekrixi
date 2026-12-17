@@ -25,6 +25,9 @@ cmake --build --preset debug
 ./build/debug/ekrixi
 ```
 
+To package a signed build for other Macs, see
+[Releasing for macOS](docs/macos-release.md).
+
 ### Tests
 
 ```sh
@@ -40,7 +43,29 @@ or GPU. `ship` does not build them.
 renderer, frame, camera and mesh info). `ship` is `release` without it
 (`EKRIXI_DEBUG_OVERLAY=OFF`). `relwithdebinfo` is optimized with debug info and
 the overlay; use it for profiling and performance testing, since `debug` is
-unoptimized.
+unoptimized. `profile` is `relwithdebinfo` instrumented for Tracy (no tests).
+
+### Profiling with Tracy
+
+[Tracy](https://github.com/wolfpld/tracy) shows each frame as a timeline across
+the main and worker threads.
+
+```sh
+cmake --preset profile && cmake --build --preset profile
+./build/profile/ekrixi
+```
+
+Connect with the Tracy viewer, version **0.15.0** (it must match the client).
+Windows binaries are on the
+[release page](https://github.com/wolfpld/tracy/releases/tag/v0.15.0); on Linux
+and macOS, build `profiler/` from the `v0.15.0` tag.
+
+- Data is buffered from launch until a viewer connects, so startup is captured,
+  and memory grows while no viewer is connected.
+- The client listens on all interfaces and announces itself on the local
+  network. Set `TRACY_ONLY_LOCALHOST=1` to accept local connections only.
+- Context switch and sampling data need elevated privileges; see system tracing
+  in the Tracy manual.
 
 ### Sanitizers (Linux, macOS)
 

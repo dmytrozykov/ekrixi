@@ -25,6 +25,16 @@
             "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
         },
         {
+            "name": "profile",
+            "description": "Optimized build instrumented for the Tracy profiler",
+            "inherits": "relwithdebinfo",
+            "cacheVariables": {
+                "BUILD_TESTING": "OFF",
+                "EKRIXI_TRACY": "ON",
+                "VCPKG_MANIFEST_FEATURES": "bgfx-profiler"
+            }
+        },
+        {
             "name": "ship",
             "description": "Release build without the debug overlay",
             "inherits": "release",
@@ -69,6 +79,7 @@
         { "name": "debug", "configurePreset": "debug" },
         { "name": "release", "configurePreset": "release" },
         { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo" },
+        { "name": "profile", "configurePreset": "profile" },
         { "name": "ship", "configurePreset": "ship" },
         { "name": "ci", "configurePreset": "ci" },
         { "name": "tsan", "configurePreset": "tsan" },

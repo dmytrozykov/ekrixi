@@ -6,6 +6,7 @@
 
 #include <bx/math.h>
 #include <imgui.h>
+#include <tracy/Tracy.hpp>
 
 namespace ekrixi
 {
@@ -50,12 +51,15 @@ Game::Game(const Settings& settings)
 
 bool Game::onInit()
 {
+    ZoneScopedN("Game::onInit");
     applyScreenSettings();
 
     m_renderer = std::make_unique<render::Renderer>();
     if (!m_renderer->init({.window = window(),
                            .vsync = m_settings.vsync,
-                           .clearColor = render::Color::fromRgba(0x87ceebff)}))
+                           .clearColor = render::Color::fromRgba(0x87ceebff),
+                           .api = m_settings.graphicsApi,
+                           .gpu = m_settings.gpu}))
     {
         return false;
     }
@@ -266,15 +270,18 @@ void Game::enterMainMenu()
 
 void Game::applyUiCommands()
 {
+    ZoneScopedN("Game::applyUiCommands");
     const auto navigate = [this](const Navigation& command)
     {
         m_pendingNavigation = command;
     };
     const Overloaded apply{
-        [this](const ui::SetRenderDistance& c)
-        { m_settings.renderDistance = c.chunks; },
         [this](const ui::SetParticleQuality& c)
         { m_settings.particleQuality = c.quality; },
+        [this](const ui::SetLodQuality& c)
+        { m_settings.setLodQuality(c.quality); },
+        [this](const ui::SetVegetationQuality& c)
+        { m_settings.setVegetationQuality(c.quality); },
         [this](const ui::SetVsync& c) { m_settings.vsync = c.enabled; },
         [this](const ui::SetLeafStyle& c) { m_settings.leafStyle = c.style; },
         [this](const ui::SetScreenMode& c) { m_settings.screenMode = c.mode; },
@@ -283,19 +290,30 @@ void Game::applyUiCommands()
             m_settings.width = c.width;
             m_settings.height = c.height;
         },
+        [this](const ui::SetMonitor& c) { m_settings.monitor = c.name; },
+        [this](const ui::SetGraphicsApi& c) { m_settings.graphicsApi = c.api; },
+        [this](const ui::SetGpu& c) { m_settings.gpu = c.gpu; },
         [this](const ui::RebindKey& c)
         { m_settings.keys.rebind(c.action, c.key); },
         [this](const ui::ResetKeys&) { m_settings.keys = KeyBindings{}; },
         [this](const ui::ResetGraphics&)
         {
             const Settings defaults;
-            m_settings.renderDistance = defaults.renderDistance;
-            m_settings.vsync = defaults.vsync;
             m_settings.leafStyle = defaults.leafStyle;
             m_settings.particleQuality = defaults.particleQuality;
+            m_settings.setLodQuality(defaults.lodQuality);
+            m_settings.setVegetationQuality(defaults.vegetationQuality);
+            m_settings.graphicsApi = defaults.graphicsApi;
+            m_settings.gpu = defaults.gpu;
+        },
+        [this](const ui::ResetDisplay&)
+        {
+            const Settings defaults;
+            m_settings.monitor = defaults.monitor;
             m_settings.screenMode = defaults.screenMode;
             m_settings.width = defaults.width;
             m_settings.height = defaults.height;
+            m_settings.vsync = defaults.vsync;
         },
         [this](const ui::SaveSettings&) { m_settings.save(); },
         [this](const ui::SetGenerator& c) { m_setup.kind = c.kind; },
@@ -316,6 +334,7 @@ void Game::applyUiCommands()
 
 void Game::applyNavigation()
 {
+    ZoneScopedN("Game::applyNavigation");
     if (!m_pendingNavigation)
     {
         return;
@@ -378,6 +397,7 @@ void Game::logJobFailures()
 
 bool Game::updatePlayer(F32 dt)
 {
+    ZoneScopedN("Game::updatePlayer");
     player::Player& player = m_session.player();
     m_controller->updateMode(m_settings.flyMode, player);
     if (m_controller->flying())
@@ -401,6 +421,7 @@ bool Game::updatePlayer(F32 dt)
 
 void Game::updateGameplay(F32 dt, bool walked)
 {
+    ZoneScopedN("Game::updateGameplay");
     const player::Player& player = m_session.player();
     if (walked)
     {
@@ -423,6 +444,7 @@ void Game::updateGameplay(F32 dt, bool walked)
 
 void Game::updateStreaming()
 {
+    ZoneScopedN("Game::updateStreaming");
     world::World* world = m_session.world();
     if (world == nullptr)
     {
@@ -430,12 +452,18 @@ void Game::updateStreaming()
     }
     // Before the frustum, which depends on the far plane.
     updateClipPlanes();
-    world->setViewRadius(m_settings.renderDistance);
+    world->setViewRadius(world_renderer::fullDetailRadius(
+        m_settings.lod.renderDistance, m_settings.lod));
     const bx::Vec3 eye = m_controller->camera().position();
     const world::ColumnPriority priority =
         world_renderer::viewPriority(*world, eye, viewFrustum());
     world->update(eye, priority);
     m_worldRender->chunks().schedule(*world, eye, priority);
+    m_lodSelection = world_renderer::selectLod(
+        world::chunkContaining(eye), m_settings.lod.renderDistance,
+        m_settings.lod, world->config().minChunkY, world->config().maxChunkY);
+    m_worldRender->terrain().schedule(*world, m_lodSelection, eye,
+                                      viewFrustum());
 }
 
 render::Frustum Game::viewFrustum() const
@@ -449,13 +477,15 @@ render::Frustum Game::viewFrustum() const
 
 void Game::generateWorld()
 {
+    ZoneScopedN("Game::generateWorld");
     // The old world's meshes live in the render system.
     m_session.end();
     m_worldRender->reset(m_setup.crown);
     m_hud.setInventoryOpen(false);
     m_interaction->cancelBreaking();
     m_effects->clear();
-    m_session.start(m_settings.renderDistance);
+    m_session.start(world_renderer::fullDetailRadius(
+        m_settings.lod.renderDistance, m_settings.lod));
     m_controller->spawn(m_session.player());
 }
 
@@ -463,8 +493,8 @@ void Game::updateClipPlanes()
 {
     // Use settings if far clip is set higher, otherwise calculate from render
     // distance
-    const F32 loaded =
-        static_cast<F32>((m_settings.renderDistance + 1) * world::kChunkSize);
+    const F32 loaded = static_cast<F32>((m_settings.lod.renderDistance + 1) *
+                                        world::kChunkSize);
     const F32 autoFarClip = loaded * 1.5F;
     const F32 farClip = std::max(m_settings.farClip, autoFarClip);
     m_controller->camera().setClipPlanes(m_settings.nearClip, farClip);
@@ -472,8 +502,9 @@ void Game::updateClipPlanes()
 
 void Game::updateWater()
 {
+    // Must match SKY_COLOR in shaders/fog.sh (0.529, 0.808, 0.922).
     constexpr render::Color kSky = render::Color::fromRgba(0x87ceebff);
-    // Must match WATER_DEEP_COLOR in shaders/water_fog.sh (0.02, 0.12, 0.30).
+    // Must match WATER_DEEP_COLOR in shaders/fog.sh (0.02, 0.12, 0.30).
     constexpr render::Color kDeepWater = render::Color::fromRgba(0x051f4cff);
 
     const bx::Vec3 eye = m_controller->camera().position();
@@ -506,15 +537,38 @@ void Game::updateWater()
         level = static_cast<F32>(m_setup.basic.seaLevel) -
                 world_renderer::kWaterSurfaceDrop;
     }
-    m_worldRender->setWater({.level = level, .camera = eye});
+    // Under water, the water fades everything into the clear colour already.
+    world_renderer::WaterView view{.level = level, .camera = eye};
+    if (!submerged)
+    {
+        const world_renderer::FogRange fog = world_renderer::fogRange(
+            m_settings.lod.renderDistance, m_settings.lod);
+        view.fogStart = fog.start;
+        view.fogEnd = fog.end;
+    }
+    m_worldRender->setWater(view);
     render::Renderer::setClearColor(submerged ? kDeepWater : kSky);
 }
 
 void Game::applyScreenSettings()
 {
+    ZoneScopedN("Game::applyScreenSettings");
     SDL_Window* win = window();
     const int width = m_settings.width;
     const int height = m_settings.height;
+    const SDL_DisplayID display = m_settings.displayId();
+
+    // Borderless fullscreen covers the display the window is on, so it moves
+    // there first.
+    if (SDL_GetDisplayForWindow(win) != display)
+    {
+        SDL_SetWindowFullscreen(win, false);
+        SDL_SyncWindow(win);
+        const auto centered =
+            static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+        SDL_SetWindowPosition(win, centered, centered);
+        SDL_SyncWindow(win);
+    }
 
     switch (m_settings.screenMode)
     {
@@ -530,8 +584,8 @@ void Game::applyScreenSettings()
     case ScreenMode::Fullscreen:
     {
         SDL_DisplayMode mode;
-        if (SDL_GetClosestFullscreenDisplayMode(
-                SDL_GetDisplayForWindow(win), width, height, 0.0F, true, &mode))
+        if (SDL_GetClosestFullscreenDisplayMode(display, width, height, 0.0F,
+                                                true, &mode))
         {
             SDL_SetWindowFullscreenMode(win, &mode);
         }
@@ -546,16 +600,39 @@ void Game::applyScreenSettings()
 
 core::F64 Game::prepareRender()
 {
+    ZoneScopedN("Game::prepareRender");
     updateWater();
+    m_renderer->setOcclusionCulling(m_settings.occlusionCulling);
+    m_renderer->setOcclusionFrozen(m_settings.freezeOcclusion);
     m_worldRender->vegetation().setLeafStyle(m_settings.leafStyle);
     m_worldRender->chunks().setFaceCulling(m_settings.faceCulling);
+    m_worldRender->chunks().setLod(m_settings.lod, m_settings.vegetation);
     const world::World* world = m_session.world();
     if (world == nullptr)
     {
         return 0.0;
     }
     const core::U64 start = SDL_GetPerformanceCounter();
-    m_worldRender->chunks().uploadFinished(*world);
+    world_renderer::ChunkRenderer& chunks = m_worldRender->chunks();
+    world_renderer::TerrainLodRenderer& terrain = m_worldRender->terrain();
+    chunks.uploadFinished(*world);
+    // Far tiles get what is left of the stream budget.
+    const F64 left = std::max(chunks.streamBudgetMs() -
+                                  world->stats().generateMs - msSince(start),
+                              0.0);
+    terrain.uploadFinished(
+        SDL_GetPerformanceCounter() +
+        static_cast<core::U64>(
+            left * static_cast<F64>(SDL_GetPerformanceFrequency()) / 1000.0));
+    terrain.setFaceCulling(m_settings.faceCulling);
+    m_lodDraw = world_renderer::planLodDraw(
+        m_lodSelection,
+        [&](int level, core::I32 x, core::I32 z)
+        {
+            return level == 0 ? chunks.columnReady(*world, x, z)
+                              : terrain.ready(level, x, z, m_lodSelection);
+        });
+    terrain.keep(m_lodSelection, m_lodDraw);
     const F64 uploadMs = msSince(start);
     m_effects->uploadPending();
     return uploadMs;
@@ -563,8 +640,17 @@ core::F64 Game::prepareRender()
 
 void Game::renderWorld(const render::Frustum& frustum)
 {
-    m_worldRender->chunks().draw(*m_renderer, frustum,
-                                 m_controller->camera().position());
+    ZoneScopedN("Game::renderWorld");
+    const bx::Vec3 eye = m_controller->camera().position();
+    const world_renderer::LodCover cover(m_lodDraw);
+    world_renderer::ChunkRenderer& chunks = m_worldRender->chunks();
+    world_renderer::TerrainLodRenderer& terrain = m_worldRender->terrain();
+    const render::DepthPyramid& occlusion = m_renderer->occlusion();
+    chunks.drawOpaque(*m_renderer, frustum, occlusion, eye, cover);
+    terrain.drawOpaque(*m_renderer, frustum, occlusion, eye, m_lodDraw, cover);
+    // Tiles are farther away than chunks, so their water goes first.
+    terrain.drawWater(*m_renderer);
+    chunks.drawWater(*m_renderer);
     const gameplay::BreakProgress& breaking = m_interaction->breaking();
     if (breaking.cell())
     {
@@ -576,11 +662,13 @@ void Game::renderWorld(const render::Frustum& frustum)
 
 void Game::renderEffects()
 {
+    ZoneScopedN("Game::renderEffects");
     m_effects->draw(*m_renderer);
 }
 
 bool Game::renderUi()
 {
+    ZoneScopedN("Game::renderUi");
     const render::Camera& camera = m_controller->camera();
     world::World* world = m_session.world();
     bool generate = false;
@@ -588,7 +676,8 @@ bool Game::renderUi()
     if (m_showDebug)
     {
         generate = m_debugOverlay.draw(*m_renderer, camera, world,
-                                       m_worldRender->chunks(), m_jobs,
+                                       m_worldRender->chunks(),
+                                       m_worldRender->terrain().stats(), m_jobs,
                                        m_settings, m_setup, m_timings);
     }
 #endif
@@ -623,7 +712,10 @@ void Game::onRender()
     // Everything but the world, up to handing the frame to bgfx; bgfx's own
     // submit is in its stats, and the wait for vsync is not work.
     m_timings.renderMs = msSince(start) - uploadMs;
-    m_renderer->endFrame();
+    {
+        ZoneNamedN(presentZone, "present", true);
+        m_renderer->endFrame();
+    }
 
     if (m_settings.vsync != m_renderer->vsync())
     {
@@ -638,6 +730,7 @@ void Game::onRender()
     applyNavigation();
 
     if (m_settings.screenMode != m_prevScreenSettings.screenMode ||
+        m_settings.monitor != m_prevScreenSettings.monitor ||
         m_settings.width != m_prevScreenSettings.width ||
         m_settings.height != m_prevScreenSettings.height)
     {

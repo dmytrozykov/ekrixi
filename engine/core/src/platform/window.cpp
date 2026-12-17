@@ -11,11 +11,12 @@ Window::~Window()
 bool Window::create(const char* title, int width, int height)
 {
 #ifdef __linux__
-    // Prefer native Wayland: XWayland can't lock the pointer, so mouse look
-    // would stop at the screen edge. The catch is that Wayland Vulkan surfaces
-    // lack the IMMEDIATE present mode, so vsync can't be turned off there; run
-    // with SDL_VIDEODRIVER=x11 for that. SDL_VIDEODRIVER still wins.
-    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "wayland,x11",
+    // Prefer X11: presenting to a native Wayland surface on GNOME stalls for
+    // several refreshes in vkAcquireNextImageKHR, even with vsync off. The
+    // catch is that XWayland may not lock the pointer, stopping mouse look at
+    // the screen edge; run with SDL_VIDEODRIVER=wayland if it does.
+    // SDL_VIDEODRIVER still wins.
+    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "x11,wayland",
                             SDL_HINT_DEFAULT);
 #endif
 

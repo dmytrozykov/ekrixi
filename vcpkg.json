@@ -21,6 +21,18 @@
     },
     "nlohmann-json",
     "rmlui",
-    "sdl3"
-  ]
+    "sdl3",
+    "tracy"
+  ],
+  "features": {
+    "bgfx-profiler": {
+      "description": "Build bgfx with its profiler scopes, which the profile preset sends to Tracy",
+      "dependencies": [
+        {
+          "name": "bgfx",
+          "features": [ "profiler" ]
+        }
+      ]
+    }
+  }
 }

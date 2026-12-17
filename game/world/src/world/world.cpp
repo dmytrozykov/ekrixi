@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <SDL3/SDL.h>
+#include <tracy/Tracy.hpp>
 
 namespace ekrixi::world
 {
@@ -230,6 +231,7 @@ std::optional<ChunkSnapshot> World::takeSnapshot(const ChunkPos& position)
 
 void World::update(const bx::Vec3& viewer, const ColumnPriority& priority)
 {
+    ZoneScopedN("World::update");
     const ChunkPos center = chunkContaining(viewer);
 
     if (m_state == WorldLoadState::ShuttingDown ||
@@ -346,6 +348,7 @@ void World::generateColumnAsync(const ChunkPos& column)
         jobs::Workload::Throughput,
         [finished = m_finished, generator = m_generator, column, minY, maxY]
         {
+            ZoneScopedN("generate column");
             if (finished->cancelled())
             {
                 return;

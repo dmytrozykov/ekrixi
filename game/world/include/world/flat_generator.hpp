@@ -25,6 +25,9 @@ public:
     explicit FlatGenerator(const std::vector<FlatLayer>& layers);
 
     void generate(Chunk& chunk) const override;
+    [[nodiscard]] LodTileData
+    generateLod(const LodTilePos& position,
+                const content::BlockRegistry& registry) const override;
 
 private:
     [[nodiscard]] content::BlockId blockAt(core::I32 y) const;

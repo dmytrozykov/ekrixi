@@ -1,17 +1,22 @@
 #include "render/renderer.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 #include <bgfx/platform.h>
+#include <bx/math.h>
 
 #include "render/imgui_backend.hpp"
 #include "render/native_window.hpp"
+#include "render/occlusion_pass.hpp"
+#include "render/profiler_callback.hpp"
 #include "render/rml_renderer.hpp"
 
 namespace ekrixi::render
@@ -32,6 +37,10 @@ constexpr bgfx::ViewId kMainView = 0;
 // Storage buffer stage of b_pull, as declared in shaders/pull.sh.
 constexpr U8 kPullStage = 7;
 
+// A captured depth taken this far from the camera is of another place, as
+// after spawning or a teleport.
+constexpr F32 kMaxCaptureDrift = 4.0F;
+
 // Only one bgfx instance can exist per process.
 bool& rendererExists()
 {
@@ -39,25 +48,23 @@ bool& rendererExists()
     return exists;
 }
 
-const char* gpuVendorName(U16 vendorId)
+bgfx::RendererType::Enum toBgfxType(GraphicsApi api)
 {
-    switch (vendorId)
+    switch (api)
     {
-    case BGFX_PCI_ID_AMD:
-        return "AMD";
-    case BGFX_PCI_ID_NVIDIA:
-        return "NVIDIA";
-    case BGFX_PCI_ID_INTEL:
-        return "Intel";
-    case BGFX_PCI_ID_APPLE:
-        return "Apple";
-    case BGFX_PCI_ID_MICROSOFT:
-        return "Microsoft";
-    case BGFX_PCI_ID_SOFTWARE_RASTERIZER:
-        return "Software";
-    default:
-        return "Unknown";
+    case GraphicsApi::Vulkan:
+        return bgfx::RendererType::Vulkan;
+    case GraphicsApi::Direct3D11:
+        return bgfx::RendererType::Direct3D11;
+    case GraphicsApi::Direct3D12:
+        return bgfx::RendererType::Direct3D12;
+    case GraphicsApi::Metal:
+        return bgfx::RendererType::Metal;
+    case GraphicsApi::Auto:
+        break;
     }
+    // Count lets bgfx pick.
+    return bgfx::RendererType::Count;
 }
 
 U64 toBgfxState(const RenderState& state)
@@ -103,6 +110,85 @@ U64 toBgfxState(const RenderState& state)
 
 } // namespace
 
+const char* graphicsApiName(GraphicsApi api)
+{
+    switch (api)
+    {
+    case GraphicsApi::Vulkan:
+        return "Vulkan";
+    case GraphicsApi::Direct3D11:
+        return "Direct3D 11";
+    case GraphicsApi::Direct3D12:
+        return "Direct3D 12";
+    case GraphicsApi::Metal:
+        return "Metal";
+    case GraphicsApi::Auto:
+        break;
+    }
+    return "Auto";
+}
+
+const char* gpuVendorName(U16 vendorId)
+{
+    switch (vendorId)
+    {
+    case BGFX_PCI_ID_AMD:
+        return "AMD";
+    case BGFX_PCI_ID_NVIDIA:
+        return "NVIDIA";
+    case BGFX_PCI_ID_INTEL:
+        return "Intel";
+    case BGFX_PCI_ID_APPLE:
+        return "Apple";
+    case BGFX_PCI_ID_MICROSOFT:
+        return "Microsoft";
+    case BGFX_PCI_ID_SOFTWARE_RASTERIZER:
+        return "Software";
+    default:
+        return "Unknown";
+    }
+}
+
+std::vector<GraphicsApi> Renderer::supportedApis()
+{
+    // Must have shader profiles in cmake/Shaders.cmake. OpenGL is not offered:
+    // choosing it segfaults on Linux.
+#ifdef __APPLE__
+    constexpr std::array kApis = {GraphicsApi::Metal};
+#elif defined(_WIN32)
+    constexpr std::array kApis = {GraphicsApi::Direct3D11,
+                                  GraphicsApi::Direct3D12, GraphicsApi::Vulkan};
+#else
+    constexpr std::array kApis = {GraphicsApi::Vulkan};
+#endif
+
+    std::array<bgfx::RendererType::Enum, bgfx::RendererType::Count> types{};
+    const U8 count = bgfx::getSupportedRenderers(static_cast<U8>(types.size()),
+                                                 types.data());
+    const std::span built(types.data(), count);
+
+    std::vector<GraphicsApi> apis;
+    for (const GraphicsApi api : kApis)
+    {
+        if (std::ranges::find(built, toBgfxType(api)) != built.end())
+        {
+            apis.push_back(api);
+        }
+    }
+    return apis;
+}
+
+std::vector<GpuId> Renderer::gpus()
+{
+    const bgfx::Caps* caps = bgfx::getCaps();
+    std::vector<GpuId> gpus;
+    for (const auto& gpu : std::span(caps->gpu, caps->numGPUs))
+    {
+        gpus.push_back({.vendorId = gpu.vendorId, .deviceId = gpu.deviceId});
+    }
+    return gpus;
+}
+
 Renderer::Renderer() = default;
 
 Renderer::~Renderer()
@@ -112,6 +198,11 @@ Renderer::~Renderer()
         // Both free GPU resources, so they must go before bgfx.
         m_rml.reset();
         m_imgui.reset();
+        if (m_occlusionPass != nullptr)
+        {
+            // The object itself outlives bgfx, see destroy().
+            m_occlusionPass->destroy();
+        }
         if (m_pullUniform != kInvalidHandle)
         {
             bgfx::destroy(bgfx::UniformHandle{m_pullUniform});
@@ -141,10 +232,17 @@ bool Renderer::init(const RendererDesc& desc)
     m_resetFlags = desc.vsync ? BGFX_RESET_VSYNC : 0U;
 
     bgfx::Init init;
-    init.type = bgfx::RendererType::Count;
+    const std::vector<GraphicsApi> apis = supportedApis();
+    const GraphicsApi api = std::ranges::find(apis, desc.api) != apis.end()
+                                ? desc.api
+                                : GraphicsApi::Auto;
+    init.type = toBgfxType(api);
+    init.vendorId = desc.gpu.vendorId;
+    init.deviceId = desc.gpu.deviceId;
     init.resolution.width = static_cast<U32>(m_width);
     init.resolution.height = static_cast<U32>(m_height);
     init.resolution.reset = m_resetFlags;
+    init.callback = detail::profilerCallback();
 
     if (!detail::fillPlatformData(desc.window, init.platformData))
     {
@@ -159,6 +257,11 @@ bool Renderer::init(const RendererDesc& desc)
     }
     m_initialized = true;
     rendererExists() = true;
+    if (api != GraphicsApi::Auto && bgfx::getRendererType() != toBgfxType(api))
+    {
+        SDL_Log("%s is not available, using %s", graphicsApiName(api),
+                bgfx::getRendererName(bgfx::getRendererType()));
+    }
 
     m_pullUniform = bgfx::createUniform("u_pull", bgfx::UniformType::Vec4).idx;
 
@@ -174,6 +277,17 @@ bool Renderer::init(const RendererDesc& desc)
     {
         SDL_Log("Failed to set up the menu renderer");
         return false;
+    }
+
+    if (supportsOcclusionCulling())
+    {
+        m_occlusionPass = std::make_unique<OcclusionPass>();
+        if (!m_occlusionPass->init())
+        {
+            SDL_Log("Failed to set up occlusion culling");
+            m_occlusionPass->destroy();
+            m_occlusionPass.reset();
+        }
     }
 
     bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
@@ -245,6 +359,18 @@ void Renderer::beginFrame(const Camera& camera)
     camera.viewMatrix(view.data());
     camera.projMatrix(proj.data(), aspect, bgfx::getCaps()->homogeneousDepth);
     bgfx::setViewTransform(kMainView, view.data(), proj.data());
+
+    bx::mtxMul(m_viewProj.m.data(), view.data(), proj.data());
+    m_eye = camera.position();
+    m_sceneOffscreen = m_occlusionCulling;
+    bgfx::setViewFrameBuffer(
+        kMainView, m_sceneOffscreen ? m_occlusionPass->target()
+                                    : bgfx::FrameBufferHandle{kInvalidHandle});
+    if (!m_occlusionFrozen && !m_pyramid.empty() &&
+        bx::distance(m_eye, m_occlusionPass->eye()) > kMaxCaptureDrift)
+    {
+        m_pyramid.clear();
+    }
 
     // Makes sure the view is cleared even if nothing is drawn into it.
     bgfx::touch(kMainView);
@@ -419,15 +545,57 @@ void Renderer::beginUi()
 {
     // The pending draw has bgfx state set that a submit on another view
     // would pick up.
-    flushDraw(false);
+    finishScene();
     m_rml->beginFrame(m_width, m_height);
 }
 
 void Renderer::endFrame()
 {
-    flushDraw(false);
+    finishScene();
     m_imgui->render();
-    bgfx::frame();
+    const U32 frame = bgfx::frame();
+    if (m_occlusionPass != nullptr)
+    {
+        m_occlusionPass->collect(frame, m_pyramid);
+    }
+}
+
+void Renderer::finishScene()
+{
+    flushDraw(false);
+    if (m_sceneOffscreen)
+    {
+        m_sceneOffscreen = false;
+        m_occlusionPass->finish(static_cast<U32>(m_width),
+                                static_cast<U32>(m_height), m_viewProj, m_eye,
+                                !m_occlusionFrozen);
+    }
+}
+
+bool Renderer::supportsOcclusionCulling()
+{
+    return OcclusionPass::supported();
+}
+
+void Renderer::setOcclusionCulling(bool enabled)
+{
+    enabled = enabled && m_occlusionPass != nullptr;
+    if (!enabled && m_occlusionCulling)
+    {
+        m_occlusionPass->discard();
+        m_pyramid.clear();
+    }
+    m_occlusionCulling = enabled;
+}
+
+void Renderer::setOcclusionFrozen(bool frozen)
+{
+    if (frozen && !m_occlusionFrozen && m_occlusionPass != nullptr)
+    {
+        // The capture on its way would replace the pyramid.
+        m_occlusionPass->discard();
+    }
+    m_occlusionFrozen = frozen;
 }
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static)

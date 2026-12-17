@@ -8,15 +8,11 @@
 #include <RmlUi/Core.h>
 #include <SDL3/SDL.h>
 
+#include "render/renderer.hpp"
 #include "settings/settings.hpp"
 #include "ui/commands.hpp"
 #include "ui/rml_system.hpp"
 #include "world/world_setup.hpp"
-
-namespace ekrixi::render
-{
-class Renderer;
-} // namespace ekrixi::render
 
 namespace ekrixi::ui
 {
@@ -93,8 +89,9 @@ private:
     // Asks for a world with the seed in the seed field (empty: random, digits:
     // that number, anything else: a hash of the text).
     void createWorld();
-    // Fills the resolution list for the settings screen: what the display
-    // supports plus the current one.
+    // Fills the settings screen's lists from what the machine has now.
+    void updateChoices();
+    // What the chosen monitor supports plus the current resolution.
     void updateResolutions();
     // Fills m_keyNames from the settings and the key being rebound.
     void updateKeyNames();
@@ -104,7 +101,7 @@ private:
     const world::WorldSetup* m_setup = nullptr;
     CommandQueue* m_commands = nullptr;
     std::string m_seedText;
-    // Settings screen tab: 0 graphics, 1 controls.
+    // Settings screen tab: 0 display, 1 graphics, 2 controls.
     int m_tab = 0;
     // The key action waiting for a key, or -1.
     int m_rebinding = -1;
@@ -125,7 +122,12 @@ private:
     Screen m_screen = Screen::None;
     // The screen the settings were opened from.
     Screen m_settingsFrom = Screen::Main;
-    // The graphics settings were reset; show them once Game has applied it.
+    // What the renderer was started with, to tell when a restart is due.
+    render::GraphicsApi m_launchApi{};
+    render::GpuId m_launchGpu;
+    // Adapters the renderer can choose between.
+    int m_gpuCount = 0;
+    // Settings were reset; show them once Game has applied it.
     bool m_resetPending = false;
     // Whether the settings screen is drawn over a frozen game (pause menu)
     // rather than the bare main menu.

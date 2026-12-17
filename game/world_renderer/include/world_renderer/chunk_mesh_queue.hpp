@@ -69,6 +69,12 @@ public:
     // Being meshed, or meshed and not collected yet.
     [[nodiscard]] std::size_t inFlight() const { return m_meshing.size(); }
 
+    // Whether the chunk is being meshed, or meshed and not collected yet.
+    [[nodiscard]] bool meshing(const world::ChunkPos& position) const
+    {
+        return m_meshing.contains(position);
+    }
+
     // Meshing jobs that threw since the last reset(). A chunk is tried again a
     // few times, then only once it changes.
     [[nodiscard]] int failed() const { return m_failed; }

@@ -14,11 +14,25 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # The in-game debug window. On for every preset except ship.
 option(EKRIXI_DEBUG_OVERLAY "Build the ImGui debug overlay" ON)
 
+# Frame profiler instrumentation. On for the profile preset.
+option(EKRIXI_TRACY "Instrument with the Tracy profiler" OFF)
+
 find_package(SDL3 CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(RmlUi CONFIG REQUIRED)
+find_package(Tracy CONFIG REQUIRED)
+
+# What instrumented targets link. Without EKRIXI_TRACY it is the headers only,
+# so every Tracy macro expands to nothing and the client is not linked.
+add_library(ekrixi_tracy INTERFACE)
+if(EKRIXI_TRACY)
+    target_link_libraries(ekrixi_tracy INTERFACE Tracy::TracyClient)
+else()
+    target_include_directories(ekrixi_tracy SYSTEM INTERFACE
+        $<TARGET_PROPERTY:Tracy::TracyClient,INTERFACE_INCLUDE_DIRECTORIES>)
+endif()
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 include(Shaders)

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+#include <tracy/Tracy.hpp>
+
 namespace ekrixi::core
 {
 
@@ -30,15 +32,18 @@ int Application::run()
     {
         m_input.beginFrame();
 
-        SDL_Event event;
-        while (SDL_PollEvent(&event))
         {
-            m_input.handleEvent(event);
-            if (event.type == SDL_EVENT_QUIT)
+            ZoneNamedN(eventsZone, "events", true);
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
             {
-                quit();
+                m_input.handleEvent(event);
+                if (event.type == SDL_EVENT_QUIT)
+                {
+                    quit();
+                }
+                onEvent(event);
             }
-            onEvent(event);
         }
 
         const U64 nowTicks = SDL_GetPerformanceCounter();
@@ -46,8 +51,15 @@ int Application::run()
             std::min(static_cast<F64>(nowTicks - lastTicks) / freq, 0.1));
         lastTicks = nowTicks;
 
-        onUpdate(dt);
-        onRender();
+        {
+            ZoneNamedN(updateZone, "update", true);
+            onUpdate(dt);
+        }
+        {
+            ZoneNamedN(renderZone, "render", true);
+            onRender();
+        }
+        FrameMark;
     }
 
     onShutdown();

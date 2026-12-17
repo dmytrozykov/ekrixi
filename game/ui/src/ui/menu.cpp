@@ -1,6 +1,7 @@
 #include "ui/menu.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -8,7 +9,6 @@
 #include <string>
 #include <utility>
 
-#include "render/renderer.hpp"
 #include "render/rml_renderer.hpp"
 
 namespace ekrixi::ui
@@ -25,6 +25,45 @@ std::string resolutionLabel(int width, int height)
     return std::to_string(width) + " x " + std::to_string(height);
 }
 
+std::string gpuValue(render::GpuId gpu)
+{
+    std::array<char, 10> text{};
+    std::snprintf(text.data(), text.size(), "%04x:%04x", gpu.vendorId,
+                  gpu.deviceId);
+    return text.data();
+}
+
+std::string gpuLabel(render::GpuId gpu)
+{
+    if (gpu == render::GpuId{})
+    {
+        return "Default";
+    }
+    std::array<char, 5> device{};
+    std::snprintf(device.data(), device.size(), "%04x", gpu.deviceId);
+    return std::string(render::gpuVendorName(gpu.vendorId)) + " (" +
+           device.data() + ")";
+}
+
+// Replaces the options of the select `id` with (value, label) pairs. Options
+// are added from code: ones made by data-for in a <select> get no click
+// handler, so choosing one did nothing.
+void fillSelect(Rml::ElementDocument& document, const char* id,
+                const std::vector<std::pair<std::string, std::string>>& options)
+{
+    auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(
+        document.GetElementById(id));
+    if (select == nullptr)
+    {
+        return;
+    }
+    select->RemoveAll();
+    for (const auto& [value, label] : options)
+    {
+        select->Add(Rml::StringUtilities::EncodeRml(label), value);
+    }
+}
+
 // Seeds come from a per-process engine; rand() is not thread safe.
 core::U64 randomSeed()
 {
@@ -35,10 +74,14 @@ core::U64 randomSeed()
 // Whether a setting the settings screen shows differs.
 bool changed(const Settings& a, const Settings& b)
 {
-    return a.renderDistance != b.renderDistance || a.vsync != b.vsync ||
-           a.screenMode != b.screenMode || a.width != b.width ||
-           a.height != b.height || a.leafStyle != b.leafStyle ||
-           a.particleQuality != b.particleQuality || a.keys.keys != b.keys.keys;
+    return a.vsync != b.vsync || a.screenMode != b.screenMode ||
+           a.width != b.width || a.height != b.height ||
+           a.leafStyle != b.leafStyle ||
+           a.particleQuality != b.particleQuality ||
+           a.lodQuality != b.lodQuality ||
+           a.vegetationQuality != b.vegetationQuality ||
+           a.monitor != b.monitor || a.graphicsApi != b.graphicsApi ||
+           a.gpu != b.gpu || a.keys.keys != b.keys.keys;
 }
 
 } // namespace
@@ -56,6 +99,8 @@ bool Menu::init(SDL_Window* window, render::Renderer& renderer,
     m_settings = &settings;
     m_setup = &setup;
     m_commands = &commands;
+    m_launchApi = settings.graphicsApi;
+    m_launchGpu = settings.gpu;
 
     Rml::SetSystemInterface(&m_system);
     Rml::SetFileInterface(&m_files);
@@ -137,15 +182,6 @@ bool Menu::bindData(Rml::Context& context)
     const Settings* settings = m_settings;
     CommandQueue* commands = m_commands;
     model.BindFunc(
-        "render_distance",
-        [settings](Rml::Variant& value) { value = settings->renderDistance; },
-        [commands](const Rml::Variant& value)
-        {
-            commands->push(SetRenderDistance{
-                std::clamp(value.Get<int>(), Settings::kMinRenderDistance,
-                           Settings::kMaxRenderDistance)});
-        });
-    model.BindFunc(
         "particle_quality", [settings](Rml::Variant& value)
         { value = static_cast<int>(settings->particleQuality); },
         [commands](const Rml::Variant& value)
@@ -154,6 +190,25 @@ bool Menu::bindData(Rml::Context& context)
                 value.Get<int>(), 0, static_cast<int>(ParticleQuality::High));
             commands->push(
                 SetParticleQuality{static_cast<ParticleQuality>(quality)});
+        });
+    model.BindFunc(
+        "lod_quality", [settings](Rml::Variant& value)
+        { value = static_cast<int>(settings->lodQuality); },
+        [commands](const Rml::Variant& value)
+        {
+            const int quality = std::clamp(
+                value.Get<int>(), 0, static_cast<int>(DetailQuality::VeryHigh));
+            commands->push(SetLodQuality{static_cast<DetailQuality>(quality)});
+        });
+    model.BindFunc(
+        "vegetation_quality", [settings](Rml::Variant& value)
+        { value = static_cast<int>(settings->vegetationQuality); },
+        [commands](const Rml::Variant& value)
+        {
+            const int quality = std::clamp(
+                value.Get<int>(), 0, static_cast<int>(DetailQuality::VeryHigh));
+            commands->push(
+                SetVegetationQuality{static_cast<DetailQuality>(quality)});
         });
     model.BindFunc(
         "vsync", [settings](Rml::Variant& value) { value = settings->vsync; },
@@ -196,6 +251,65 @@ bool Menu::bindData(Rml::Context& context)
                                          Settings::kMaxWindowSize)});
             }
         });
+    // Removing a list's selected option reports an empty value, which the
+    // setters below ignore.
+    model.BindFunc(
+        "monitor",
+        [settings](Rml::Variant& value)
+        {
+            // The one in use when the saved one isn't connected.
+            const char* name = SDL_GetDisplayName(settings->displayId());
+            value = Rml::String(name != nullptr ? name : "");
+        },
+        [commands](const Rml::Variant& value)
+        {
+            auto name = value.Get<Rml::String>();
+            if (!name.empty())
+            {
+                commands->push(SetMonitor{std::move(name)});
+            }
+        });
+    model.BindFunc(
+        "graphics_api",
+        [settings](Rml::Variant& value)
+        {
+            const auto apis = render::Renderer::supportedApis();
+            const bool supported =
+                std::ranges::find(apis, settings->graphicsApi) != apis.end();
+            value = static_cast<int>(supported ? settings->graphicsApi
+                                               : render::GraphicsApi::Auto);
+        },
+        [commands](const Rml::Variant& value)
+        {
+            if (value.Get<Rml::String>().empty())
+            {
+                return;
+            }
+            const int api =
+                std::clamp(value.Get<int>(), 0,
+                           static_cast<int>(render::GraphicsApi::Metal));
+            commands->push(
+                SetGraphicsApi{static_cast<render::GraphicsApi>(api)});
+        });
+    model.BindFunc(
+        "gpu",
+        [settings](Rml::Variant& value) { value = gpuValue(settings->gpu); },
+        [commands](const Rml::Variant& value)
+        {
+            render::GpuId gpu;
+            if (std::sscanf(value.Get<Rml::String>().c_str(), "%4hx:%4hx",
+                            &gpu.vendorId, &gpu.deviceId) == 2)
+            {
+                commands->push(SetGpu{gpu});
+            }
+        });
+    model.Bind("gpu_count", &m_gpuCount);
+    model.BindFunc("restart_needed",
+                   [this](Rml::Variant& value)
+                   {
+                       value = m_settings->graphicsApi != m_launchApi ||
+                               m_settings->gpu != m_launchGpu;
+                   });
     const world::WorldSetup* setup = m_setup;
     model.BindFunc(
         "generator",
@@ -241,6 +355,13 @@ bool Menu::bindData(Rml::Context& context)
             m_commands->push(ResetKeys{});
             m_rebinding = -1;
             updateKeyNames();
+        });
+    model.BindEventCallback(
+        "reset_display",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+        {
+            m_commands->push(ResetDisplay{});
+            m_resetPending = true;
         });
     model.BindEventCallback(
         "reset_graphics",
@@ -335,7 +456,7 @@ void Menu::show(Screen screen)
 void Menu::openSettings()
 {
     m_settingsFrom = m_screen == Screen::Pause ? Screen::Pause : Screen::Main;
-    updateResolutions();
+    updateChoices();
     m_seen = *m_settings;
     m_tab = 0;
     m_rebinding = -1;
@@ -384,30 +505,66 @@ void Menu::back()
     show(m_settingsFrom);
 }
 
+void Menu::updateChoices()
+{
+    std::vector<std::pair<std::string, std::string>> options;
+    for (const std::string& name : Settings::monitorNames())
+    {
+        options.emplace_back(name, name);
+    }
+    fillSelect(*m_settingsDocument, "monitor", options);
+
+    options.clear();
+    options.emplace_back(
+        std::to_string(static_cast<int>(render::GraphicsApi::Auto)),
+        render::graphicsApiName(render::GraphicsApi::Auto));
+    for (const render::GraphicsApi api : render::Renderer::supportedApis())
+    {
+        options.emplace_back(std::to_string(static_cast<int>(api)),
+                             render::graphicsApiName(api));
+    }
+    fillSelect(*m_settingsDocument, "graphics_api", options);
+
+    std::vector<render::GpuId> gpus = render::Renderer::gpus();
+    m_gpuCount = static_cast<int>(gpus.size());
+    gpus.insert(gpus.begin(), render::GpuId{});
+    // The saved one stays listed when this API or machine doesn't have it.
+    if (std::ranges::find(gpus, m_settings->gpu) == gpus.end())
+    {
+        gpus.push_back(m_settings->gpu);
+    }
+    options.clear();
+    for (const render::GpuId gpu : gpus)
+    {
+        options.emplace_back(gpuValue(gpu), gpuLabel(gpu));
+    }
+    fillSelect(*m_settingsDocument, "gpu", options);
+
+    updateResolutions();
+    // Pick the current values again now that the options exist.
+    for (const char* name : {"monitor", "graphics_api", "gpu", "gpu_count"})
+    {
+        m_model.DirtyVariable(name);
+    }
+}
+
 void Menu::updateResolutions()
 {
-    std::vector<std::pair<int, int>> sizes = Settings::supportedResolutions();
+    std::vector<std::pair<int, int>> sizes =
+        Settings::supportedResolutions(m_settings->displayId());
     const std::pair<int, int> current{m_settings->width, m_settings->height};
     if (std::ranges::find(sizes, current) == sizes.end())
     {
         sizes.push_back(current);
         std::ranges::sort(sizes, std::greater<>());
     }
-    // The options are added from code: ones made by data-for in a <select>
-    // get no click handler, so choosing one did nothing.
-    auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(
-        m_settingsDocument->GetElementById("resolution"));
-    if (select == nullptr)
-    {
-        return;
-    }
-    select->RemoveAll();
+    std::vector<std::pair<std::string, std::string>> options;
     for (const auto& [width, height] : sizes)
     {
         const std::string label = resolutionLabel(width, height);
-        select->Add(label, label);
+        options.emplace_back(label, label);
     }
-    // Pick the current one again now that the options exist.
+    fillSelect(*m_settingsDocument, "resolution", options);
     m_model.DirtyVariable("resolution");
 }
 
@@ -473,15 +630,20 @@ void Menu::render(render::Renderer& renderer)
     if (m_resetPending)
     {
         m_resetPending = false;
-        updateResolutions();
+        updateChoices();
         m_model.DirtyAllVariables();
     }
     // Commands and the debug overlay change what the settings screen shows.
     if (m_screen == Screen::Settings && changed(m_seen, *m_settings))
     {
+        if (m_seen.monitor != m_settings->monitor)
+        {
+            updateResolutions();
+        }
         for (const char* name :
-             {"render_distance", "particle_quality", "leaf_style", "vsync",
-              "screen_mode", "resolution"})
+             {"particle_quality", "lod_quality", "vegetation_quality",
+              "leaf_style", "vsync", "screen_mode", "resolution", "monitor",
+              "graphics_api", "gpu", "restart_needed"})
         {
             m_model.DirtyVariable(name);
         }

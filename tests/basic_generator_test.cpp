@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "test_blocks.hpp"
 #include "world/basic_generator.hpp"
 
 using namespace ekrixi::content;
@@ -326,4 +327,132 @@ TEST_CASE("ground cover is the same however a column is made",
         generator.generate(single);
         CHECK(sameBlocks(*chunk, single));
     }
+}
+
+namespace
+{
+
+// The test blocks' ids are BasicBlocks' too, so water is translucent and the
+// rest opaque.
+const BlockRegistry& lodRegistry()
+{
+    static const ekrixi::test::TestBlocks blocks;
+    return blocks.registry;
+}
+
+constexpr BasicBlocks kLodBlocks{.stone = ekrixi::test::TestBlocks::kStone,
+                                 .dirt = ekrixi::test::TestBlocks::kDirt,
+                                 .grass = ekrixi::test::TestBlocks::kDirt,
+                                 .sand = ekrixi::test::TestBlocks::kStone,
+                                 .gravel = ekrixi::test::TestBlocks::kStone,
+                                 .water = ekrixi::test::TestBlocks::kWater,
+                                 .log = ekrixi::test::TestBlocks::kTreeLog};
+
+int kindOf(BlockId block)
+{
+    if (block == kAir)
+    {
+        return 0;
+    }
+    return block == kLodBlocks.water ? 1 : 2;
+}
+
+} // namespace
+
+TEST_CASE("a LOD tile is close to the downsampled chunks", "[generator][lod]")
+{
+    const BasicGenerator generator({}, kLodBlocks);
+    const LodTilePos position{.x = -2, .y = 1, .z = 3, .level = 1};
+
+    const LodTileData fast = generator.generateLod(position, lodRegistry());
+    const LodTileData exact =
+        generator.WorldGenerator::generateLod(position, lodRegistry());
+
+    int same = 0;
+    for (int y = 0; y < kChunkSize; ++y)
+    {
+        for (int z = 0; z < kChunkSize; ++z)
+        {
+            for (int x = 0; x < kChunkSize; ++x)
+            {
+                same += kindOf(fast.cells.chunk.get(x, y, z)) ==
+                                kindOf(exact.cells.chunk.get(x, y, z))
+                            ? 1
+                            : 0;
+            }
+        }
+    }
+    CHECK(same >= (kChunkVolume * 9) / 10);
+}
+
+TEST_CASE("the apron of a LOD tile is its neighbour's border",
+          "[generator][lod]")
+{
+    const BasicGenerator generator({}, kLodBlocks);
+    const LodTilePos position{.x = 0, .y = 0, .z = 0, .level = 2};
+    const LodTileData tile = generator.generateLod(position, lodRegistry());
+
+    for (const Face face : {Face::PosX, Face::PosY, Face::NegZ})
+    {
+        LodTilePos next = position;
+        next.x += offset(face).at(0);
+        next.y += offset(face).at(1);
+        next.z += offset(face).at(2);
+        const LodTileData other = generator.generateLod(next, lodRegistry());
+        const auto& apron =
+            tile.cells.neighbours.at(static_cast<std::size_t>(face));
+        REQUIRE(apron);
+
+        const auto along = static_cast<std::size_t>(axis(face));
+        const int border = isPositive(face) ? 0 : kChunkSize - 1;
+        bool equal = true;
+        for (int v = 0; v < kChunkSize; ++v)
+        {
+            for (int u = 0; u < kChunkSize; ++u)
+            {
+                std::array<int, 3> at{};
+                at.at(along) = border;
+                at.at((along + 1) % 3) = u;
+                at.at((along + 2) % 3) = v;
+                equal = equal &&
+                        apron->get(at.at(0), at.at(1), at.at(2)) ==
+                            other.cells.chunk.get(at.at(0), at.at(1), at.at(2));
+            }
+        }
+        CHECK(equal);
+    }
+}
+
+TEST_CASE("a LOD tile has the trees of its full chunks", "[generator][lod]")
+{
+    const BasicGenerator generator({}, kLodBlocks);
+    // Around wherever there are trees.
+    std::size_t found = 0;
+    for (int x = 0; x < 6 && found == 0; ++x)
+    {
+        const LodTilePos position{.x = x, .y = 1, .z = 0, .level = 1};
+        std::vector<TreeSpot> fast =
+            generator.generateLod(position, lodRegistry()).trees;
+        std::vector<TreeSpot> exact =
+            generator.WorldGenerator::generateLod(position, lodRegistry())
+                .trees;
+        const auto order = [](const TreeSpot& a, const TreeSpot& b)
+        {
+            return std::pair{a.x, a.z} < std::pair{b.x, b.z};
+        };
+        std::ranges::sort(fast, order);
+        std::ranges::sort(exact, order);
+        CHECK(fast == exact);
+        found += exact.size();
+    }
+    CHECK(found > 0);
+}
+
+TEST_CASE("a LOD tile above the terrain is empty", "[generator][lod]")
+{
+    const BasicGenerator generator({}, kLodBlocks);
+    const LodTileData tile = generator.generateLod(
+        {.x = 0, .y = 4, .z = 0, .level = 1}, lodRegistry());
+    CHECK(tile.cells.chunk.isEmpty());
+    CHECK(tile.trees.empty());
 }

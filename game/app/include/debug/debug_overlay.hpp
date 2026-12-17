@@ -33,6 +33,7 @@ struct WorldSetup;
 namespace ekrixi::world_renderer
 {
 class ChunkRenderer;
+struct TerrainLodStats;
 } // namespace ekrixi::world_renderer
 
 namespace ekrixi::debug
@@ -67,6 +68,7 @@ public:
     [[nodiscard]] bool draw(render::Renderer& renderer,
                             const render::Camera& camera, world::World* world,
                             world_renderer::ChunkRenderer& chunks,
+                            const world_renderer::TerrainLodStats& tiles,
                             const jobs::JobSystem& jobs, Settings& settings,
                             world::WorldSetup& setup,
                             const FrameTimings& timings);
@@ -86,6 +88,9 @@ private:
     std::array<float, kHistorySize> m_history{};
     // CPU time the frame actually used (work, not waiting for vsync), in ms.
     std::array<float, kHistorySize> m_usedHistory{};
+    // bgfx's CPU submit time and the GPU time, in ms.
+    std::array<float, kHistorySize> m_cpuHistory{};
+    std::array<float, kHistorySize> m_gpuHistory{};
     std::size_t m_historyNext = 0;
     bool m_lastVsync = true;
 };

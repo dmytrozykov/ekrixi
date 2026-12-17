@@ -108,7 +108,7 @@ private:
         std::shared_ptr<std::atomic<JobHandle::State>> state;
     };
 
-    void work();
+    void work(int index);
     // Lets the workers empty the queues, then joins them.
     void stop();
     // Whether a worker may take a job now. Needs m_mutex.

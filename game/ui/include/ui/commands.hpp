@@ -2,6 +2,7 @@
 #define EKRIXI_UI_COMMANDS_HPP
 
 #include <cstddef>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -20,14 +21,19 @@ namespace ekrixi::ui
 {
 
 // Settings screen.
-struct SetRenderDistance
-{
-    int chunks = 0;
-};
-
 struct SetParticleQuality
 {
     ParticleQuality quality{};
+};
+
+struct SetLodQuality
+{
+    DetailQuality quality{};
+};
+
+struct SetVegetationQuality
+{
+    DetailQuality quality{};
 };
 
 struct SetVsync
@@ -49,6 +55,25 @@ struct SetResolution
 {
     int width = 0;
     int height = 0;
+};
+
+struct SetMonitor
+{
+    std::string name;
+};
+
+struct SetGraphicsApi
+{
+    render::GraphicsApi api{};
+};
+
+struct SetGpu
+{
+    render::GpuId gpu;
+};
+
+struct ResetDisplay
+{
 };
 
 struct RebindKey
@@ -106,10 +131,11 @@ struct Craft
 };
 
 using Command =
-    std::variant<SetRenderDistance, SetParticleQuality, SetVsync, SetLeafStyle,
-                 SetScreenMode, SetResolution, RebindKey, ResetKeys,
-                 ResetGraphics, SaveSettings, SetGenerator, CreateWorld, Resume,
-                 LeaveWorld, Exit, MoveStack, Craft>;
+    std::variant<SetParticleQuality, SetLodQuality, SetVegetationQuality,
+                 SetVsync, SetLeafStyle, SetScreenMode, SetResolution,
+                 SetMonitor, SetGraphicsApi, SetGpu, ResetDisplay, RebindKey,
+                 ResetKeys, ResetGraphics, SaveSettings, SetGenerator,
+                 CreateWorld, Resume, LeaveWorld, Exit, MoveStack, Craft>;
 
 // Commands in the order the player gave them.
 class CommandQueue

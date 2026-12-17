@@ -78,7 +78,7 @@ the `ekrixi` executable keeps its own at the `include/` root.
 
 ## Presets
 
-`debug`, `release`, `relwithdebinfo` (profiling), `ship` (no debug overlay), `sanitize`
+`debug`, `release`, `relwithdebinfo` (profiling), `profile` (Tracy), `ship` (no debug overlay), `sanitize`
 (ASan + UBSan, not on Windows). Each builds into `build/<preset>/`.
 
 Code behind the overlay must still build with `EKRIXI_DEBUG_OVERLAY=OFF` (check with `ship`).

@@ -113,10 +113,27 @@ void findInteriorFaces(const Chunk& chunk, const BlockRegistry& registry,
     }
 }
 
+// Whether a side face is hidden only by the neighbouring chunk: an opaque block
+// looks at an opaque one across the border.
+bool skirtFace(Face face, BlockId block, BlockId beyond,
+               const BlockRegistry& registry)
+{
+    return axis(face) != 1 && registry.isOpaque(block) &&
+           registry.isOpaque(beyond);
+}
+
+// The block of `chunk` at `pos`, air if there is no chunk.
+BlockId blockAt(const Chunk* chunk, const std::array<int, 3>& pos)
+{
+    return chunk == nullptr ? kAir
+                            : chunk->get(pos.at(0), pos.at(1), pos.at(2));
+}
+
 // Border faces: a block on the edge of the chunk shows its outer face when the
 // cell across the border (in the neighbour chunk) is see-through.
 void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
-                     const BlockRegistry& registry, VisibleMasks& visible)
+                     const BlockRegistry& registry, VisibleMasks& visible,
+                     VisibleMasks& skirts)
 {
     for (const Face face : kAllFaces)
     {
@@ -152,13 +169,14 @@ void findBorderFaces(const Chunk& chunk, const ChunkNeighbours& neighbours,
 
                 across.at(static_cast<std::size_t>(ax.u)) = bit;
                 across.at(static_cast<std::size_t>(ax.v)) = row;
-                if (other == nullptr ||
-                    faceSeen(
-                        block,
-                        other->get(across.at(0), across.at(1), across.at(2)),
-                        registry))
+                const BlockId beyond = blockAt(other, across);
+                if (other == nullptr || faceSeen(block, beyond, registry))
                 {
                     markVisible(visible, face, pos);
+                }
+                else if (skirtFace(face, block, beyond, registry))
+                {
+                    markVisible(skirts, face, pos);
                 }
             }
         }
@@ -180,25 +198,34 @@ struct QuadSpec
 // for 32 blocks.
 static_assert(kChunkSize == 32, "quad fields hold 5 bits of block coordinate");
 
-void emitQuad(ChunkMeshData& mesh, const QuadSpec& quad, bool translucent)
+// Where the quads of one pass of the greedy mesher go.
+struct QuadOutput
+{
+    std::vector<U32>* opaque;
+    std::array<U32, kFaceCount>* faceQuads;
+    std::vector<U32>* translucent;
+    U32* quads; // counted here
+    int lod;
+};
+
+void emitQuad(const QuadOutput& output, const QuadSpec& quad, bool translucent)
 {
     const auto field = [](int value, unsigned shift)
     {
         return static_cast<U32>(value) << shift;
     };
 
-    std::vector<U32>& out =
-        translucent ? mesh.translucentQuadData : mesh.quadData;
+    std::vector<U32>& out = translucent ? *output.translucent : *output.opaque;
     out.push_back(field(quad.col, 0) | field(quad.row, 5) |
                   field(quad.slice, 10) | field(quad.width - 1, 15) |
                   field(quad.height - 1, 20) |
                   field(static_cast<int>(quad.face), 25));
-    out.push_back(quad.layer);
+    out.push_back(static_cast<U32>(quad.layer) | field(output.lod, 16));
     if (!translucent)
     {
-        ++mesh.faceQuads.at(static_cast<std::size_t>(quad.face));
+        ++output.faceQuads->at(static_cast<std::size_t>(quad.face));
     }
-    ++mesh.quads;
+    ++*output.quads;
 }
 
 // Greedy merge of one face direction: for each slice, repeatedly take the first
@@ -208,13 +235,13 @@ class FaceMesher
 {
 public:
     FaceMesher(const Chunk& chunk, const BlockRegistry& registry, Face face,
-               VisibleMasks& visible, ChunkMeshData& mesh)
+               VisibleMasks& visible, const QuadOutput& output)
         : m_chunk(&chunk),
           m_registry(&registry),
           m_face(face),
           m_axes(axesFor(face)),
           m_visible(&visible),
-          m_mesh(&mesh)
+          m_output(output)
     {
     }
 
@@ -314,7 +341,7 @@ private:
             const bool translucent = m_registry->isTranslucent(
                 m_chunk->get(pos.at(0), pos.at(1), pos.at(2)));
 
-            emitQuad(*m_mesh,
+            emitQuad(m_output,
                      {.face = m_face,
                       .slice = slice,
                       .col = col,
@@ -331,7 +358,7 @@ private:
     Face m_face;
     FaceAxes m_axes;
     VisibleMasks* m_visible;
-    ChunkMeshData* m_mesh;
+    QuadOutput m_output;
 };
 
 // ---- Hexagonal blocks -----------------------------------------------------
@@ -364,22 +391,22 @@ bool capSeen(const Chunk& chunk, const ChunkNeighbours& neighbours,
     return capSeen(block, other->get(end.at(0), across, end.at(2)), registry);
 }
 
-void emitHexRun(ChunkMeshData& mesh, const BlockRegistry& registry,
-                BlockId block, const std::array<int, 3>& first, int height,
-                bool topCap, bool bottomCap)
+void emitHexRun(ChunkMeshData& mesh, std::vector<U32>& out,
+                const BlockRegistry& registry, BlockId block,
+                const std::array<int, 3>& first, int height, bool topCap,
+                bool bottomCap)
 {
     const auto field = [](int value, unsigned shift)
     {
         return static_cast<U32>(value) << shift;
     };
-    mesh.hexData.push_back(field(first.at(0), 0) | field(first.at(1), 5) |
-                           field(first.at(2), 10) | field(height - 1, 15) |
-                           (topCap ? 1U << 20U : 0U) |
-                           (bottomCap ? 1U << 21U : 0U));
-    mesh.hexData.push_back(
+    out.push_back(field(first.at(0), 0) | field(first.at(1), 5) |
+                  field(first.at(2), 10) | field(height - 1, 15) |
+                  (topCap ? 1U << 20U : 0U) | (bottomCap ? 1U << 21U : 0U));
+    out.push_back(
         static_cast<U32>(registry.faceLayer(block, Face::PosX)) |
         (static_cast<U32>(registry.faceLayer(block, Face::PosY)) << 16U));
-    mesh.hexData.push_back(registry.faceLayer(block, Face::NegY));
+    out.push_back(registry.faceLayer(block, Face::NegY));
     ++mesh.hexRuns;
 }
 
@@ -441,6 +468,9 @@ void growTrunkCrown(ChunkMeshData& mesh, const Chunk& chunk,
                   (end - first.at(1)) + below, params);
     packCrown(crown, layers->bark, layers->leaves, mesh.branchData,
               mesh.blobData);
+    packTreeSprite(crown, {x, first.at(1) - below, z},
+                   (end - first.at(1)) + below, layers->bark, layers->leaves,
+                   mesh.treeData);
     ++mesh.crowns;
 }
 
@@ -467,7 +497,10 @@ void findHexRuns(const Chunk& chunk, const ChunkNeighbours& neighbours,
                 {
                     ++y;
                 }
-                emitHexRun(mesh, registry, block, {x, first, z}, y - first,
+                emitHexRun(mesh,
+                           registry.crown(block) ? mesh.trunkHexData
+                                                 : mesh.hexData,
+                           registry, block, {x, first, z}, y - first,
                            capSeen(chunk, neighbours, registry, block,
                                    {x, y - 1, z}, Face::PosY),
                            capSeen(chunk, neighbours, registry, block,
@@ -515,13 +548,15 @@ void findProps(const Chunk& chunk, const BlockRegistry& registry,
                     mix64(static_cast<core::U64>((at.y * kN) + y) ^ kPropSalt),
                     (at.x * kN) + x, (at.z * kN) + z);
                 const auto variant = static_cast<U32>(hash >> 40U) & 0x7FFFU;
-                mesh.propData.push_back(
-                    static_cast<U32>(x) | (static_cast<U32>(y) << 5U) |
-                    (static_cast<U32>(z) << 10U) |
-                    (propKind(registry.shape(block)) << 15U) |
-                    (variant << 17U));
-                mesh.propData.push_back(registry.faceLayer(block, Face::PosX));
-                ++mesh.props;
+                const bool grass = registry.shape(block) == BlockShape::Grass;
+                std::vector<U32>& out = grass ? mesh.grassData : mesh.propData;
+                out.push_back(static_cast<U32>(x) |
+                              (static_cast<U32>(y) << 5U) |
+                              (static_cast<U32>(z) << 10U) |
+                              (propKind(registry.shape(block)) << 15U) |
+                              (variant << 17U));
+                out.push_back(registry.faceLayer(block, Face::PosX));
+                ++(grass ? mesh.grass : mesh.props);
             }
         }
     }
@@ -582,7 +617,7 @@ QuadRuns faceRuns(const std::array<core::U32, kFaceCount>& faceQuads,
 
 ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
                         const BlockRegistry& registry,
-                        const TreeCrownParams& crown)
+                        const TreeCrownParams& crown, int lod)
 {
     ChunkMeshData mesh;
     if (chunk.isEmpty())
@@ -597,16 +632,29 @@ ChunkMeshData meshChunk(const Chunk& chunk, const ChunkNeighbours& neighbours,
     {
         findInteriorFaces(chunk, registry, visible);
     }
-    findBorderFaces(chunk, neighbours, registry, visible);
+    VisibleMasks skirts{};
+    findBorderFaces(chunk, neighbours, registry, visible, skirts);
 
     for (const U32 bits : visible)
     {
         mesh.visibleFaces += static_cast<U32>(std::popcount(bits));
     }
 
+    U32 skirtQuads = 0; // not counted in mesh.quads
+    const QuadOutput faces{.opaque = &mesh.quadData,
+                           .faceQuads = &mesh.faceQuads,
+                           .translucent = &mesh.translucentQuadData,
+                           .quads = &mesh.quads,
+                           .lod = lod};
+    const QuadOutput hidden{.opaque = &mesh.skirtQuadData,
+                            .faceQuads = &mesh.skirtFaceQuads,
+                            .translucent = &mesh.translucentQuadData,
+                            .quads = &skirtQuads,
+                            .lod = lod};
     for (const Face face : kAllFaces)
     {
-        FaceMesher(chunk, registry, face, visible, mesh).run();
+        FaceMesher(chunk, registry, face, visible, faces).run();
+        FaceMesher(chunk, registry, face, skirts, hidden).run();
     }
 
     if (!chunk.isUniform() ||
@@ -653,7 +701,7 @@ ChunkMeshData meshTree(const BlockRegistry& registry, BlockId trunk, int height,
     for (int first = 0; first < height; first += kN)
     {
         const int run = std::min(kN, height - first);
-        emitHexRun(mesh, registry, trunk, {0, first, 0}, run,
+        emitHexRun(mesh, mesh.hexData, registry, trunk, {0, first, 0}, run,
                    first + run == height, first == 0);
     }
     if (const auto layers = registry.crown(trunk))

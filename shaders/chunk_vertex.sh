@@ -53,6 +53,8 @@ void main()
     uint height = ((word0 >> 20u) & 31u) + 1u;
     uint face = (word0 >> 25u) & 7u;
     float layer = float(word1 & 0xFFFFu);
+    // Cells of far tiles are several blocks wide.
+    float scale = float(1u << ((word1 >> 16u) & 7u));
 
     // Face: PosX, NegX, PosY, NegY, PosZ, NegZ. n is the normal's axis; u
     // and v the axes the quad grows along (v is Y on the side faces).
@@ -73,6 +75,7 @@ void main()
     vec3 position = unitAxis(n) * (float(slice) + float(positive))
                   + unitAxis(uAxis) * float(col + cu * width)
                   + unitAxis(vAxis) * float(row + cv * height);
+    position *= scale;
     position.y += CHUNK_Y_OFFSET;
     gl_Position = mul(u_modelViewProj, vec4(position, 1.0));
 
@@ -82,7 +85,7 @@ void main()
     bool flipU = face == 4u || face == 1u;
     float uStep = float(flipU ? 1u - cu : cu);
     float vStep = float(n != 1u ? 1u - cv : cv);
-    v_texcoord0 = vec3(uStep * float(width), vStep * float(height), layer);
+    v_texcoord0 = vec3(vec2(uStep * float(width), vStep * float(height)) * scale, layer);
 
     // Shade baked per face so they read as 3D without a lighting pass.
     float shade = n == 0u ? 204.0 / 255.0

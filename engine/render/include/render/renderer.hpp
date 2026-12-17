@@ -1,11 +1,14 @@
 #ifndef EKRIXI_RENDER_RENDERER_HPP
 #define EKRIXI_RENDER_RENDERER_HPP
 
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "core/core.hpp"
 #include "render/buffer_pool.hpp"
 #include "render/camera.hpp"
+#include "render/depth_pyramid.hpp"
 #include "render/material.hpp"
 #include "render/material_property_block.hpp"
 #include "render/mesh.hpp"
@@ -18,19 +21,45 @@ namespace ekrixi::render
 {
 
 class ImGuiBackend;
+class OcclusionPass;
 class RmlRenderer;
+
+enum class GraphicsApi : std::uint8_t
+{
+    Auto,
+    Vulkan,
+    Direct3D11,
+    Direct3D12,
+    Metal,
+};
+
+[[nodiscard]] const char* graphicsApiName(GraphicsApi api);
+
+// A graphics adapter by its PCI ids; all zero leaves the choice to bgfx.
+struct GpuId
+{
+    core::U16 vendorId = 0;
+    core::U16 deviceId = 0;
+
+    friend bool operator==(const GpuId&, const GpuId&) = default;
+};
+
+// bgfx only exposes PCI ids, not marketing names.
+[[nodiscard]] const char* gpuVendorName(core::U16 vendorId);
 
 struct RendererDesc
 {
     SDL_Window* window = nullptr;
     bool vsync = true;
     Color clearColor{};
+    // bgfx falls back to another one if the device can't be created.
+    GraphicsApi api = GraphicsApi::Auto;
+    GpuId gpu{};
 };
 
 struct RendererInfo
 {
     const char* apiName = "";
-    // bgfx only exposes PCI ids, not marketing names.
     const char* gpuVendor = "";
     core::U16 deviceId = 0;
 };
@@ -88,6 +117,12 @@ public:
     // Renderer already exists.
     bool init(const RendererDesc& desc);
 
+    // The APIs this build can run on, never Auto. Usable before init().
+    [[nodiscard]] static std::vector<GraphicsApi> supportedApis();
+
+    // The adapters the running API lists, which may be none. Needs init().
+    [[nodiscard]] static std::vector<GpuId> gpus();
+
     // Call when the window's size in pixels changes.
     void resize(int width, int height);
 
@@ -135,6 +170,25 @@ public:
     // buffers and take their vertices from gl_VertexID.
     [[nodiscard]] static bool supportsPulling();
 
+    // Whether the device can run occlusion culling.
+    [[nodiscard]] static bool supportsOcclusionCulling();
+
+    // Captures the depth of what is drawn, from the next beginFrame() on, so
+    // occlusion() can tell what it hides. Off by default, and stays off where
+    // unsupported.
+    void setOcclusionCulling(bool enabled);
+
+    [[nodiscard]] bool occlusionCulling() const { return m_occlusionCulling; }
+
+    // Debug: keeps occlusion() as it is, however far the camera goes, to look
+    // at what it hides from elsewhere.
+    void setOcclusionFrozen(bool frozen);
+
+    // The depth of a frame drawn a few frames ago; hides nothing while there
+    // is none. What the camera's movement has uncovered since then may still
+    // show as hidden.
+    [[nodiscard]] const DepthPyramid& occlusion() const { return m_pyramid; }
+
     // Forwards a window event to the UI. Call for every event.
     void processEvent(const SDL_Event& event);
 
@@ -176,6 +230,9 @@ private:
     void bindMaterial(const Material& material,
                       const MaterialPropertyBlock* overrides) const;
 
+    // Ends the main view, once per frame: nothing is drawn into it after.
+    void finishScene();
+
     // Submits the pending draw, if any; `keepMaterial` leaves its textures,
     // uniforms and state set for the next draw.
     void flushDraw(bool keepMaterial);
@@ -189,6 +246,16 @@ private:
     PendingDraw m_pending;
     std::unique_ptr<ImGuiBackend> m_imgui;
     std::unique_ptr<RmlRenderer> m_rml;
+    // Null where occlusion culling is unsupported.
+    std::unique_ptr<OcclusionPass> m_occlusionPass;
+    DepthPyramid m_pyramid;
+    bool m_occlusionCulling = false;
+    bool m_occlusionFrozen = false;
+    // This frame's main view is offscreen and not yet presented.
+    bool m_sceneOffscreen = false;
+    // This frame's camera.
+    Mat4 m_viewProj;
+    bx::Vec3 m_eye{0.0F, 0.0F, 0.0F};
     // The uniform of shaders/pull.sh.
     core::U16 m_pullUniform = kInvalidHandle;
     bool m_initialized = false;

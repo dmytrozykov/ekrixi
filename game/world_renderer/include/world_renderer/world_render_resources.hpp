@@ -26,13 +26,19 @@ inline constexpr core::F32 kNoWater = -1.0e9F;
 // CHUNK_Y_OFFSET in shaders/vs_water.sc.
 inline constexpr core::F32 kWaterSurfaceDrop = 0.125F;
 
-// Where the water is, for the tint of everything seen through it.
+inline constexpr core::F32 kNoFog = 1.0e9F;
+
+// Where the water is, for the tint of everything seen through it, and the
+// distance fog over the far world.
 struct WaterView
 {
     // Y of the water surface; water fills everything below it. A very low
     // value means no water.
     core::F32 level = kNoWater;
     bx::Vec3 camera{0.0F, 0.0F, 0.0F};
+    // Blocks, horizontally from the camera (see FogRange). kNoFog means none.
+    core::F32 fogStart = kNoFog;
+    core::F32 fogEnd = kNoFog;
 };
 
 // The value of the u_water uniform for `water`.
@@ -42,6 +48,15 @@ struct WaterView
             .y = water.camera.x,
             .z = water.camera.y,
             .w = water.camera.z};
+}
+
+// Sets the uniforms of shaders/fog.sh on `material`.
+inline void setWaterUniforms(render::Material& material, const WaterView& water)
+{
+    material.setVector("u_water", waterUniform(water));
+    material.setVector(
+        "u_fog",
+        {.x = water.fogStart, .y = water.fogEnd, .z = 0.0F, .w = 0.0F});
 }
 
 // What more than one of the world's renderers draws with: the block texture
@@ -74,6 +89,11 @@ public:
         return m_hexShader;
     }
 
+    [[nodiscard]] const render::Shader& waterShader() const
+    {
+        return m_waterShader;
+    }
+
     [[nodiscard]] const render::Shader& debrisShader() const
     {
         return m_debrisShader;
@@ -95,6 +115,7 @@ public:
 private:
     render::Shader m_chunkShader;
     render::Shader m_hexShader;
+    render::Shader m_waterShader;
     render::Shader m_debrisShader;
     render::Texture m_textures;
     render::BufferPool m_pool;

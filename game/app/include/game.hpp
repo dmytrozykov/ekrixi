@@ -20,6 +20,7 @@
 #include "ui/menu.hpp"
 #include "world/world_setup.hpp"
 #include "world_effects.hpp"
+#include "world_renderer/lod_selection.hpp"
 #include "world_renderer/world_render_system.hpp"
 
 namespace ekrixi
@@ -119,6 +120,9 @@ private:
     // After m_jobs and m_setup, which its world uses.
     GameSession m_session;
     debug::FrameTimings m_timings;
+    // The levels of detail around the viewer, and what of them is drawn.
+    world_renderer::LodSelection m_lodSelection;
+    world_renderer::LodDraw m_lodDraw;
     // Null until onInit().
     std::unique_ptr<WorldEffects> m_effects;
     std::unique_ptr<InteractionSystem> m_interaction;

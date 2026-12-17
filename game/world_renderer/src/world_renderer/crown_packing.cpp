@@ -61,4 +61,40 @@ void packCrown(const TreeCrown& crown, U16 barkLayer, U16 leafLayer,
     }
 }
 
+void packTreeSprite(const TreeCrown& crown, const std::array<int, 3>& base,
+                    int trunkHeight, U16 barkLayer, U16 leafLayer,
+                    std::vector<U32>& words)
+{
+    const F32 centreX = static_cast<F32>(base.at(0)) + 0.5F;
+    const F32 centreZ = static_cast<F32>(base.at(2)) + 0.5F;
+    F32 top = static_cast<F32>(trunkHeight);
+    F32 radius = 0.0F;
+    for (const LeafBlob& blob : crown.blobs)
+    {
+        top = std::max(top, blob.centre.at(1) + (blob.radius * blob.squash) -
+                                static_cast<F32>(base.at(1)));
+        radius = std::max(radius, std::hypot(blob.centre.at(0) - centreX,
+                                             blob.centre.at(2) - centreZ) +
+                                      blob.radius);
+    }
+
+    const auto bits = [](F32 value, U32 max, unsigned shift)
+    {
+        return static_cast<U32>(
+                   std::clamp(std::round(value), 0.0F, static_cast<F32>(max)))
+               << shift;
+    };
+    const auto axis = [&](std::size_t i, unsigned shift)
+    {
+        return bits(static_cast<F32>(base.at(i) + kTreePackOrigin), 1023U,
+                    shift);
+    };
+    words.push_back(axis(0, 0) | axis(1, 10) | axis(2, 20));
+    words.push_back(bits(static_cast<F32>(trunkHeight), 255U, 0) |
+                    bits(std::ceil(top), 255U, 8) |
+                    bits(radius * 4.0F, 255U, 16));
+    words.push_back(static_cast<U32>(leafLayer) |
+                    (static_cast<U32>(barkLayer) << 16U));
+}
+
 } // namespace ekrixi::world_renderer

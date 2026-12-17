@@ -8,15 +8,19 @@ add_executable(ekrixi_tests
     camera_bob_test.cpp
     cpu_budget_test.cpp
     crafting_test.cpp
+    depth_pyramid_test.cpp
     chunk_mesher_test.cpp
     drop_world_test.cpp
     chunk_test.cpp
     flat_generator_test.cpp
     frustum_test.cpp
+    graphics_settings_test.cpp
     health_test.cpp
     key_bindings_test.cpp
     inventory_test.cpp
     job_system_test.cpp
+    lod_selection_test.cpp
+    lod_settings_test.cpp
     noise_test.cpp
     particle_system_test.cpp
     range_allocator_test.cpp
