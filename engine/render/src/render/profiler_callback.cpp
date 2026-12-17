@@ -22,8 +22,7 @@ namespace
 // bgfx's colors are ABGR, Tracy's are RGB.
 std::uint32_t toRgb(std::uint32_t abgr)
 {
-    return ((abgr & 0xFFU) << 16U) | (abgr & 0xFF00U) |
-           ((abgr >> 16U) & 0xFFU);
+    return ((abgr & 0xFFU) << 16U) | (abgr & 0xFF00U) | ((abgr >> 16U) & 0xFFU);
 }
 
 // Does what bgfx's default callback does, except that its profiler scopes
@@ -32,12 +31,11 @@ std::uint32_t toRgb(std::uint32_t abgr)
 class TracyCallback final : public bgfx::CallbackI
 {
 public:
-    void fatal(const char* filePath, std::uint16_t line,
-               bgfx::Fatal::Enum code, const char* str) override
+    void fatal(const char* filePath, std::uint16_t line, bgfx::Fatal::Enum code,
+               const char* str) override
     {
         std::fprintf(stderr, "%s (%d): BGFX FATAL 0x%08x: %s\n", filePath,
-                     static_cast<int>(line), static_cast<unsigned>(code),
-                     str);
+                     static_cast<int>(line), static_cast<unsigned>(code), str);
         if (code != bgfx::Fatal::DebugCheck)
         {
             std::abort();
@@ -63,8 +61,7 @@ public:
     }
 
     void profilerBeginLiteral(const char* name, std::uint32_t abgr,
-                              const char* filePath,
-                              std::uint16_t line) override
+                              const char* filePath, std::uint16_t line) override
     {
         profilerBegin(name, abgr, filePath, line);
     }
@@ -108,9 +105,7 @@ public:
 
     void captureEnd() override {}
 
-    void captureFrame(const void* /*data*/, std::uint32_t /*size*/) override
-    {
-    }
+    void captureFrame(const void* /*data*/, std::uint32_t /*size*/) override {}
 
 private:
     // Zones still open on the calling thread. Tracy needs each zone's context
