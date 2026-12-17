@@ -11,9 +11,11 @@
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 #include <bgfx/platform.h>
+#include <bx/math.h>
 
 #include "render/imgui_backend.hpp"
 #include "render/native_window.hpp"
+#include "render/occlusion_pass.hpp"
 #include "render/profiler_callback.hpp"
 #include "render/rml_renderer.hpp"
 
@@ -34,6 +36,10 @@ constexpr bgfx::ViewId kMainView = 0;
 
 // Storage buffer stage of b_pull, as declared in shaders/pull.sh.
 constexpr U8 kPullStage = 7;
+
+// A captured depth taken this far from the camera is of another place, as
+// after spawning or a teleport.
+constexpr F32 kMaxCaptureDrift = 4.0F;
 
 // Only one bgfx instance can exist per process.
 bool& rendererExists()
@@ -192,6 +198,11 @@ Renderer::~Renderer()
         // Both free GPU resources, so they must go before bgfx.
         m_rml.reset();
         m_imgui.reset();
+        if (m_occlusionPass != nullptr)
+        {
+            // The object itself outlives bgfx, see destroy().
+            m_occlusionPass->destroy();
+        }
         if (m_pullUniform != kInvalidHandle)
         {
             bgfx::destroy(bgfx::UniformHandle{m_pullUniform});
@@ -268,6 +279,17 @@ bool Renderer::init(const RendererDesc& desc)
         return false;
     }
 
+    if (supportsOcclusionCulling())
+    {
+        m_occlusionPass = std::make_unique<OcclusionPass>();
+        if (!m_occlusionPass->init())
+        {
+            SDL_Log("Failed to set up occlusion culling");
+            m_occlusionPass->destroy();
+            m_occlusionPass.reset();
+        }
+    }
+
     bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
                        desc.clearColor.toRgba(), 1.0F, 0);
     // Draws are submitted in the order they must be blended in (opaque first,
@@ -337,6 +359,18 @@ void Renderer::beginFrame(const Camera& camera)
     camera.viewMatrix(view.data());
     camera.projMatrix(proj.data(), aspect, bgfx::getCaps()->homogeneousDepth);
     bgfx::setViewTransform(kMainView, view.data(), proj.data());
+
+    bx::mtxMul(m_viewProj.m.data(), view.data(), proj.data());
+    m_eye = camera.position();
+    m_sceneOffscreen = m_occlusionCulling;
+    bgfx::setViewFrameBuffer(
+        kMainView, m_sceneOffscreen ? m_occlusionPass->target()
+                                    : bgfx::FrameBufferHandle{kInvalidHandle});
+    if (!m_occlusionFrozen && !m_pyramid.empty() &&
+        bx::distance(m_eye, m_occlusionPass->eye()) > kMaxCaptureDrift)
+    {
+        m_pyramid.clear();
+    }
 
     // Makes sure the view is cleared even if nothing is drawn into it.
     bgfx::touch(kMainView);
@@ -511,15 +545,57 @@ void Renderer::beginUi()
 {
     // The pending draw has bgfx state set that a submit on another view
     // would pick up.
-    flushDraw(false);
+    finishScene();
     m_rml->beginFrame(m_width, m_height);
 }
 
 void Renderer::endFrame()
 {
-    flushDraw(false);
+    finishScene();
     m_imgui->render();
-    bgfx::frame();
+    const U32 frame = bgfx::frame();
+    if (m_occlusionPass != nullptr)
+    {
+        m_occlusionPass->collect(frame, m_pyramid);
+    }
+}
+
+void Renderer::finishScene()
+{
+    flushDraw(false);
+    if (m_sceneOffscreen)
+    {
+        m_sceneOffscreen = false;
+        m_occlusionPass->finish(static_cast<U32>(m_width),
+                                static_cast<U32>(m_height), m_viewProj, m_eye,
+                                !m_occlusionFrozen);
+    }
+}
+
+bool Renderer::supportsOcclusionCulling()
+{
+    return OcclusionPass::supported();
+}
+
+void Renderer::setOcclusionCulling(bool enabled)
+{
+    enabled = enabled && m_occlusionPass != nullptr;
+    if (!enabled && m_occlusionCulling)
+    {
+        m_occlusionPass->discard();
+        m_pyramid.clear();
+    }
+    m_occlusionCulling = enabled;
+}
+
+void Renderer::setOcclusionFrozen(bool frozen)
+{
+    if (frozen && !m_occlusionFrozen && m_occlusionPass != nullptr)
+    {
+        // The capture on its way would replace the pyramid.
+        m_occlusionPass->discard();
+    }
+    m_occlusionFrozen = frozen;
 }
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static)

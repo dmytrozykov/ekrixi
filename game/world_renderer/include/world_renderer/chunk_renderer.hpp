@@ -25,14 +25,15 @@ namespace ekrixi::world_renderer
 // What the last frame's streaming and draw() did, for the debug overlay.
 struct WorldRenderStats
 {
-    std::size_t meshes = 0;      // chunk meshes held on the GPU
-    std::size_t drawnMeshes = 0; // inside the frustum, last frame
-    int pendingMeshes = 0;       // dirty and ready to mesh, not meshing yet
-    int meshesInFlight = 0;      // being meshed, or meshed and not uploaded yet
-    int meshedChunks = 0;        // uploaded this frame
-    int workers = 0;             // threads meshing and generating
-    core::F64 meshMs = 0.0;      // main thread time uploading meshes
-    int failedMeshes = 0;        // meshing threw, since the world was made
+    std::size_t meshes = 0;         // chunk meshes held on the GPU
+    std::size_t drawnMeshes = 0;    // drawn last frame
+    std::size_t occludedMeshes = 0; // in the frustum but hidden, last frame
+    int pendingMeshes = 0;          // dirty and ready to mesh, not meshing yet
+    int meshesInFlight = 0; // being meshed, or meshed and not uploaded yet
+    int meshedChunks = 0;   // uploaded this frame
+    int workers = 0;        // threads meshing and generating
+    core::F64 meshMs = 0.0; // main thread time uploading meshes
+    int failedMeshes = 0;   // meshing threw, since the world was made
 };
 
 // Turns a world into pictures: has its changed chunks meshed (ChunkMeshQueue),
@@ -127,11 +128,12 @@ public:
                                    core::I32 z) const;
 
     // Submits to the renderer's current frame the opaque geometry of the
-    // chunk meshes inside `frustum` whose column `cover` draws, with skirts on
-    // the sides where it draws another level. Returns how many chunks were
-    // submitted.
+    // chunk meshes inside `frustum` and not hidden by `occlusion` whose column
+    // `cover` draws, with skirts on the sides where it draws another level.
+    // Returns how many chunks were submitted.
     std::size_t drawOpaque(render::Renderer& renderer,
                            const render::Frustum& frustum,
+                           const render::DepthPyramid& occlusion,
                            const bx::Vec3& viewer, const LodCover& cover);
 
     // Then the water of the same chunks, farthest first, so it blends
@@ -176,8 +178,9 @@ private:
     };
 
     // The steps of drawOpaque(), over the chunks collectVisible() picked.
-    void collectVisible(const render::Frustum& frustum, const bx::Vec3& viewer,
-                        const LodCover& cover);
+    void collectVisible(const render::Frustum& frustum,
+                        const render::DepthPyramid& occlusion,
+                        const bx::Vec3& viewer, const LodCover& cover);
     void drawRuns(render::Renderer& renderer,
                   const render::PooledBuffer& buffer,
                   const std::array<core::U32, content::kFaceCount>& faceQuads,

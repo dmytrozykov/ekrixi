@@ -234,11 +234,12 @@ bool ChunkRenderer::columnReady(const World& world, core::I32 x,
 
 std::size_t ChunkRenderer::drawOpaque(render::Renderer& renderer,
                                       const render::Frustum& frustum,
+                                      const render::DepthPyramid& occlusion,
                                       const bx::Vec3& viewer,
                                       const LodCover& cover)
 {
     ZoneScopedN("ChunkRenderer::drawOpaque");
-    collectVisible(frustum, viewer, cover);
+    collectVisible(frustum, occlusion, viewer, cover);
     drawQuads(renderer);
     drawHexes(renderer);
     drawProps(renderer, &ChunkMesh::props, m_lod.itemLowDistance,
@@ -251,10 +252,12 @@ std::size_t ChunkRenderer::drawOpaque(render::Renderer& renderer,
 }
 
 void ChunkRenderer::collectVisible(const render::Frustum& frustum,
+                                   const render::DepthPyramid& occlusion,
                                    const bx::Vec3& viewer,
                                    const LodCover& cover)
 {
     m_visible.clear();
+    m_stats.occludedMeshes = 0;
     for (const auto& [position, mesh] : m_meshes)
     {
         if (!cover.draws(0, position.x, position.z))
@@ -282,6 +285,11 @@ void ChunkRenderer::collectVisible(const render::Frustum& frustum,
         }
         if (!frustum.intersectsBox(low, max))
         {
+            continue;
+        }
+        if (occlusion.occluded(low, max))
+        {
+            ++m_stats.occludedMeshes;
             continue;
         }
         const F32 half = kChunkSize * 0.5F;

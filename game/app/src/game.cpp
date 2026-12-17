@@ -602,6 +602,8 @@ core::F64 Game::prepareRender()
 {
     ZoneScopedN("Game::prepareRender");
     updateWater();
+    m_renderer->setOcclusionCulling(m_settings.occlusionCulling);
+    m_renderer->setOcclusionFrozen(m_settings.freezeOcclusion);
     m_worldRender->vegetation().setLeafStyle(m_settings.leafStyle);
     m_worldRender->chunks().setFaceCulling(m_settings.faceCulling);
     m_worldRender->chunks().setLod(m_settings.lod, m_settings.vegetation);
@@ -643,8 +645,9 @@ void Game::renderWorld(const render::Frustum& frustum)
     const world_renderer::LodCover cover(m_lodDraw);
     world_renderer::ChunkRenderer& chunks = m_worldRender->chunks();
     world_renderer::TerrainLodRenderer& terrain = m_worldRender->terrain();
-    chunks.drawOpaque(*m_renderer, frustum, eye, cover);
-    terrain.drawOpaque(*m_renderer, frustum, eye, m_lodDraw, cover);
+    const render::DepthPyramid& occlusion = m_renderer->occlusion();
+    chunks.drawOpaque(*m_renderer, frustum, occlusion, eye, cover);
+    terrain.drawOpaque(*m_renderer, frustum, occlusion, eye, m_lodDraw, cover);
     // Tiles are farther away than chunks, so their water goes first.
     terrain.drawWater(*m_renderer);
     chunks.drawWater(*m_renderer);

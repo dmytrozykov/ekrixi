@@ -542,18 +542,20 @@ bool DebugOverlay::draw(render::Renderer& renderer,
                                      : "none");
         ImGui::Text("Chunk: (%d, %d, %d)", ws.center.x, ws.center.y,
                     ws.center.z);
-        ImGui::Text("%zu chunks in %zu columns, %zu meshes (%zu drawn)",
-                    ws.chunks, ws.columns, rs.meshes, rs.drawnMeshes);
+        ImGui::Text("%zu chunks in %zu columns, %zu meshes (%zu drawn, "
+                    "%zu occluded)",
+                    ws.chunks, ws.columns, rs.meshes, rs.drawnMeshes,
+                    rs.occludedMeshes);
         ImGui::Text("Pending: %d columns, %d meshes", ws.pendingColumns,
                     rs.pendingMeshes);
         ImGui::Text("This frame: %d columns, %d meshes", ws.generatedColumns,
                     rs.meshedChunks);
         ImGui::Text("In flight: %d columns, %d meshes", ws.columnsInFlight,
                     rs.meshesInFlight);
-        ImGui::Text("Far tiles: %zu meshes (%zu drawn), %d pending, "
-                    "%d in flight, %d failed",
-                    tiles.meshes, tiles.drawn, tiles.pending, tiles.inFlight,
-                    tiles.failed);
+        ImGui::Text("Far tiles: %zu meshes (%zu drawn, %zu occluded), "
+                    "%d pending, %d in flight, %d failed",
+                    tiles.meshes, tiles.drawn, tiles.occluded, tiles.pending,
+                    tiles.inFlight, tiles.failed);
         const jobs::CpuBudget& cpus = jobs.budget();
         ImGui::Text("Workers: %d (%d usable CPUs, %d reserved)", cpus.workers,
                     cpus.usable, cpus.reserved);
@@ -654,6 +656,18 @@ bool DebugOverlay::draw(render::Renderer& renderer,
         ImGui::SliderFloat("Far clip##camera", &settings.farClip, 100.0F,
                            100000.0F, "%.0f");
         ImGui::Checkbox("Frustum culling", &settings.frustumCulling);
+        const bool occlusionSupported =
+            render::Renderer::supportsOcclusionCulling();
+        ImGui::BeginDisabled(!occlusionSupported);
+        ImGui::Checkbox("Occlusion culling", &settings.occlusionCulling);
+        ImGui::BeginDisabled(!settings.occlusionCulling);
+        ImGui::Checkbox("Freeze occlusion", &settings.freezeOcclusion);
+        ImGui::EndDisabled();
+        ImGui::EndDisabled();
+        if (!occlusionSupported)
+        {
+            ImGui::TextDisabled("This device can't run occlusion culling");
+        }
         ImGui::Checkbox("Face culling", &settings.faceCulling);
         ImGui::EndTabItem();
     }

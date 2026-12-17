@@ -238,6 +238,11 @@ struct Settings
     // Debug: false draws and streams every chunk in range, ignoring the view
     // direction. Not saved.
     bool frustumCulling = true;
+    // Debug: false draws what nearer terrain hides too. Not saved.
+    bool occlusionCulling = true;
+    // Debug: true keeps culling by what was hidden when it was turned on. Not
+    // saved.
+    bool freezeOcclusion = false;
     // Debug: false draws the faces of a chunk that point away from the camera
     // too. Not saved.
     bool faceCulling = true;

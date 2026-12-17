@@ -24,11 +24,12 @@ namespace ekrixi::world_renderer
 // For the debug overlay.
 struct TerrainLodStats
 {
-    std::size_t meshes = 0; // tiles held, the empty ones too
-    std::size_t drawn = 0;  // inside the frustum, last frame
-    int pending = 0;        // wanted, not being made yet
-    int inFlight = 0;       // being made, or not uploaded yet
-    int failed = 0;         // jobs that threw
+    std::size_t meshes = 0;   // tiles held, the empty ones too
+    std::size_t drawn = 0;    // drawn last frame
+    std::size_t occluded = 0; // in the frustum but hidden, last frame
+    int pending = 0;          // wanted, not being made yet
+    int inFlight = 0;         // being made, or not uploaded yet
+    int failed = 0;           // jobs that threw
 };
 
 // The far terrain: has LOD tiles made (TerrainLodQueue), keeps their meshes and
@@ -81,8 +82,10 @@ public:
 
     void setFaceCulling(bool enabled) { m_faceCulling = enabled; }
 
-    // Submits the opaque geometry of the tiles of `draw` inside `frustum`.
+    // Submits the opaque geometry of the tiles of `draw` inside `frustum` and
+    // not hidden by `occlusion`.
     void drawOpaque(render::Renderer& renderer, const render::Frustum& frustum,
+                    const render::DepthPyramid& occlusion,
                     const bx::Vec3& viewer, const LodDraw& draw,
                     const LodCover& cover);
 

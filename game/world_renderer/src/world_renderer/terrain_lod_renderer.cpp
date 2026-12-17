@@ -46,16 +46,28 @@ F32 distanceSqToCentre(const LodTilePos& position, const bx::Vec3& viewer)
     return (dx * dx) + (dy * dy) + (dz * dz);
 }
 
-bool inFrustum(const LodTilePos& position, const render::Frustum& frustum)
+struct Box
+{
+    bx::Vec3 min;
+    bx::Vec3 max;
+};
+
+// What a tile may draw into: trees reach out of it.
+Box tileBounds(const LodTilePos& position)
 {
     const bx::Vec3 origin = tileOrigin(position);
     const F32 span = tileSpan(position);
-    // Trees reach out of their tile.
-    return frustum.intersectsBox(
-        {origin.x - kCrownReachSide, origin.y - kCrownReachSide,
-         origin.z - kCrownReachSide},
-        {origin.x + span + kCrownReachSide, origin.y + span + kCrownReachUp,
-         origin.z + span + kCrownReachSide});
+    return {.min = {origin.x - kCrownReachSide, origin.y - kCrownReachSide,
+                    origin.z - kCrownReachSide},
+            .max = {origin.x + span + kCrownReachSide,
+                    origin.y + span + kCrownReachUp,
+                    origin.z + span + kCrownReachSide}};
+}
+
+bool inFrustum(const LodTilePos& position, const render::Frustum& frustum)
+{
+    const Box box = tileBounds(position);
+    return frustum.intersectsBox(box.min, box.max);
 }
 
 } // namespace
@@ -187,11 +199,13 @@ void TerrainLodRenderer::keep(const LodSelection& selection,
 
 void TerrainLodRenderer::drawOpaque(render::Renderer& renderer,
                                     const render::Frustum& frustum,
+                                    const render::DepthPyramid& occlusion,
                                     const bx::Vec3& viewer, const LodDraw& draw,
                                     const LodCover& cover)
 {
     ZoneScopedN("TerrainLodRenderer::drawOpaque");
     m_visible.clear();
+    m_stats.occluded = 0;
     for (const LodTilePos& position : draw.tiles)
     {
         const auto found = m_meshes.find(position);
@@ -203,6 +217,12 @@ void TerrainLodRenderer::drawOpaque(render::Renderer& renderer,
         if (mesh.opaque.empty() && mesh.skirts.empty() &&
             mesh.translucent.empty() && mesh.trees.empty())
         {
+            continue;
+        }
+        const Box box = tileBounds(position);
+        if (occlusion.occluded(box.min, box.max))
+        {
+            ++m_stats.occluded;
             continue;
         }
         const bx::Vec3 origin = tileOrigin(position);

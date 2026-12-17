@@ -3,12 +3,14 @@
 add_library(engine_render STATIC
     src/render/buffer_pool.cpp
     src/render/camera.cpp
+    src/render/depth_pyramid.cpp
     src/render/frustum.cpp
     src/render/geometry.cpp
     src/render/imgui_backend.cpp
     src/render/material.cpp
     src/render/material_property_block.cpp
     src/render/mesh.cpp
+    src/render/occlusion_pass.cpp
     src/render/particle_system.cpp
     src/render/profiler_callback.cpp
     src/render/range_allocator.cpp

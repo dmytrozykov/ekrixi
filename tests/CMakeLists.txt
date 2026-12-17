@@ -8,6 +8,7 @@ add_executable(ekrixi_tests
     camera_bob_test.cpp
     cpu_budget_test.cpp
     crafting_test.cpp
+    depth_pyramid_test.cpp
     chunk_mesher_test.cpp
     drop_world_test.cpp
     chunk_test.cpp
